@@ -1,0 +1,212 @@
+using Bigarr.Api.Infrastructure.Persistence;
+using Bigarr.Domain.Movies;
+using Microsoft.EntityFrameworkCore;
+
+namespace Bigarr.Api.Features.MediaChecks;
+
+/// <summary>
+/// Checks over the media info the library already holds (Sonarr's or Radarr's at import, then ffprobe's): seasons whose
+/// episodes mix codecs or release groups, series whose seasons are in different codecs, and recent popular films still
+/// in H.264. Computed on each request, nothing stored. Specials (season 0) are left aside: they come from anywhere.
+/// A file whose codec is not known yet is not judged by the codec checks; one without a release group never makes a
+/// season mixed on its own, it is only shown beside the groups that do.
+/// </summary>
+public sealed class MediaChecksService(BigarrDbContext db, TimeProvider time)
+{
+    public const int DefaultMinVotes = 1000;
+
+    public const int DefaultYears = 10;
+
+    /// <summary>The codec family the comparison uses: x264 and h264 are the same codec, so are x265 and h265.</summary>
+    public static string? CodecFamily(string? codec) => codec?.ToLowerInvariant() switch
+    {
+        null or "" => null,
+        "x264" or "h264" or "avc" => "h264",
+        "x265" or "h265" or "hevc" => "h265",
+        _ => codec,
+    };
+
+    /// <summary>Seasons whose episodes are not all in the same codec family.</summary>
+    public async Task<SeasonCodecMixListResponse> SeasonCodecsAsync(CancellationToken ct)
+    {
+        var files = await FilesAsync(ct);
+        var mixed = files
+            .Where(f => f.Codec is not null)
+            .GroupBy(f => (f.VersionId, f.SeasonNumber))
+            .Select(g => (g.Key, Buckets: Buckets(g, f => f.Codec, StringComparer.Ordinal)))
+            .Where(s => s.Buckets.Count > 1)
+            .ToList();
+
+        var series = await SeriesAsync(mixed.Select(s => s.Key.VersionId), ct);
+        var items = mixed
+            .Select(s => new SeasonMixResponse(series[s.Key.VersionId], s.Key.SeasonNumber, s.Buckets))
+            .OrderBy(i => i.Series, SeriesOrder.Instance).ThenBy(i => i.SeasonNumber)
+            .ToList();
+        return new SeasonCodecMixListResponse(items, files.Count(f => f.Codec is null));
+    }
+
+    /// <summary>Seasons whose episodes come from more than one known release group.</summary>
+    public async Task<SeasonGroupMixListResponse> SeasonGroupsAsync(CancellationToken ct)
+    {
+        var files = await FilesAsync(ct);
+        var mixed = files
+            .GroupBy(f => (f.VersionId, f.SeasonNumber))
+            .Select(g => (g.Key, Buckets: Buckets(g, f => f.ReleaseGroup, StringComparer.OrdinalIgnoreCase)))
+            .Where(s => s.Buckets.Count(b => b.Value is not null) > 1)
+            .ToList();
+
+        var series = await SeriesAsync(mixed.Select(s => s.Key.VersionId), ct);
+        var items = mixed
+            .Select(s => new SeasonMixResponse(series[s.Key.VersionId], s.Key.SeasonNumber, s.Buckets))
+            .OrderBy(i => i.Series, SeriesOrder.Instance).ThenBy(i => i.SeasonNumber)
+            .ToList();
+        return new SeasonGroupMixListResponse(items);
+    }
+
+    /// <summary>Series versions whose seasons are not mainly in the same codec family, say one season in HEVC and the next in H.264.</summary>
+    public async Task<SeriesCodecMixListResponse> SeriesCodecsAsync(CancellationToken ct)
+    {
+        var files = await FilesAsync(ct);
+        var mixed = files
+            .Where(f => f.Codec is not null)
+            .GroupBy(f => f.VersionId)
+            .Select(v => (VersionId: v.Key, Seasons: v
+                .GroupBy(f => f.SeasonNumber)
+                .OrderBy(s => s.Key)
+                .Select(s => new SeasonCodecsResponse(s.Key, Buckets(s, f => f.Codec, StringComparer.Ordinal)))
+                .ToList()))
+            .Where(v => v.Seasons.Select(s => s.Codecs[0].Value).Distinct(StringComparer.Ordinal).Count() > 1)
+            .ToList();
+
+        var series = await SeriesAsync(mixed.Select(v => v.VersionId), ct);
+        var items = mixed
+            .Select(v => new SeriesCodecMixResponse(series[v.VersionId], v.Seasons))
+            .OrderBy(i => i.Series, SeriesOrder.Instance)
+            .ToList();
+        return new SeriesCodecMixListResponse(items, files.Count(f => f.Codec is null));
+    }
+
+    /// <summary>
+    /// Film versions whose file is H.264 although the film came out in the last <paramref name="years"/> years and has at
+    /// least <paramref name="minVotes"/> votes on TMDB: a film that recent and that popular almost always has an HEVC release.
+    /// The most popular first.
+    /// </summary>
+    public async Task<PopularH264ListResponse> PopularH264Async(int minVotes, int years, CancellationToken ct)
+    {
+        minVotes = Math.Max(0, minVotes);
+        var sinceYear = time.GetUtcNow().Year - Math.Clamp(years, 0, 200);
+        var rows = await db.MovieVersions.AsNoTracking()
+            .Where(v => v.File != null && v.Movie.Year >= sinceYear)
+            .Select(v => new
+            {
+                v.MovieId,
+                v.Movie.Title,
+                v.Movie.SortTitle,
+                v.Movie.Year,
+                v.Movie.Ratings,
+                VersionId = v.Id,
+                VersionName = v.Name,
+                v.IsDefault,
+                v.File!.MediaInfo,
+                Quality = v.File.Quality.Name,
+                v.File.ReleaseGroup,
+                v.File.Size,
+            })
+            .ToListAsync(ct);
+
+        var kept = rows
+            .Where(r => CodecFamily(r.MediaInfo?.VideoCodec) == "h264" && r.Ratings?.Tmdb is { } tmdb && tmdb.Votes >= minVotes)
+            .OrderByDescending(r => r.Ratings!.Tmdb!.Votes).ThenBy(r => r.SortTitle, StringComparer.Ordinal).ThenByDescending(r => r.IsDefault).ThenBy(r => r.VersionId)
+            .ToList();
+
+        var movieIds = kept.Select(r => r.MovieId).Distinct().ToList();
+        var posters = (await db.Movies.AsNoTracking().Where(m => movieIds.Contains(m.Id)).Select(m => new { m.Id, m.Images }).ToListAsync(ct))
+            .ToDictionary(m => m.Id, m => m.Images.FirstOrDefault(i => i.Type == ImageType.Poster)?.RemoteUrl);
+
+        var items = kept.Select(r => new PopularH264Response(
+                r.MovieId,
+                r.Title,
+                r.Year,
+                posters.GetValueOrDefault(r.MovieId),
+                r.VersionId,
+                r.VersionName,
+                r.MediaInfo!.VideoCodec!,
+                r.Quality,
+                r.ReleaseGroup,
+                r.Size,
+                r.Ratings!.Tmdb!.Votes,
+                r.Ratings.Tmdb.Value))
+            .ToList();
+        return new PopularH264ListResponse(items, minVotes, sinceYear);
+    }
+
+    /// <summary>The files sharing a value, the largest group first (ties by value); each with the episodes it holds.</summary>
+    private static List<MediaCheckBucket> Buckets(IEnumerable<FileRow> files, Func<FileRow, string?> value, StringComparer comparer) =>
+        files
+            .GroupBy(f => value(f) is { Length: > 0 } v ? v : null, comparer)
+            .Select(g => new MediaCheckBucket(
+                g.Key is null ? null : g.GroupBy(f => value(f)!, StringComparer.Ordinal).OrderByDescending(n => n.Count()).ThenBy(n => n.Key, StringComparer.Ordinal).First().Key,
+                g.Count(),
+                g.SelectMany(f => f.Episodes).Distinct().Order().ToList()))
+            .OrderByDescending(b => b.Files).ThenBy(b => b.Value is null).ThenBy(b => b.Value, StringComparer.OrdinalIgnoreCase)
+            .ToList();
+
+    /// <summary>Every episode file outside the specials, with its codec family and the episodes it holds.</summary>
+    private async Task<List<FileRow>> FilesAsync(CancellationToken ct)
+    {
+        var rows = await db.EpisodeFiles.AsNoTracking()
+            .Where(f => f.SeasonNumber > 0)
+            .Select(f => new
+            {
+                f.VersionId,
+                f.SeasonNumber,
+                f.MediaInfo,
+                f.ReleaseGroup,
+                Episodes = f.Episodes.Select(t => t.Episode.EpisodeNumber).ToList(),
+            })
+            .ToListAsync(ct);
+        return rows.Select(r => new FileRow(r.VersionId, r.SeasonNumber, CodecFamily(r.MediaInfo?.VideoCodec), r.ReleaseGroup?.Trim(), r.Episodes)).ToList();
+    }
+
+    private async Task<Dictionary<int, MediaCheckSeries>> SeriesAsync(IEnumerable<int> versionIds, CancellationToken ct)
+    {
+        var ids = versionIds.Distinct().ToList();
+        if (ids.Count == 0)
+        {
+            return [];
+        }
+
+        var rows = await db.SeriesVersions.AsNoTracking()
+            .Where(v => ids.Contains(v.Id))
+            .Select(v => new { v.Id, v.SeriesId, v.Series.Title, v.Series.SortTitle, v.Series.Year, v.Series.Images, v.Name })
+            .ToListAsync(ct);
+        return rows.ToDictionary(
+            r => r.Id,
+            r => new MediaCheckSeries(r.SeriesId, r.Title, r.Year, r.Images.FirstOrDefault(i => i.Type == ImageType.Poster)?.RemoteUrl, r.Id, r.Name) { SortTitle = r.SortTitle });
+    }
+
+    private sealed record FileRow(int VersionId, int SeasonNumber, string? Codec, string? ReleaseGroup, List<int> Episodes);
+
+    /// <summary>By title, then year, then version: the order the libraries list shows in.</summary>
+    private sealed class SeriesOrder : IComparer<MediaCheckSeries>
+    {
+        public static readonly SeriesOrder Instance = new();
+
+        public int Compare(MediaCheckSeries? x, MediaCheckSeries? y)
+        {
+            if (x is null || y is null)
+            {
+                return x is null ? (y is null ? 0 : -1) : 1;
+            }
+
+            var byTitle = string.Compare(x.SortTitle, y.SortTitle, StringComparison.Ordinal);
+            if (byTitle != 0)
+            {
+                return byTitle;
+            }
+
+            var byYear = Nullable.Compare(x.Year, y.Year);
+            return byYear != 0 ? byYear : x.VersionId.CompareTo(y.VersionId);
+        }
+    }
+}
