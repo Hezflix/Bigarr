@@ -13,6 +13,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
+import { cn } from '@/lib/utils'
 import { FileCompare, FilesCell, type Keep, Plan, planFor } from './SpecialsFilmsFiles'
 
 type StateFilter = 'all' | SeriesFilmState
@@ -37,6 +38,7 @@ export function SpecialsFilmsPage() {
   const [selected, setSelected] = useState<Set<number>>(new Set())
   const [confirming, setConfirming] = useState<SeriesFilmReviewRow[] | null>(null)
   // The specials whose own file stays when the film has one too; the film's wins otherwise.
+  const [howOpen, setHowOpen] = useState(false)
   const [planOpen, setPlanOpen] = useState<Set<number>>(new Set())
   const togglePlan = (episodeId: number) =>
     setPlanOpen((current) => {
@@ -96,18 +98,76 @@ export function SpecialsFilmsPage() {
       return next
     })
   const allPicked = linkable.length > 0 && picked.length === linkable.length
+  const selectAll = (
+    <Checkbox
+      checked={allPicked ? true : picked.length > 0 ? 'indeterminate' : false}
+      onCheckedChange={(checked) => setSelected(checked === true ? new Set(linkable.map((r) => r.episodeId)) : new Set())}
+      disabled={linkable.length === 0}
+      aria-label={t('specialsFilms.selectAll')}
+    />
+  )
+  const selectBox = (row: SeriesFilmReviewRow) =>
+    row.state !== 'linked' && (
+      <Checkbox
+        checked={selected.has(row.episodeId)}
+        onCheckedChange={(checked) => toggle(row.episodeId, checked === true)}
+        disabled={!row.tmdbId}
+        aria-label={t('specialsFilms.select', { label: row.label, series: row.seriesTitle })}
+      />
+    )
+  const planLabel = (row: SeriesFilmReviewRow) => (row.state === 'linked' ? t('specialsFilms.plan.showLinked') : t('specialsFilms.plan.show'))
+  /** "after season 1 · 117 min": where the special sits in its show. */
+  const placement = (row: SeriesFilmReviewRow) => [row.placementLabel, row.runtime ? t('seriesFilms.minutes', { count: row.runtime }) : null].filter(Boolean).join(' · ')
+  const seriesLink = (row: SeriesFilmReviewRow, className?: string) => (
+    <Link to="/series/$seriesId" params={{ seriesId: String(row.seriesId) }} className={cn('underline-offset-4 hover:underline', className)} title={row.seriesTitle}>
+      {row.seriesTitle}
+    </Link>
+  )
+  /** The table cuts it to one line: "Show · after season 1 · 117 min". */
+  const specialMeta = (row: SeriesFilmReviewRow) => (
+    <span className="flex min-w-0 items-center gap-1 text-xs text-muted-foreground">
+      {seriesLink(row, 'truncate')}
+      {placement(row) && <span className="shrink-0 tabular-nums">· {placement(row)}</span>}
+    </span>
+  )
+  const actions = (row: SeriesFilmReviewRow) =>
+    row.state === 'linked' ? (
+      <Button type="button" size="sm" variant="ghost" onClick={() => unlink.mutate(row)} disabled={unlink.isPending} title={t('seriesFilms.unlinkHint')}>
+        <Link2OffIcon />
+        {t('seriesFilms.unlink')}
+      </Button>
+    ) : (
+      <span className="inline-flex gap-1">
+        <Button type="button" size="sm" variant="outline" onClick={() => setConfirming([row])} disabled={!row.tmdbId} data-testid="specials-films-link">
+          <Link2Icon />
+          {t('specialsFilms.link')}
+        </Button>
+        {row.state === 'dismissed' ? (
+          <Button type="button" size="sm" variant="ghost" onClick={() => restore.mutate(row)} disabled={restore.isPending} title={t('specialsFilms.restoreHint')}>
+            <RotateCcwIcon />
+            {t('specialsFilms.restore')}
+          </Button>
+        ) : (
+          <Button type="button" size="sm" variant="ghost" onClick={() => dismiss.mutate(row)} disabled={dismiss.isPending} title={t('specialsFilms.dismissHint')} data-testid="specials-films-dismiss">
+            <EyeOffIcon />
+            {t('specialsFilms.dismiss')}
+          </Button>
+        )}
+      </span>
+    )
 
   return (
     <div className="flex flex-col gap-4">
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+      {/* Phones: the title alone, then the counts and the button on one line. Wider: all three on one line. */}
+      <div className="flex flex-col gap-2 md:flex-row md:items-center md:gap-3">
         <h1 className="text-2xl font-semibold tracking-tight">{t('specialsFilms.title')}</h1>
-        {review.data && (
-          <span className="text-sm text-muted-foreground tabular-nums" data-testid="specials-films-counts">
-            {t('specialsFilms.counts', counts)}
-          </span>
-        )}
-        <div className="ml-auto flex items-center gap-2">
-          <Button type="button" onClick={() => setConfirming(picked)} disabled={picked.length === 0} data-testid="specials-films-link-selected">
+        <div className="flex min-w-0 flex-1 items-center gap-3">
+          {review.data && (
+            <span className="min-w-0 text-sm text-muted-foreground tabular-nums" data-testid="specials-films-counts">
+              {t('specialsFilms.counts', counts)}
+            </span>
+          )}
+          <Button type="button" className="ml-auto shrink-0" onClick={() => setConfirming(picked)} disabled={picked.length === 0} data-testid="specials-films-link-selected">
             <Link2Icon />
             {t('specialsFilms.linkSelected', { count: picked.length })}
           </Button>
@@ -115,8 +175,14 @@ export function SpecialsFilmsPage() {
       </div>
       <Alert className="max-w-4xl" data-testid="specials-films-how">
         <InfoIcon />
-        <AlertTitle>{t('specialsFilms.how.title')}</AlertTitle>
-        <AlertDescription>
+        <AlertTitle>
+          {/* Folded on phones, where it would take the whole first screen; always open from md up. */}
+          <button type="button" className="flex w-full items-center gap-1 text-left md:pointer-events-none" onClick={() => setHowOpen((open) => !open)} aria-expanded={howOpen}>
+            {t('specialsFilms.how.title')}
+            <ChevronRightIcon className={cn('ml-auto size-4 text-muted-foreground transition-transform md:hidden', howOpen && 'rotate-90')} />
+          </button>
+        </AlertTitle>
+        <AlertDescription className={howOpen ? undefined : 'max-md:hidden'}>
           <ul className="list-disc space-y-0.5 pl-4">
             <li>{t('specialsFilms.how.film')}</li>
             <li>{t('specialsFilms.how.special')}</li>
@@ -147,18 +213,12 @@ export function SpecialsFilmsPage() {
           {review.data?.rows.length ? t('specialsFilms.noneShown') : t('specialsFilms.empty')}
         </p>
       ) : (
-        <div className="overflow-x-auto rounded-lg border">
+        <>
+        <div className="hidden overflow-x-auto rounded-lg border md:block">
           <Table data-testid="specials-films-table">
             <TableHeader>
               <TableRow>
-                <TableHead className="w-10 pl-4">
-                  <Checkbox
-                    checked={allPicked ? true : picked.length > 0 ? 'indeterminate' : false}
-                    onCheckedChange={(checked) => setSelected(checked === true ? new Set(linkable.map((r) => r.episodeId)) : new Set())}
-                    disabled={linkable.length === 0}
-                    aria-label={t('specialsFilms.selectAll')}
-                  />
-                </TableHead>
+                <TableHead className="w-10 pl-4">{selectAll}</TableHead>
                 <TableHead className="w-[27%]">{t('specialsFilms.columns.special')}</TableHead>
                 <TableHead className="w-[24%]">{t('specialsFilms.columns.film')}</TableHead>
                 <TableHead className="w-28">{t('specialsFilms.columns.state')}</TableHead>
@@ -169,27 +229,12 @@ export function SpecialsFilmsPage() {
             <TableBody>
               {rows.flatMap((row) => [
                 <TableRow key={row.episodeId} data-testid="specials-films-row" data-state={row.state}>
-                  <TableCell className="pl-4 align-top">
-                    {row.state !== 'linked' && (
-                      <Checkbox
-                        checked={selected.has(row.episodeId)}
-                        onCheckedChange={(checked) => toggle(row.episodeId, checked === true)}
-                        disabled={!row.tmdbId}
-                        aria-label={t('specialsFilms.select', { label: row.label, series: row.seriesTitle })}
-                      />
-                    )}
-                  </TableCell>
+                  <TableCell className="pl-4 align-top">{selectBox(row)}</TableCell>
                   <TableCell className="max-w-0 align-top whitespace-normal">
                     <span className="block truncate" title={`${row.label} ${row.title}`}>
                       <span className="tabular-nums text-muted-foreground">{row.label}</span> {row.title}
                     </span>
-                    <span className="flex min-w-0 items-center gap-1 text-xs text-muted-foreground">
-                      <Link to="/series/$seriesId" params={{ seriesId: String(row.seriesId) }} className="truncate underline-offset-4 hover:underline" title={row.seriesTitle}>
-                        {row.seriesTitle}
-                      </Link>
-                      {row.placementLabel && <span className="shrink-0">· {row.placementLabel}</span>}
-                      {row.runtime ? <span className="shrink-0 tabular-nums">· {t('seriesFilms.minutes', { count: row.runtime })}</span> : null}
-                    </span>
+                    {specialMeta(row)}
                   </TableCell>
                   <TableCell className="max-w-0 align-top whitespace-normal text-sm">
                     <FilmCell row={row} />
@@ -207,43 +252,20 @@ export function SpecialsFilmsPage() {
                       variant="ghost"
                       onClick={() => togglePlan(row.episodeId)}
                       aria-expanded={planOpen.has(row.episodeId)}
-                      aria-label={row.state === 'linked' ? t('specialsFilms.plan.showLinked') : t('specialsFilms.plan.show')}
-                      title={row.state === 'linked' ? t('specialsFilms.plan.showLinked') : t('specialsFilms.plan.show')}
+                      aria-label={planLabel(row)}
+                      title={planLabel(row)}
                       data-testid="specials-films-plan-toggle"
                     >
                       <ChevronRightIcon className={planOpen.has(row.episodeId) ? 'rotate-90 transition-transform' : 'transition-transform'} />
                     </Button>
-                    {row.state === 'linked' ? (
-                      <Button type="button" size="sm" variant="ghost" onClick={() => unlink.mutate(row)} disabled={unlink.isPending} title={t('seriesFilms.unlinkHint')}>
-                        <Link2OffIcon />
-                        {t('seriesFilms.unlink')}
-                      </Button>
-                    ) : (
-                      <span className="inline-flex gap-1">
-                        <Button type="button" size="sm" variant="outline" onClick={() => setConfirming([row])} disabled={!row.tmdbId} data-testid="specials-films-link">
-                          <Link2Icon />
-                          {t('specialsFilms.link')}
-                        </Button>
-                        {row.state === 'dismissed' ? (
-                          <Button type="button" size="sm" variant="ghost" onClick={() => restore.mutate(row)} disabled={restore.isPending} title={t('specialsFilms.restoreHint')}>
-                            <RotateCcwIcon />
-                            {t('specialsFilms.restore')}
-                          </Button>
-                        ) : (
-                          <Button type="button" size="sm" variant="ghost" onClick={() => dismiss.mutate(row)} disabled={dismiss.isPending} title={t('specialsFilms.dismissHint')} data-testid="specials-films-dismiss">
-                            <EyeOffIcon />
-                            {t('specialsFilms.dismiss')}
-                          </Button>
-                        )}
-                      </span>
-                    )}
+                    {actions(row)}
                   </TableCell>
                 </TableRow>,
                 planOpen.has(row.episodeId) && (
                   <TableRow key={`${row.episodeId}-plan`} className="bg-muted/30 hover:bg-muted/30" data-testid="specials-films-plan-row">
                     <TableCell />
                     <TableCell colSpan={5} className="whitespace-normal pr-4 pb-3">
-                      <span className="block pb-1.5 text-xs font-medium text-muted-foreground">{row.state === 'linked' ? t('specialsFilms.plan.showLinked') : t('specialsFilms.plan.show')}</span>
+                      <span className="block pb-1.5 text-xs font-medium text-muted-foreground">{planLabel(row)}</span>
                       <Plan steps={planFor(row, keepOf(row))} />
                     </TableCell>
                   </TableRow>
@@ -252,6 +274,53 @@ export function SpecialsFilmsPage() {
             </TableBody>
           </Table>
         </div>
+
+        {/* Phones: a card per special, nothing cut short, the plan unfolding inside the card. */}
+        <div className="flex flex-col gap-2 md:hidden" data-testid="specials-films-cards">
+          <div className="flex items-center gap-2 px-1 text-sm text-muted-foreground">
+            {selectAll}
+            <span aria-hidden>{t('specialsFilms.selectAll')}</span>
+          </div>
+          {rows.map((row) => (
+            <article key={row.episodeId} className="flex flex-col gap-2 rounded-lg border p-3" data-testid="specials-films-card" data-state={row.state}>
+              <div className="flex items-start gap-2.5">
+                <span className="flex size-4 shrink-0 pt-0.5">{selectBox(row)}</span>
+                <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+                  <span className="text-sm font-medium break-words">
+                    <span className="tabular-nums text-muted-foreground">{row.label}</span> {row.title}
+                  </span>
+                  <span className="flex flex-col text-xs text-muted-foreground">
+                    {seriesLink(row, 'break-words')}
+                    {placement(row) && <span className="tabular-nums">{placement(row)}</span>}
+                  </span>
+                </div>
+                <span className="shrink-0">
+                  <StateBadge row={row} />
+                </span>
+              </div>
+              <div className="pl-6.5 text-sm">
+                <FilmCell row={row} wrap />
+              </div>
+              <div className="ml-6.5 border-t pt-2">
+                <FilesCell row={row} keep={keepOf(row)} onKeep={(keep) => setKeep(row, keep)} wrap />
+              </div>
+              <div className="flex items-center gap-1 pl-5">
+                {actions(row)}
+                <Button type="button" size="sm" variant="ghost" className="ml-auto text-muted-foreground" onClick={() => togglePlan(row.episodeId)} aria-expanded={planOpen.has(row.episodeId)} data-testid="specials-films-card-plan-toggle">
+                  {t('specialsFilms.plan.onDisk')}
+                  <ChevronRightIcon className={cn('transition-transform', planOpen.has(row.episodeId) && 'rotate-90')} />
+                </Button>
+              </div>
+              {planOpen.has(row.episodeId) && (
+                <div className="border-t pt-2">
+                  <span className="block pb-1.5 text-xs font-medium text-muted-foreground">{planLabel(row)}</span>
+                  <Plan steps={planFor(row, keepOf(row))} />
+                </div>
+              )}
+            </article>
+          ))}
+        </div>
+        </>
       )}
       {confirming && (
         <LinkDialog
@@ -289,18 +358,19 @@ function FilterSelect({ label, value, onChange, options }: { label: string; valu
   )
 }
 
-function FilmCell({ row }: { row: SeriesFilmReviewRow }) {
+/** The film: one line cut short in the table, wrapped in full on a card (`wrap`). */
+function FilmCell({ row, wrap = false }: { row: SeriesFilmReviewRow; wrap?: boolean }) {
   const { t } = useTranslation()
   const name = row.filmTitle ? (row.filmYear ? `${row.filmTitle} (${row.filmYear})` : row.filmTitle) : row.tmdbId ? t('specialsFilms.tmdbOnly', { id: row.tmdbId }) : t('seriesFilms.noTmdb')
   return (
     <span className="flex flex-col gap-0.5">
       {row.movieId ? (
-        <Link to="/movies/$movieId" params={{ movieId: String(row.movieId) }} title={name} className="flex min-w-0 items-center gap-1 font-medium underline-offset-4 hover:underline">
-          <ClapperboardIcon className="size-3.5 shrink-0" />
-          <span className="truncate">{name}</span>
+        <Link to="/movies/$movieId" params={{ movieId: String(row.movieId) }} title={name} className={cn('flex min-w-0 gap-1 font-medium underline-offset-4 hover:underline', wrap ? 'items-start' : 'items-center')}>
+          <ClapperboardIcon className={cn('size-3.5 shrink-0', wrap && 'mt-1')} />
+          <span className={wrap ? 'break-words' : 'truncate'}>{name}</span>
         </Link>
       ) : (
-        <span className="truncate">{name}</span>
+        <span className={wrap ? 'break-words' : 'truncate'}>{name}</span>
       )}
       <span className="text-xs text-muted-foreground tabular-nums">
         {row.tmdbId && `TMDB ${row.tmdbId}`}

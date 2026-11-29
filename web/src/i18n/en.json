@@ -3213,7 +3213,8 @@
       "show": "What linking does on disk",
       "showLinked": "What the link keeper does next",
       "from": "from",
-      "to": "to"
+      "to": "to",
+      "onDisk": "On disk"
     },
     "confirmTitle_one": "Link {{count}} special to its film?",
     "confirmTitle_other": "Link {{count}} specials to their films?",
