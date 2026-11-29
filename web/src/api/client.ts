@@ -677,6 +677,26 @@ export const wanted = {
   searchAll: (filter?: WantedFilter) => post<{ queued: number }>(`/api/v1/wanted/search${filter ? `?filter=${filter}` : ''}`),
 }
 
+// ---- media checks ----------------------------------------------------------
+
+export type MediaCheckBucket = Schemas['MediaCheckBucket']
+
+export type MediaCheckSeries = Schemas['MediaCheckSeries']
+
+export type SeasonMix = Schemas['SeasonMixResponse']
+
+export type SeriesCodecMix = Schemas['SeriesCodecMixResponse']
+
+export type PopularH264 = Schemas['PopularH264Response']
+
+/** Read-only lists computed from the files' media info. */
+export const mediaChecks = {
+  seasonCodecs: () => api<Schemas['SeasonCodecMixListResponse']>('/api/v1/media-checks/season-codecs'),
+  seasonGroups: () => api<Schemas['SeasonGroupMixListResponse']>('/api/v1/media-checks/season-groups'),
+  seriesCodecs: () => api<Schemas['SeriesCodecMixListResponse']>('/api/v1/media-checks/series-codecs'),
+  popularH264: (minVotes: number, years: number) => api<Schemas['PopularH264ListResponse']>(`/api/v1/media-checks/popular-h264?minVotes=${minVotes}&years=${years}`),
+}
+
 // ---- rss -------------------------------------------------------------------
 
 export type RssMovieRef = Schemas['RssMovieRef']

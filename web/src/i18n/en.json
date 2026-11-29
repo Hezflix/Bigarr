@@ -45,7 +45,8 @@
     "requests": "Requests",
     "discover": "Discover",
     "settingsDiscover": "Discover",
-    "issues": "Issues"
+    "issues": "Issues",
+    "mediaChecks": "Media checks"
   },
   "theme": {
     "label": "Theme",
@@ -3963,5 +3964,44 @@
     "clearLanguages": "Clear the languages",
     "hint": "Custom formats and the cutoff follow at once. The file keeps its name: rename it to show the new release group.",
     "saved": "File updated"
+  },
+  "mediaChecks": {
+    "title": "Media checks",
+    "tabs": {
+      "seasonCodecs": "Codecs in a season",
+      "seasonGroups": "Groups in a season",
+      "seriesCodecs": "Codecs across seasons",
+      "popularH264": "Popular films in H.264"
+    },
+    "hints": {
+      "seasonCodecs": "Seasons whose episodes are not all in the same codec, say episode 1 in H.264 and episode 2 in HEVC. x264 and h264 count as one codec, so do x265 and h265. The main codec comes first; the odd ones are highlighted. Specials are left aside.",
+      "seasonGroups": "Seasons whose episodes come from more than one release group. Episodes without a known group are shown but never make a season mixed on their own. Specials are left aside.",
+      "seriesCodecs": "Series whose seasons are not mainly in the same codec, say season 1 in HEVC and season 2 in H.264. Each season shows its main codec; seasons in the series' less common codec are highlighted, and a season mixing codecs lists the others.",
+      "popularH264": "Recent films with many votes on TMDB whose file is still H.264: a film that recent and that popular almost always has an HEVC release."
+    },
+    "series": "Series",
+    "season": "Season",
+    "seasons": "Seasons",
+    "split": "Files",
+    "film": "Film",
+    "version": "Version",
+    "file": "File",
+    "votes": "TMDB votes",
+    "seasonLong": "Season {{number}}",
+    "seasonShort": "S{{number}}",
+    "alsoCodecs": "+ {{codecs}}",
+    "files_one": "{{count}} file",
+    "files_other": "{{count}} files",
+    "count_one": "{{count}} found.",
+    "count_other": "{{count}} found.",
+    "empty": "Nothing found.",
+    "unprobed_one": "{{count}} episode file has no media info yet and is not judged.",
+    "unprobed_other": "{{count}} episode files have no media info yet and are not judged.",
+    "unknownGroup": "Unknown group",
+    "minVotes": "At least",
+    "released": "Released",
+    "lastYears_one": "In the last year",
+    "lastYears_other": "In the last {{count}} years",
+    "rating": "Rated {{rating}}"
   }
 }

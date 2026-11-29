@@ -4547,6 +4547,149 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/media-checks/season-codecs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["SeasonCodecMixListResponse"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/media-checks/season-groups": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["SeasonGroupMixListResponse"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/media-checks/series-codecs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["SeriesCodecMixListResponse"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/media-checks/popular-h264": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: {
+                    minVotes?: number;
+                    years?: number;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["PopularH264ListResponse"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/series/rescan": {
         parameters: {
             query?: never;
@@ -13103,6 +13246,23 @@ export interface components {
             id: number;
             name: string;
         };
+        MediaCheckBucket: {
+            value: null | string;
+            /** Format: int32 */
+            files: number;
+            episodes: number[];
+        };
+        MediaCheckSeries: {
+            /** Format: int32 */
+            seriesId: number;
+            title: string;
+            /** Format: int32 */
+            year: null | number;
+            posterUrl: null | string;
+            /** Format: int32 */
+            versionId: number;
+            versionName: string;
+        };
         MediaFileResponse: {
             /** Format: int32 */
             id: number;
@@ -13876,6 +14036,33 @@ export interface components {
             hardwareEncoding: null | string;
             protocol: null | string;
             complete: null | boolean;
+        };
+        PopularH264ListResponse: {
+            items: components["schemas"]["PopularH264Response"][];
+            /** Format: int32 */
+            minVotes: number;
+            /** Format: int32 */
+            sinceYear: number;
+        };
+        PopularH264Response: {
+            /** Format: int32 */
+            movieId: number;
+            title: string;
+            /** Format: int32 */
+            year: null | number;
+            posterUrl: null | string;
+            /** Format: int32 */
+            versionId: number;
+            versionName: string;
+            codec: string;
+            quality: null | string;
+            releaseGroup: null | string;
+            /** Format: int64 */
+            size: number;
+            /** Format: int32 */
+            tmdbVotes: number;
+            /** Format: double */
+            tmdbRating: number;
         };
         /**
          * @default movies
@@ -14678,10 +14865,29 @@ export interface components {
             preview: components["schemas"]["SeasonAlignmentResponse"];
             search: null | components["schemas"]["SeriesAutomaticSearchResult"];
         };
+        SeasonCodecMixListResponse: {
+            items: components["schemas"]["SeasonMixResponse"][];
+            /** Format: int32 */
+            filesWithoutMediaInfo: number;
+        };
+        SeasonCodecsResponse: {
+            /** Format: int32 */
+            seasonNumber: number;
+            codecs: components["schemas"]["MediaCheckBucket"][];
+        };
         SeasonGroupCount: {
             group: string;
             /** Format: int32 */
             files: number;
+        };
+        SeasonGroupMixListResponse: {
+            items: components["schemas"]["SeasonMixResponse"][];
+        };
+        SeasonMixResponse: {
+            series: components["schemas"]["MediaCheckSeries"];
+            /** Format: int32 */
+            seasonNumber: number;
+            buckets: components["schemas"]["MediaCheckBucket"][];
         };
         SeasonMonitoringRequest: {
             monitored: boolean;
@@ -14936,6 +15142,15 @@ export interface components {
             tagIds?: null | number[];
             applyTags?: null | components["schemas"]["TagsMode"];
             seriesType?: null | components["schemas"]["SeriesType"];
+        };
+        SeriesCodecMixListResponse: {
+            items: components["schemas"]["SeriesCodecMixResponse"][];
+            /** Format: int32 */
+            filesWithoutMediaInfo: number;
+        };
+        SeriesCodecMixResponse: {
+            series: components["schemas"]["MediaCheckSeries"];
+            seasons: components["schemas"]["SeasonCodecsResponse"][];
         };
         SeriesCompareCounts: {
             /** Format: int32 */

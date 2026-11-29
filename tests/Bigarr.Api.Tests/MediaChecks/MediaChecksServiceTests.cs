@@ -1,0 +1,191 @@
+using Bigarr.Api.Features.MediaChecks;
+using Bigarr.Api.Infrastructure.Persistence;
+using Bigarr.Api.Tests.Metadata;
+using Bigarr.Api.Tests.Persistence;
+using Bigarr.Domain.Library;
+using Bigarr.Domain.Movies;
+using Bigarr.Domain.Quality;
+using Bigarr.Domain.Tv;
+
+namespace Bigarr.Api.Tests.MediaChecks;
+
+/// <summary>The media checks: codecs and release groups mixed inside a season, codecs mixed across seasons, popular films in H.264.</summary>
+public sealed class MediaChecksServiceTests : IDisposable
+{
+    private static readonly DateTimeOffset Now = new(2026, 11, 29, 12, 0, 0, TimeSpan.Zero);
+
+    private readonly SqliteTestDatabase _database = new();
+
+    private int _nextTvdb = 1000;
+
+    public void Dispose() => _database.Dispose();
+
+    [Fact]
+    public async Task A_season_mixing_h264_and_hevc_is_listed_with_the_odd_episodes_while_x264_and_h264_count_as_one_codec()
+    {
+        await using (var db = _database.CreateContext())
+        {
+            var show = await SeriesAsync(db, "Mixed Show");
+            AddFile(db, show, 1, [1], "x264", "GRP");
+            AddFile(db, show, 1, [2], "h265", "GRP");
+            AddFile(db, show, 1, [3, 4], "x264", "GRP");
+            AddFile(db, show, 2, [1], "x264", "GRP");
+            AddFile(db, show, 2, [2], "h264", "GRP");
+            AddFile(db, show, 2, [3], null, "GRP");
+            AddFile(db, show, 0, [1], "x265", "GRP");
+            AddFile(db, show, 0, [2], "x264", "GRP");
+            await db.SaveChangesAsync();
+        }
+
+        await using var read = _database.CreateContext();
+        var result = await Service(read).SeasonCodecsAsync(CancellationToken.None);
+
+        var season = Assert.Single(result.Items);
+        Assert.Equal("Mixed Show", season.Series.Title);
+        Assert.Equal(1, season.SeasonNumber);
+        Assert.Equal([new("h264", 2, [1, 3, 4]), new("h265", 1, [2])], season.Buckets, BucketComparer.Instance);
+        Assert.Equal(1, result.FilesWithoutMediaInfo);
+    }
+
+    [Fact]
+    public async Task A_season_from_two_release_groups_is_listed_but_an_unknown_group_alone_does_not_count()
+    {
+        await using (var db = _database.CreateContext())
+        {
+            var show = await SeriesAsync(db, "Groups Show");
+            AddFile(db, show, 1, [1], "x265", "NTb");
+            AddFile(db, show, 1, [2], "x265", "ntb");
+            AddFile(db, show, 1, [3], "x265", "FLUX");
+            AddFile(db, show, 1, [4], "x265", null);
+            AddFile(db, show, 2, [1], "x265", "NTb");
+            AddFile(db, show, 2, [2], "x265", null);
+            await db.SaveChangesAsync();
+        }
+
+        await using var read = _database.CreateContext();
+        var result = await Service(read).SeasonGroupsAsync(CancellationToken.None);
+
+        var season = Assert.Single(result.Items);
+        Assert.Equal(1, season.SeasonNumber);
+        Assert.Equal([new("NTb", 2, [1, 2]), new("FLUX", 1, [3]), new(null, 1, [4])], season.Buckets, BucketComparer.Instance);
+    }
+
+    [Fact]
+    public async Task A_series_with_a_season_in_hevc_and_another_in_h264_is_listed_with_every_season()
+    {
+        await using (var db = _database.CreateContext())
+        {
+            var mixed = await SeriesAsync(db, "Across Show");
+            AddFile(db, mixed, 1, [1], "x264", "A");
+            AddFile(db, mixed, 1, [2], "h264", "A");
+            AddFile(db, mixed, 2, [1], "x265", "B");
+            AddFile(db, mixed, 2, [2], "x265", "B");
+            AddFile(db, mixed, 2, [3], "x264", "B");
+            var same = await SeriesAsync(db, "Same Show");
+            AddFile(db, same, 1, [1], "x265", "A");
+            AddFile(db, same, 1, [2], "x264", "A");
+            AddFile(db, same, 1, [3], "x265", "A");
+            AddFile(db, same, 2, [1], "h265", "A");
+            await db.SaveChangesAsync();
+        }
+
+        await using var read = _database.CreateContext();
+        var result = await Service(read).SeriesCodecsAsync(CancellationToken.None);
+
+        var series = Assert.Single(result.Items);
+        Assert.Equal("Across Show", series.Series.Title);
+        Assert.Equal([1, 2], series.Seasons.Select(s => s.SeasonNumber));
+        Assert.Equal([new("h264", 2, [1, 2])], series.Seasons[0].Codecs, BucketComparer.Instance);
+        Assert.Equal([new("h265", 2, [1, 2]), new("h264", 1, [3])], series.Seasons[1].Codecs, BucketComparer.Instance);
+    }
+
+    [Fact]
+    public async Task Recent_popular_films_in_h264_are_listed_the_most_voted_first()
+    {
+        await using (var db = _database.CreateContext())
+        {
+            await FilmAsync(db, 1, "Popular Recent", 2024, votes: 5000, "x264");
+            await FilmAsync(db, 2, "More Popular", 2022, votes: 20000, "h264");
+            await FilmAsync(db, 3, "Already HEVC", 2024, votes: 20000, "x265");
+            await FilmAsync(db, 4, "Too Old", 2010, votes: 30000, "x264");
+            await FilmAsync(db, 5, "Obscure", 2024, votes: 120, "x264");
+            await FilmAsync(db, 6, "No Media Info", 2024, votes: 9000, null);
+        }
+
+        await using var read = _database.CreateContext();
+        var result = await Service(read).PopularH264Async(minVotes: 1000, years: 10, CancellationToken.None);
+
+        Assert.Equal(["More Popular", "Popular Recent"], result.Items.Select(i => i.Title));
+        Assert.Equal(2016, result.SinceYear);
+        Assert.Equal("h264", result.Items[0].Codec);
+        Assert.Equal(20000, result.Items[0].TmdbVotes);
+
+        var wider = await Service(read).PopularH264Async(minVotes: 100, years: 20, CancellationToken.None);
+        Assert.Equal(["Too Old", "More Popular", "Popular Recent", "Obscure"], wider.Items.Select(i => i.Title));
+    }
+
+    private static MediaChecksService Service(BigarrDbContext db) => new(db, new MutableTimeProvider(Now));
+
+    private async Task<SeriesVersion> SeriesAsync(BigarrDbContext db, string title)
+    {
+        var root = db.RootFolders.Local.FirstOrDefault() ?? db.RootFolders.Add(new RootFolder { Path = "/data/tv", Kind = MediaKind.Series }).Entity;
+        var profile = db.QualityProfiles.Local.FirstOrDefault() ?? db.QualityProfiles.Add(new QualityProfile { Name = "1080p", PreferredLanguage = "en", Cutoff = TestData.BlurayQualityId }).Entity;
+        if (db.QualityDefinitions.Local.Count == 0 && !db.QualityDefinitions.Any())
+        {
+            db.QualityDefinitions.Add(new QualityDefinition { Id = TestData.BlurayQualityId, Name = "Bluray-1080p", Source = QualitySource.Bluray, Resolution = 1080 });
+        }
+
+        var series = new Bigarr.Domain.Tv.Series { TvdbId = _nextTvdb++, Title = title, SortTitle = title.ToLowerInvariant(), DefaultRootFolder = root };
+        var version = new SeriesVersion { Series = series, Name = "1080p", IsDefault = true, QualityProfile = profile, RootFolder = root, FolderName = title };
+        db.Series.Add(series);
+        db.SeriesVersions.Add(version);
+        await db.SaveChangesAsync();
+        return version;
+    }
+
+    private void AddFile(BigarrDbContext db, SeriesVersion version, int seasonNumber, int[] episodes, string? codec, string? group)
+    {
+        var series = version.Series;
+        var season = db.Seasons.Local.FirstOrDefault(s => s.Series == series && s.SeasonNumber == seasonNumber)
+                     ?? db.Seasons.Add(new Season { Series = series, SeasonNumber = seasonNumber }).Entity;
+        var file = new EpisodeFile
+        {
+            Version = version,
+            RelativePath = $"Season {seasonNumber}/{series.Title}.S{seasonNumber:00}E{episodes[0]:00}.mkv",
+            SeasonNumber = seasonNumber,
+            Size = 1,
+            QualityId = TestData.BlurayQualityId,
+            ReleaseGroup = group,
+            MediaInfo = codec is null ? null : new MediaInfo { VideoCodec = codec },
+        };
+        foreach (var number in episodes)
+        {
+            var episode = new Episode { Series = series, Season = season, TvdbId = _nextTvdb++, SeasonNumber = seasonNumber, EpisodeNumber = number, Title = $"E{number}" };
+            db.Episodes.Add(episode);
+            db.EpisodeTargets.Add(new EpisodeTarget { Version = version, Episode = episode, EpisodeFile = file });
+        }
+    }
+
+    private static async Task FilmAsync(BigarrDbContext db, int tmdbId, string title, int year, int votes, string? codec)
+    {
+        var (movie, version) = await TestData.SeedMovieAsync(db, tmdbId);
+        movie.Title = title;
+        movie.SortTitle = title.ToLowerInvariant();
+        movie.Year = year;
+        movie.Ratings = new MovieRatings { Tmdb = new RatingValue(7.5, votes) };
+        var file = TestData.NewFile(version, $"{title}.mkv");
+        file.MediaInfo = codec is null ? null : new MediaInfo { VideoCodec = codec };
+        db.MediaFiles.Add(file);
+        await db.SaveChangesAsync();
+    }
+
+    private sealed class BucketComparer : IEqualityComparer<MediaCheckBucket>
+    {
+        public static readonly BucketComparer Instance = new();
+
+        public bool Equals(MediaCheckBucket? x, MediaCheckBucket? y) =>
+            x is not null && y is not null && x.Value == y.Value && x.Files == y.Files && x.Episodes.SequenceEqual(y.Episodes);
+
+        public int GetHashCode(MediaCheckBucket obj) => HashCode.Combine(obj.Value, obj.Files);
+    }
+}
