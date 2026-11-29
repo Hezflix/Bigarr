@@ -11,27 +11,27 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { WantedTitle } from '@/features/wanted/wantedTable'
 import { formatBytes } from '@/i18n'
-import { codecLabel, episodeRanges, isMediaCheck, MEDIA_CHECKS, MIN_VOTES_CHOICES, YEARS_CHOICES, type MediaCheck } from './mediaChecksModel'
+import { codecLabel, episodeRanges, isSeriesMediaCheck, MIN_VOTES_CHOICES, SERIES_MEDIA_CHECKS, YEARS_CHOICES, type SeriesMediaCheck } from './mediaChecksModel'
 
 const oddStyle = 'border-amber-600/30 bg-amber-500/15 text-amber-700 dark:border-amber-400/30 dark:text-amber-300'
 
 /**
- * Media checks: lists computed from the media info Sonarr, Radarr or ffprobe gave each file. Seasons mixing codecs or
- * release groups, series whose seasons are in different codecs, recent popular films still in H.264. Read-only: each
- * line links to the series or the film, where the search replaces the odd files.
+ * Series media checks: lists computed from the media info Sonarr or ffprobe gave each episode file. Seasons mixing
+ * codecs or release groups, series whose seasons are in different codecs. Read-only: each line links to the series,
+ * where the search replaces the odd files.
  */
-export function MediaChecksPage() {
+export function SeriesMediaChecksPage() {
   const { t } = useTranslation()
   const search = useSearch({ strict: false }) as { check?: string }
   const navigate = useNavigate()
-  const check: MediaCheck = isMediaCheck(search.check) ? search.check : 'seasonCodecs'
+  const check: SeriesMediaCheck = isSeriesMediaCheck(search.check) ? search.check : 'seasonCodecs'
 
   return (
     <div className="flex flex-col gap-4">
       <div className="flex flex-wrap items-center gap-3">
-        <h1 className="text-2xl font-semibold tracking-tight">{t('mediaChecks.title')}</h1>
-        <div className="flex flex-wrap rounded-md border p-0.5" role="tablist" aria-label={t('mediaChecks.title')}>
-          {MEDIA_CHECKS.map((value) => (
+        <h1 className="text-2xl font-semibold tracking-tight">{t('mediaChecks.seriesTitle')}</h1>
+        <div className="flex flex-wrap rounded-md border p-0.5" role="tablist" aria-label={t('mediaChecks.seriesTitle')}>
+          {SERIES_MEDIA_CHECKS.map((value) => (
             <Button
               key={value}
               type="button"
@@ -39,7 +39,7 @@ export function MediaChecksPage() {
               aria-selected={check === value}
               variant={check === value ? 'secondary' : 'ghost'}
               size="sm"
-              onClick={() => void navigate({ to: '/library/media-checks', search: { check: value }, replace: true })}
+              onClick={() => void navigate({ to: '/series/media-checks', search: { check: value }, replace: true })}
               data-testid={`media-checks-tab-${value}`}
             >
               {t(`mediaChecks.tabs.${value}`)}
@@ -51,7 +51,18 @@ export function MediaChecksPage() {
       {check === 'seasonCodecs' && <SeasonCodecs />}
       {check === 'seasonGroups' && <SeasonGroups />}
       {check === 'seriesCodecs' && <SeriesCodecs />}
-      {check === 'popularH264' && <PopularFilms />}
+    </div>
+  )
+}
+
+/** Film media checks: recent popular films still in H.264, each linking to its film page. */
+export function FilmMediaChecksPage() {
+  const { t } = useTranslation()
+  return (
+    <div className="flex flex-col gap-4">
+      <h1 className="text-2xl font-semibold tracking-tight">{t('mediaChecks.filmsTitle')}</h1>
+      <p className="max-w-3xl text-sm text-muted-foreground">{t('mediaChecks.hints.popularH264')}</p>
+      <PopularFilms />
     </div>
   )
 }

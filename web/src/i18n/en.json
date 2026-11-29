@@ -3966,12 +3966,12 @@
     "saved": "File updated"
   },
   "mediaChecks": {
-    "title": "Media checks",
+    "filmsTitle": "Film media checks",
+    "seriesTitle": "Series media checks",
     "tabs": {
       "seasonCodecs": "Codecs in a season",
       "seasonGroups": "Groups in a season",
-      "seriesCodecs": "Codecs across seasons",
-      "popularH264": "Popular films in H.264"
+      "seriesCodecs": "Codecs across seasons"
     },
     "hints": {
       "seasonCodecs": "Seasons whose episodes are not all in the same codec, say episode 1 in H.264 and episode 2 in HEVC. x264 and h264 count as one codec, so do x265 and h265. The main codec comes first; the odd ones are highlighted. Specials are left aside.",

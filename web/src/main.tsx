@@ -170,12 +170,13 @@ const specialsFilmsRoute = createRoute({
   }),
   component: lazyRouteComponent(() => import('./features/series/SpecialsFilmsPage'), 'SpecialsFilmsPage'),
 })
-const mediaChecksRoute = createRoute({
+const filmMediaChecksRoute = createRoute({ getParentRoute: () => appRoute, path: '/media-checks', component: lazyRouteComponent(() => import('./features/mediaChecks/MediaChecksPage'), 'FilmMediaChecksPage') })
+const seriesMediaChecksRoute = createRoute({
   getParentRoute: () => appRoute,
-  path: '/library/media-checks',
-  // `?check=popularH264`: the tab to open on.
+  path: '/series/media-checks',
+  // `?check=seasonGroups`: the tab to open on.
   validateSearch: (search: Record<string, unknown>): { check?: string } => ({ check: typeof search.check === 'string' ? search.check : undefined }),
-  component: lazyRouteComponent(() => import('./features/mediaChecks/MediaChecksPage'), 'MediaChecksPage'),
+  component: lazyRouteComponent(() => import('./features/mediaChecks/MediaChecksPage'), 'SeriesMediaChecksPage'),
 })
 const addSeriesRoute = createRoute({
   getParentRoute: () => rootRoute,
@@ -284,7 +285,8 @@ const router = createRouter({
       movieRoute,
       seriesLibraryRoute,
       specialsFilmsRoute,
-      mediaChecksRoute,
+      filmMediaChecksRoute,
+      seriesMediaChecksRoute,
       seriesWantedRoute,
       calendarRoute,
       seriesRoute,

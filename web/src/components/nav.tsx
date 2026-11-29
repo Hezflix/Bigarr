@@ -43,10 +43,11 @@ export type NavPath =
   | '/issues'
   | '/settings/discover'
   | '/wanted'
+  | '/media-checks'
   | '/series'
   | '/series/wanted'
+  | '/series/media-checks'
   | '/library/specials-films'
-  | '/library/media-checks'
   | '/calendar'
   | '/activity/held'
   | '/activity/queue'
@@ -117,6 +118,7 @@ export function useNavSections(): NavSection[] {
       items: [
         { to: '/', label: t('nav.library'), icon: FilmIcon, exact: true },
         { to: '/wanted', label: t('nav.wanted'), icon: ListTodoIcon },
+        { to: '/media-checks', label: t('nav.mediaChecks'), icon: ScanSearchIcon },
       ],
     },
     {
@@ -124,7 +126,7 @@ export function useNavSections(): NavSection[] {
       items: [
         { to: '/series', label: t('nav.seriesLibrary'), icon: TvIcon, exact: true },
         { to: '/series/wanted', label: t('nav.seriesWanted'), icon: ListTodoIcon },
-        { to: '/library/media-checks', label: t('nav.mediaChecks'), icon: ScanSearchIcon },
+        { to: '/series/media-checks', label: t('nav.mediaChecks'), icon: ScanSearchIcon },
         { to: '/library/specials-films', label: t('specialsFilms.title'), icon: FilmIcon, paletteOnly: true },
       ],
     },

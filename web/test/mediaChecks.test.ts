@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { codecLabel, episodeRanges, isMediaCheck } from '../src/features/mediaChecks/mediaChecksModel'
+import { codecLabel, episodeRanges, isSeriesMediaCheck } from '../src/features/mediaChecks/mediaChecksModel'
 
 describe('media checks', () => {
   test('folds following episodes into ranges', () => {
@@ -16,8 +16,8 @@ describe('media checks', () => {
   })
 
   test('accepts only the known checks from the address', () => {
-    expect(isMediaCheck('popularH264')).toBe(true)
-    expect(isMediaCheck('other')).toBe(false)
-    expect(isMediaCheck(undefined)).toBe(false)
+    expect(isSeriesMediaCheck('seriesCodecs')).toBe(true)
+    expect(isSeriesMediaCheck('popularH264')).toBe(false)
+    expect(isSeriesMediaCheck(undefined)).toBe(false)
   })
 })

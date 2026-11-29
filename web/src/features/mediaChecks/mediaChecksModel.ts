@@ -1,9 +1,9 @@
-/** The four checks of the media checks page, in tab order. */
-export const MEDIA_CHECKS = ['seasonCodecs', 'seasonGroups', 'seriesCodecs', 'popularH264'] as const
+/** The checks of the series media checks page, in tab order. The films' page has a single one. */
+export const SERIES_MEDIA_CHECKS = ['seasonCodecs', 'seasonGroups', 'seriesCodecs'] as const
 
-export type MediaCheck = (typeof MEDIA_CHECKS)[number]
+export type SeriesMediaCheck = (typeof SERIES_MEDIA_CHECKS)[number]
 
-export const isMediaCheck = (value: unknown): value is MediaCheck => typeof value === 'string' && (MEDIA_CHECKS as readonly string[]).includes(value)
+export const isSeriesMediaCheck = (value: unknown): value is SeriesMediaCheck => typeof value === 'string' && (SERIES_MEDIA_CHECKS as readonly string[]).includes(value)
 
 export const MIN_VOTES_CHOICES = [250, 500, 1000, 2000, 5000, 10000] as const
 
