@@ -23,13 +23,16 @@ function audio(file: SeriesFilmFileInfo): string | null {
   return [file.audioCodec, channelLayout(file.audioChannels)].filter(Boolean).join(' ') || null
 }
 
-/** "Bluray-1080p · 1920×1080 · HEVC · 4.2 GB": what tells two files apart at a glance. */
+/** "Bluray-1080p · 1920×1080 · HEVC · 4.2 GB · GRP": what tells two files apart at a glance. */
 export function fileSummary(file: SeriesFilmFileInfo): string {
-  return [file.quality, resolution(file), file.videoCodec?.toUpperCase(), file.dynamicRange, formatBytes(file.size)].filter(Boolean).join(' · ')
+  return [file.quality, resolution(file), file.videoCodec?.toUpperCase(), file.dynamicRange, formatBytes(file.size), file.releaseGroup].filter(Boolean).join(' · ')
 }
 
-/** The table's files column: one line per side. When both have a file, each line is a radio: the one kept. */
-export function FilesCell({ row, keep, onKeep }: { row: SeriesFilmReviewRow; keep: Keep; onKeep: (keep: Keep) => void }) {
+/**
+ * One line per side. When both have a file, each line is a radio: the one kept. In the table the lines are cut to
+ * one line each; on a card (`wrap`) they wrap, so nothing is hidden on a phone.
+ */
+export function FilesCell({ row, keep, onKeep, wrap = false }: { row: SeriesFilmReviewRow; keep: Keep; onKeep: (keep: Keep) => void; wrap?: boolean }) {
   const { t } = useTranslation()
   const special = row.specialFiles[0]
   const specialText = special
@@ -37,31 +40,53 @@ export function FilesCell({ row, keep, onKeep }: { row: SeriesFilmReviewRow; kee
     : t('specialsFilms.noFile')
   const filmText = row.filmFile ? fileSummary(row.filmFile) : t('specialsFilms.noFile')
   const choice = row.keepSpecialPlan !== null
+  const name = `keep-${wrap ? 'card' : 'row'}-${row.episodeId}`
   return (
     <span className="flex flex-col gap-0.5 text-xs" data-testid="specials-films-files">
-      <FileLine side="special" text={specialText} empty={!special} choice={choice} kept={keep === 'special'} name={`keep-row-${row.episodeId}`} onKeep={onKeep} />
-      <FileLine side="film" text={filmText} empty={!row.filmFile} choice={choice} kept={keep === 'film'} name={`keep-row-${row.episodeId}`} onKeep={onKeep} />
+      <FileLine side="special" text={specialText} empty={!special} choice={choice} kept={keep === 'special'} name={name} wrap={wrap} onKeep={onKeep} />
+      <FileLine side="film" text={filmText} empty={!row.filmFile} choice={choice} kept={keep === 'film'} name={name} wrap={wrap} onKeep={onKeep} />
     </span>
   )
 }
 
-function FileLine({ side, text, empty, choice, kept, name, onKeep }: { side: Keep; text: string; empty: boolean; choice: boolean; kept: boolean; name: string; onKeep: (keep: Keep) => void }) {
+function FileLine({
+  side,
+  text,
+  empty,
+  choice,
+  kept,
+  name,
+  wrap,
+  onKeep,
+}: {
+  side: Keep
+  text: string
+  empty: boolean
+  choice: boolean
+  kept: boolean
+  name: string
+  wrap: boolean
+  onKeep: (keep: Keep) => void
+}) {
   const { t } = useTranslation()
+  const fit = wrap ? 'min-w-0 break-words' : 'truncate'
+  const align = wrap ? 'items-start' : 'items-center'
+  const nudge = wrap ? 'mt-0.5' : undefined
   const Icon = side === 'film' ? ClapperboardIcon : TvIcon
   const label = t(`specialsFilms.side.${side}`)
   if (!choice) {
     return (
-      <span className={cn('flex items-center gap-1.5', empty && 'text-muted-foreground')}>
-        <Icon className="size-3.5 shrink-0 text-muted-foreground" aria-label={label} />
-        <span className="truncate">{text}</span>
+      <span className={cn('flex gap-1.5', align, empty && 'text-muted-foreground')}>
+        <Icon className={cn('size-3.5 shrink-0 text-muted-foreground', nudge)} aria-label={label} />
+        <span className={fit}>{text}</span>
       </span>
     )
   }
   return (
-    <label className="flex cursor-pointer items-center gap-1.5" title={t('specialsFilms.keep.choose')} data-keep={side}>
-      <input type="radio" name={name} checked={kept} onChange={() => onKeep(side)} aria-label={t(`specialsFilms.keep.${side}`)} className="size-3 shrink-0 accent-primary" />
-      <Icon className="size-3.5 shrink-0 text-muted-foreground" aria-label={label} />
-      <span className={cn('truncate', !kept && 'text-muted-foreground line-through')}>{text}</span>
+    <label className={cn('flex cursor-pointer gap-1.5', align)} title={t('specialsFilms.keep.choose')} data-keep={side}>
+      <input type="radio" name={name} checked={kept} onChange={() => onKeep(side)} aria-label={t(`specialsFilms.keep.${side}`)} className={cn('size-3 shrink-0 accent-primary', nudge)} />
+      <Icon className={cn('size-3.5 shrink-0 text-muted-foreground', nudge)} aria-label={label} />
+      <span className={cn(fit, !kept && 'text-muted-foreground line-through')}>{text}</span>
     </label>
   )
 }
