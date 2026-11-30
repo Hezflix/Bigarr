@@ -3983,7 +3983,14 @@
     "noLanguage": "No language known",
     "clearLanguages": "Clear the languages",
     "hint": "Custom formats and the cutoff follow at once. The file keeps its name: rename it to show the new release group.",
-    "saved": "File updated"
+    "saved": "File updated",
+    "keep": "Keep each file's value",
+    "sharedHint": "A field left on “Keep each file's value” stays as each file has it; only what you change is applied. Custom formats and the cutoff follow at once; the files keep their names until a rename.",
+    "season": "Edit the files of {{season}}",
+    "seasonFiles_one": "{{count}} file of the {{version}} version",
+    "seasonFiles_other": "{{count}} files of the {{version}} version",
+    "seasonSaved_one": "{{count}} file updated",
+    "seasonSaved_other": "{{count}} files updated"
   },
   "mediaChecks": {
     "filmsTitle": "Film media checks",

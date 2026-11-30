@@ -271,6 +271,12 @@ public sealed record UpdateEpisodeFileRequest(
     int? QualityId = null,
     List<string>? Languages = null);
 
+/// <summary>
+/// The season's edit: how many files changed, how many hardlinks of a film's file were left to their film, and the
+/// season's files as they now read (custom formats and score judged again).
+/// </summary>
+public sealed record SeasonEpisodeFilesEditResponse(int Edited, int SkippedFilmLinks, List<EpisodeFileResponse> Files);
+
 public sealed record UnmatchedEpisodeFileResponse(
     int Id,
     int VersionId,
