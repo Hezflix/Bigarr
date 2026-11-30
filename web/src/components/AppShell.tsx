@@ -67,7 +67,7 @@ export function AppShell() {
           <header className="sticky top-0 z-10 flex h-(--app-header) shrink-0 items-center gap-2 border-b bg-background/95 px-3 backdrop-blur md:px-6">
             <SidebarTrigger className="md:hidden" />
             <Separator orientation="vertical" className="!h-5 md:hidden" />
-            <Link to="/" className="font-semibold tracking-tight md:hidden">
+            <Link to="/discover" className="font-semibold tracking-tight md:hidden">
               {t('app.name')}
             </Link>
             <PaletteTrigger className="ml-auto w-auto max-w-48 flex-1 md:max-w-72" />
@@ -108,7 +108,7 @@ function AppSidebar() {
     <Sidebar>
       <div className="flex h-full w-full flex-col" data-testid="app-sidebar">
         <SidebarHeader>
-          <Link to="/" onClick={() => setOpenMobile(false)} className="px-2 py-1 text-lg font-semibold tracking-tight">
+          <Link to="/discover" onClick={() => setOpenMobile(false)} className="px-2 py-1 text-lg font-semibold tracking-tight">
             {t('app.name')}
           </Link>
         </SidebarHeader>

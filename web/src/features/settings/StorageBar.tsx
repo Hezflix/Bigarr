@@ -82,7 +82,7 @@ export function StorageBar({ movies, series, roots }: { movies: MovieSummary[]; 
         {usage.map((f) => (
           <Link
             key={f.id}
-            to={f.kind === 'series' ? '/series' : '/'}
+            to={f.kind === 'series' ? '/series' : '/movies'}
             search={{ view: 'table', rootFolder: f.id }}
             tabIndex={-1}
             className={cn('h-full min-w-1 border-r-2 border-background transition-opacity hover:opacity-75', free === null && 'last:border-r-0', tone(f.id))}
@@ -96,7 +96,7 @@ export function StorageBar({ movies, series, roots }: { movies: MovieSummary[]; 
         {usage.map((f) => (
           <Link
             key={f.id}
-            to={f.kind === 'series' ? '/series' : '/'}
+            to={f.kind === 'series' ? '/series' : '/movies'}
             search={{ view: 'table', rootFolder: f.id }}
             className="group inline-flex items-center gap-1.5 rounded-sm outline-none hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/50"
             title={t('settings.storage.open')}
