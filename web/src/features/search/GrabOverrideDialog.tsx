@@ -9,8 +9,8 @@ import { type GrabOverride, grabOverride, overriddenParts } from '@/features/sea
 import { OverrideFields } from '@/features/search/OverrideFields'
 
 /**
- * Override and grab a film release (Sonarr's "Override and add to download queue"): the version it goes to, the quality
- * and the languages it really has when the title reads wrong. Only what differs from the parse is sent; the import then
+ * Override and grab a film release (Sonarr's "Override and add to download queue"): the version it goes to, the quality,
+ * the languages and the release group it really has when the title reads wrong. Only what differs from the parse is sent; the import then
  * takes it over the title and the file name.
  */
 export function GrabOverrideDialog({
@@ -30,7 +30,8 @@ export function GrabOverrideDialog({
   const [versionId, setVersionId] = useState(defaultVersionId ?? versions[0]?.id ?? 0)
   const [qualityId, setQualityId] = useState(release.qualityId)
   const [languages, setLanguages] = useState(release.languages)
-  const override = grabOverride(release, { qualityId, languages })
+  const [releaseGroup, setReleaseGroup] = useState(release.releaseGroup ?? '')
+  const override = grabOverride(release, { qualityId, languages, releaseGroup })
   const parts = overriddenParts(override)
   const version = versions.find((v) => v.id === versionId)
   const busy = version?.status === 'downloading'
@@ -60,6 +61,9 @@ export function GrabOverrideDialog({
           languages={languages}
           onQuality={setQualityId}
           onLanguages={setLanguages}
+          parsedReleaseGroup={release.releaseGroup ?? ''}
+          releaseGroup={releaseGroup}
+          onReleaseGroup={setReleaseGroup}
           idPrefix="grab-override"
         />
         <DialogFooter className="items-center sm:justify-between">

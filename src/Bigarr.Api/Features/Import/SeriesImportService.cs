@@ -199,7 +199,7 @@ public sealed class SeriesImportService(
                 episodes.Select(e => e.Id).ToList(),
                 files.Count == 1 ? grab.ReleaseTitle : Path.GetFileNameWithoutExtension(file.Name),
                 ImportService.Overridden(grab, QualityOf(releaseQuality, parsedFile?.Quality)),
-                Group(parsedFile) ?? Group(releaseParsed),
+                GroupFor(grab, parsedFile, releaseParsed),
                 LanguagesFor(grab, parsedFile, releaseParsed),
                 grab.IndexerFlags,
                 grab,
@@ -872,6 +872,10 @@ public sealed class SeriesImportService(
     }
 
     public static string? Group(ParsedEpisodeInfo? parsed) => string.IsNullOrWhiteSpace(parsed?.ReleaseGroup) ? null : parsed!.ReleaseGroup.Trim();
+
+    /// <summary>A file's release group: the one the user gave at grab time (an override), else the file name's, else the release title's.</summary>
+    public static string? GroupFor(Grab? grab, ParsedEpisodeInfo? file, ParsedEpisodeInfo? release) =>
+        grab?.ReleaseGroupOverride ?? Group(file) ?? Group(release);
 
     /// <summary>
     /// A file's languages: those the user gave at grab time (an override from the interactive search), else the file

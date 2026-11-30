@@ -80,6 +80,11 @@ public sealed record GrabRequest(
     /// <summary>Override: the languages the release really has, by name (<c>French</c>, <c>English</c>). Empty is refused: leave it out to keep the parse.</summary>
     List<string>? Languages = null,
     /// <summary>
+    /// Override: the release group the release really comes from (<c>NTb</c>), trimmed. Blank or left out keeps the title's.
+    /// The import names the file with it and matches the custom formats on it.
+    /// </summary>
+    string? ReleaseGroup = null,
+    /// <summary>
     /// Override, series: <see cref="EpisodeIds"/> are the user's choice over Bigarr's match. A single-file download is then
     /// imported on them whatever its file is named.
     /// </summary>
