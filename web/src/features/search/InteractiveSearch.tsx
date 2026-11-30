@@ -151,13 +151,18 @@ export function InteractiveSearch({ movie, runRequest = 0 }: { movie: Movie; /**
     onError: (e) => toast.error(e instanceof ApiError ? e.message : t('search.grabFailed')),
   })
 
-  // A release the version rejects (or that is not this film) is grabbed only after the reasons are confirmed.
+  // The grab button grabs right away, whatever the version's verdict: the row already shows it, as on the series side.
+  // Only a release that is not this film asks first, with every reason listed.
   const requestGrab = (release: Release, versionId: number) => {
     const go = () => grab.mutate({ release, versionId })
+    if (release.matchesMovie) {
+      go()
+      return
+    }
+
     const decision = release.versions.find((v) => v.versionId === versionId)
     const reasons = grabObjections(release.matchesMovie, release.rejections, decision, t('search.noVerdict'))
-    if (reasons.length === 0) go()
-    else setPending({ title: release.title, version: versionById.get(versionId)?.name ?? '', reasons, go })
+    setPending({ title: release.title, version: versionById.get(versionId)?.name ?? '', reasons, go })
   }
 
   const data = query.data

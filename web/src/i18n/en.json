@@ -2810,7 +2810,7 @@
     "textResults": "Results for the text “{{query}}”: the show's ids and titles were not used.",
     "episodes": "Episodes",
     "pack": "Season pack",
-    "grabFor": "Grab {{episodes}} for {{version}}: pick the episodes first",
+    "grabFor": "Grab {{episodes}} for {{version}}",
     "grabUnmapped": "Maps to no episode: grab it for {{version}}, after picking its episodes",
     "orderFallback": "TVDB numbering found no acceptable release: the series' order was asked too. A release found on the order's numbers that nothing confirms is held for your choice.",
     "numbering": {

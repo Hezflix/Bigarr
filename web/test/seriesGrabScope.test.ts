@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 import type { Episode, EpisodeFile } from '../src/api/client'
-import { pickableEpisodes, pickerSeasons, prefillEpisodeIds, scopeSizes, type SeriesSearchScope } from '../src/features/search/seriesGrabScope'
+import { directGrabEpisodeIds, pickableEpisodes, pickerSeasons, prefillEpisodeIds, scopeSizes, type SeriesSearchScope } from '../src/features/search/seriesGrabScope'
 
 const ep = (id: number, season: number, number: number, patch: Partial<Episode> = {}) =>
   ({
@@ -92,5 +92,24 @@ describe('scopeSizes', () => {
 
   test('nothing on disk gives no size', () => {
     expect(scopeSizes([], episodes, seriesScope).size).toBe(0)
+  })
+})
+
+describe('directGrabEpisodeIds', () => {
+  test("a release matched to this show's episodes goes to them without asking", () => {
+    expect(directGrabEpisodeIds({ matchesSeries: true, episodes: [{ id: 1 }, { id: 2 }] }, pickable)).toEqual([1, 2])
+  })
+
+  test('a release mapped to no episode asks', () => {
+    expect(directGrabEpisodeIds({ matchesSeries: true, episodes: [] }, pickable)).toBeNull()
+  })
+
+  test('a release naming another show asks', () => {
+    expect(directGrabEpisodeIds({ matchesSeries: false, episodes: [{ id: 1 }] }, pickable)).toBeNull()
+  })
+
+  test('a match the version cannot take asks: a special a film owns, an episode with no target in the version', () => {
+    expect(directGrabEpisodeIds({ matchesSeries: true, episodes: [{ id: 5 }] }, pickable)).toBeNull()
+    expect(directGrabEpisodeIds({ matchesSeries: true, episodes: [{ id: 1 }, { id: 7 }] }, pickable)).toBeNull()
   })
 })
