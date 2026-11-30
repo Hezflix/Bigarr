@@ -19,7 +19,7 @@ import { allChecked, checkedPairs } from './sureMatches'
 export function SureMatchesDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
   return (
     <Dialog open={open} onOpenChange={(next) => !next && onClose()}>
-      <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-2xl" data-testid="sure-matches">
+      <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-2xl" data-testid="sure-matches">
         {open && <SureMatchesForm onClose={onClose} />}
       </DialogContent>
     </Dialog>

@@ -340,7 +340,7 @@ function FollowedRadarrDialog({ radarr, onClose, onSaved }: { radarr: FollowedRa
 
   return (
     <Dialog open onOpenChange={(open) => !open && onClose()}>
-      <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-3xl">
+      <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-3xl">
         <form onSubmit={submit} data-testid="followed-radarr-form">
           <DialogHeader>
             <DialogTitle>{radarr ? t('radarrFollow.editTitle', { name: radarr.name }) : t('radarrFollow.new')}</DialogTitle>

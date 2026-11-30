@@ -174,7 +174,7 @@ export function SeriesSearchDialog({ series, scope, onClose }: { series: Series;
 
   return (
     <Dialog open onOpenChange={(open) => !open && onClose()}>
-      <DialogContent className="flex max-h-[90vh] flex-col sm:max-w-[min(98vw,112rem)]" data-testid="series-search">
+      <DialogContent className="flex max-h-[90dvh] flex-col sm:max-w-[min(98vw,112rem)]" data-testid="series-search">
         <DialogHeader>
           <DialogTitle>
             {t('seriesSearch.title', { what: scope.label, series: series.title })}

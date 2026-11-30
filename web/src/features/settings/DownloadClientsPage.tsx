@@ -108,7 +108,7 @@ export function DownloadClientsPage() {
             <TableRow>
               <TableHead>{t('downloadClients.name')}</TableHead>
               <TableHead>{t('downloadClients.implementation')}</TableHead>
-              <TableHead>{t('downloadClients.category')}</TableHead>
+              <TableHead>{t('downloadClients.categories')}</TableHead>
               <TableHead>{t('downloadClients.priority')}</TableHead>
               <TableHead>{t('downloadClients.state')}</TableHead>
               <TableHead className="text-right">{t('versions.actions')}</TableHead>
@@ -129,7 +129,9 @@ export function DownloadClientsPage() {
                 <TableCell className="align-top">{t(`downloadClients.implementations.${client.implementation}`)}</TableCell>
                 <TableCell className="align-top">
                   <div className="flex flex-wrap gap-1">
-                    <Badge variant="secondary">{client.category}</Badge>
+                    <Badge variant="secondary" title={t('downloadClients.category')}>
+                      {client.category}
+                    </Badge>
                     <Badge variant="outline" title={t('downloadClients.seriesCategory')}>{client.seriesCategory}</Badge>
                   </div>
                 </TableCell>

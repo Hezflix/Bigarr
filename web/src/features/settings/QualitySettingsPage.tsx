@@ -245,7 +245,7 @@ function ProfileDialog({ profileId, onClose, onSaved }: { profileId: number | nu
 
   return (
     <Dialog open onOpenChange={(open) => !open && onClose()}>
-      <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-3xl">
+      <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-3xl">
         <form onSubmit={submit} data-testid="profile-form">
           <DialogHeader>
             <DialogTitle>{profileId === null ? t('quality.newProfile') : t('quality.editProfile', { name: source.data?.name ?? '' })}</DialogTitle>

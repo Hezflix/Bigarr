@@ -342,7 +342,7 @@ function FollowedSonarrDialog({ sonarr, onClose, onSaved }: { sonarr: FollowedSo
 
   return (
     <Dialog open onOpenChange={(open) => !open && onClose()}>
-      <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-3xl">
+      <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-3xl">
         <form onSubmit={submit} data-testid="followed-sonarr-form">
           <DialogHeader>
             <DialogTitle>{sonarr ? t('sonarrFollow.editTitle', { name: sonarr.name }) : t('sonarrFollow.new')}</DialogTitle>

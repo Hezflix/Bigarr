@@ -60,7 +60,7 @@ export function EpisodeDetailDialog({
 
   return (
     <Dialog open onOpenChange={(open) => !open && onClose()}>
-      <DialogContent className="flex max-h-[90vh] flex-col sm:max-w-4xl" data-testid="episode-detail">
+      <DialogContent className="flex max-h-[90dvh] flex-col sm:max-w-4xl" data-testid="episode-detail">
         <DialogHeader className="gap-1 pr-8 text-left">
           <DialogTitle className="truncate text-base" data-testid="episode-detail-title">
             <span className="text-muted-foreground tabular-nums">{shown}</span> · {episode.title}

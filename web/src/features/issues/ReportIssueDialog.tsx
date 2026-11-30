@@ -76,7 +76,7 @@ export function ReportIssueDialog({ mediaType, tmdbId, tvdbId, title, options, o
 
   return (
     <Dialog open onOpenChange={(open) => !open && onClose()}>
-      <DialogContent className="max-h-[92svh] overflow-y-auto sm:max-w-lg" data-testid="report-issue-dialog">
+      <DialogContent className="max-h-[92dvh] overflow-y-auto sm:max-w-lg" data-testid="report-issue-dialog">
         <form
           className="grid gap-5"
           onSubmit={(e) => {
