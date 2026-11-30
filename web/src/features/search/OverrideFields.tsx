@@ -118,8 +118,8 @@ export function OverrideFields({
         )}
       </div>
       {onReleaseGroup && (
-        <div className="grid content-start gap-2">
-          <Label htmlFor={`${idPrefix}-release-group`}>
+        <div className={`${field} sm:mt-2`}>
+          <Label htmlFor={`${idPrefix}-release-group`} className="flex-wrap gap-y-1 self-end">
             {t('grabOverride.releaseGroup')}
             {parsedReleaseGroup !== undefined && (
               <span className="font-normal text-muted-foreground">{t('grabOverride.parsed', { value: parsedReleaseGroup || t('grabOverride.none') })}</span>
