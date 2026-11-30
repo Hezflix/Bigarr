@@ -1764,6 +1764,9 @@ export type SeriesAutomaticSearchResult = Schemas['SeriesAutomaticSearchResult']
 /** The dry run of "Align season": the season's release group and the episodes from another one. */
 export type SeasonAlignment = Schemas['SeasonAlignmentResponse']
 export type SeasonAlignmentResult = Schemas['SeasonAlignmentResult']
+/** The search "Align season" would run, without grabbing: the release it would take for each off-group episode. */
+export type SeasonAlignmentPlan = Schemas['SeasonAlignmentPlanResponse']
+export type SeasonAlignmentPlannedRelease = Schemas['SeasonAlignmentPlannedRelease']
 
 export const series = {
   list: () => api<SeriesSummary[]>('/api/v1/series'),
@@ -1782,6 +1785,12 @@ export const series = {
     put<SeasonAlignment>(`/api/v1/series/${id}/versions/${versionId}/seasons/${seasonNumber}/alignment/group`, { group }),
   align: (id: number, versionId: number, seasonNumber: number) =>
     post<SeasonAlignmentResult>(`/api/v1/series/${id}/versions/${versionId}/seasons/${seasonNumber}/alignment`),
+  /** The dry run of `align`: what it would grab, nothing grabbed. Each planned release's `grab` goes to `queue.grab` as it is. */
+  alignPlan: (id: number, versionId: number, seasonNumber: number) =>
+    post<SeasonAlignmentPlan>(`/api/v1/series/${id}/versions/${versionId}/seasons/${seasonNumber}/alignment/plan`),
+  /** Automatic search for chosen episodes of one version, now, monitored or not: the best approved release is grabbed. */
+  searchEpisodes: (id: number, versionId: number, episodeIds: number[]) =>
+    post<SeriesAutomaticSearchResult>(`/api/v1/series/${id}/versions/${versionId}/episodes/search`, { episodeIds }),
   lookup: (term: string) => api<SeriesLookupResult[]>(`/api/v1/series/lookup?term=${encodeURIComponent(term)}`),
   add: (body: AddSeriesRequest) => post<Series>('/api/v1/series', body),
   update: (id: number, body: { seriesType?: SeriesType }) => put<Series>(`/api/v1/series/${id}`, body),

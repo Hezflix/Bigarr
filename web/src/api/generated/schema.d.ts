@@ -285,6 +285,64 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/series/{id}/versions/{versionId}/episodes/search": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: number;
+                    versionId: number;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["EpisodesSearchRequest"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["SeriesAutomaticSearchResult"];
+                    };
+                };
+                /** @description Bad Request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["HttpValidationProblemDetails"];
+                    };
+                };
+                /** @description Not Found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/series/{id}/versions/{versionId}/seasons/{seasonNumber}/alignment": {
         parameters: {
             query?: never;
@@ -439,6 +497,52 @@ export interface paths {
             };
         };
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/series/{id}/versions/{versionId}/seasons/{seasonNumber}/alignment/plan": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: number;
+                    versionId: number;
+                    seasonNumber: number;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["SeasonAlignmentPlanResponse"];
+                    };
+                };
+                /** @description Not Found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
         delete?: never;
         options?: never;
         head?: never;
@@ -12430,6 +12534,9 @@ export interface components {
             notInOrder: boolean;
             ownedByFilm: null | components["schemas"]["EpisodeFilmOwner"];
         };
+        EpisodesSearchRequest: {
+            episodeIds: null | number[];
+        };
         EpisodeStatistics: {
             /** Format: int32 */
             episodeCount: number;
@@ -13286,6 +13393,7 @@ export interface components {
             /** Format: int32 */
             files: number;
             episodes: number[];
+            episodeIds: number[];
         };
         MediaCheckSeries: {
             /** Format: int32 */
@@ -14883,6 +14991,22 @@ export interface components {
         };
         SeasonAlignmentKeepRequest: {
             keepAsIs: boolean;
+        };
+        SeasonAlignmentPlannedRelease: {
+            grab: components["schemas"]["GrabRequest"];
+            quality: null | string;
+            releaseGroup: null | string;
+            /** Format: int32 */
+            customFormatScore: number;
+            episodes: components["schemas"]["SeriesEpisodeRef"][];
+            episodesLabel: null | string;
+            fullSeason: boolean;
+        };
+        SeasonAlignmentPlanResponse: {
+            preview: components["schemas"]["SeasonAlignmentResponse"];
+            releases: components["schemas"]["SeasonAlignmentPlannedRelease"][];
+            uncoveredEpisodeIds: number[];
+            search: null | components["schemas"]["SeriesAutomaticSearchResult"];
         };
         SeasonAlignmentResponse: {
             /** Format: int32 */
