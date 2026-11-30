@@ -52,10 +52,12 @@ export function OverrideFields({
   const languageList = useQuery({ queryKey: ['languages'], queryFn: quality.languages, staleTime: Number.POSITIVE_INFINITY })
   const toggle = (name: string) => onLanguages(languages.includes(name) ? languages.filter((l) => l !== name) : [...languages, name])
 
+  // From two columns on, each field is a subgrid of the same rows: a label whose hint wraps keeps both controls level.
+  const field = 'grid content-start gap-2 sm:row-span-3 sm:grid-rows-subgrid'
   return (
-    <div className="grid gap-4 sm:grid-cols-2">
-      <div className="grid content-start gap-2">
-        <Label htmlFor={`${idPrefix}-quality`}>
+    <div className="grid gap-4 sm:grid-cols-2 sm:gap-y-2">
+      <div className={field}>
+        <Label htmlFor={`${idPrefix}-quality`} className="flex-wrap gap-y-1 self-end">
           {t('grabOverride.quality')}
           {parsedQuality !== undefined && <span className="font-normal text-muted-foreground">{t('grabOverride.parsed', { value: parsedQuality })}</span>}
         </Label>
@@ -69,8 +71,8 @@ export function OverrideFields({
           testId={`${idPrefix}-quality`}
         />
       </div>
-      <div className="grid content-start gap-2">
-        <Label htmlFor={`${idPrefix}-languages`}>
+      <div className={field}>
+        <Label htmlFor={`${idPrefix}-languages`} className="flex-wrap gap-y-1 self-end">
           {t('grabOverride.languages')}
           {parsedLanguages !== undefined && (
             <span className="font-normal text-muted-foreground">{t('grabOverride.parsed', { value: parsedLanguages.length > 0 ? parsedLanguages.join(', ') : t('grabOverride.none') })}</span>

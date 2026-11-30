@@ -88,7 +88,7 @@ function SeriesGrabContent({ pending, onClose }: { pending: PendingSeriesGrab; o
   const parts = overriddenParts(override)
 
   return (
-    <AlertDialogContent className="flex max-h-[90vh] flex-col sm:max-w-xl" data-testid="series-grab-dialog">
+    <AlertDialogContent className="flex max-h-[90vh] flex-col sm:max-w-2xl" data-testid="series-grab-dialog">
       <AlertDialogHeader>
         <AlertDialogTitle>{anyway ? t('search.confirmTitle', { version: pending.version }) : t('seriesSearch.pickTitle', { version: pending.version })}</AlertDialogTitle>
         <AlertDialogDescription className="break-all">{pending.title}</AlertDialogDescription>

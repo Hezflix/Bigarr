@@ -38,7 +38,7 @@ export function GrabOverrideDialog({
 
   return (
     <Dialog open onOpenChange={(open) => !open && onClose()}>
-      <DialogContent className="sm:max-w-xl" data-testid="grab-override-dialog">
+      <DialogContent className="sm:max-w-2xl" data-testid="grab-override-dialog">
         <DialogHeader>
           <DialogTitle>{t('grabOverride.title')}</DialogTitle>
           <DialogDescription className="break-all">{release.title}</DialogDescription>
