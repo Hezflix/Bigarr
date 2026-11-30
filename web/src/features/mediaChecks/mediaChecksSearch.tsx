@@ -1,10 +1,8 @@
-import { useEffect, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
-import { movies, series as seriesApi } from '@/api/client'
+import { series as seriesApi } from '@/api/client'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Skeleton } from '@/components/ui/skeleton'
-import { InteractiveSearch } from '@/features/search/InteractiveSearch'
 import { SeriesSearchDialog, type SeriesSearchScope } from '@/features/search/SeriesInteractiveSearch'
 
 /** An interactive search asked from a media checks row: the series' dialog, scoped to a season or an episode. */
@@ -26,28 +24,6 @@ export function SeriesSearchLoader({ ask, onClose }: { ask: SeriesSearchAsk; onC
           <DialogDescription>{t('mediaChecks.loadingSeries')}</DialogDescription>
         </DialogHeader>
         <Skeleton className="h-24 w-full" />
-      </DialogContent>
-    </Dialog>
-  )
-}
-
-/** The film page's interactive search, in a dialog: it runs as soon as the film is loaded. */
-export function FilmSearchDialog({ movieId, title, onClose }: { movieId: number; title: string; onClose: () => void }) {
-  const { t } = useTranslation()
-  const loaded = useQuery({ queryKey: ['movie', movieId], queryFn: () => movies.get(movieId) })
-  // The search section runs on a new request number, not on mounting: ask once it is there.
-  const [run, setRun] = useState(0)
-  useEffect(() => {
-    if (loaded.data && run === 0) setRun(1)
-  }, [loaded.data, run])
-  return (
-    <Dialog open onOpenChange={(open) => !open && onClose()}>
-      <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-6xl" data-testid="media-checks-film-search">
-        <DialogHeader>
-          <DialogTitle>{t('mediaChecks.filmSearchTitle', { title })}</DialogTitle>
-          <DialogDescription>{t('mediaChecks.filmSearchHint')}</DialogDescription>
-        </DialogHeader>
-        {loaded.data ? <InteractiveSearch movie={loaded.data} runRequest={run} /> : <Skeleton className="h-24 w-full" />}
       </DialogContent>
     </Dialog>
   )

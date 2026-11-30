@@ -149,7 +149,13 @@ const addRoute = createRoute({
     throw redirect({ to: '/discover/search', search: { q: search.term } })
   },
 })
-const movieRoute = createRoute({ getParentRoute: () => appRoute, path: '/movies/$movieId', component: lazyRouteComponent(() => import('./features/movies/MovieDetailPage'), 'MovieDetailPage') })
+const movieRoute = createRoute({
+  getParentRoute: () => appRoute,
+  path: '/movies/$movieId',
+  // `?search=interactive` runs the interactive search on arrival (the film media checks' button).
+  validateSearch: (search: Record<string, unknown>): { search?: 'interactive' } => ({ search: search.search === 'interactive' ? 'interactive' : undefined }),
+  component: lazyRouteComponent(() => import('./features/movies/MovieDetailPage'), 'MovieDetailPage'),
+})
 const seriesLibraryRoute = createRoute({
   getParentRoute: () => appRoute,
   path: '/series',

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Link, useNavigate, useParams } from '@tanstack/react-router'
+import { Link, useNavigate, useParams, useSearch } from '@tanstack/react-router'
 import { EyeIcon, EyeOffIcon, FileVideoIcon, FileXIcon, FolderInputIcon, PencilIcon, PlusIcon, RefreshCwIcon, StarIcon, TextSearchIcon, Trash2Icon, TvIcon, ZapIcon } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { LibraryIssuesLink } from '@/features/issues/TitleIssues'
@@ -76,6 +76,13 @@ export function MovieDetailPage() {
   const [editingId, setEditingId] = useState<number | null>(null)
   // Bumped by the header's Interactive search button: the section below runs the film's search and scrolls into view.
   const [interactiveRun, setInteractiveRun] = useState(0)
+  // Arrived with `?search=interactive`: run it once the section is there, then drop the parameter so a reload does not run it again.
+  const { search: arrivalSearch } = useSearch({ from: '/shell/app/movies/$movieId' })
+  useEffect(() => {
+    if (arrivalSearch !== 'interactive' || !movie.data) return
+    setInteractiveRun((n) => n + 1)
+    void navigate({ to: '/movies/$movieId', params: { movieId }, search: {}, replace: true })
+  }, [arrivalSearch, movie.data, movieId, navigate])
   const [exclude, setExclude] = useState(false)
   const [deleteFiles, setDeleteFiles] = useState(false)
 

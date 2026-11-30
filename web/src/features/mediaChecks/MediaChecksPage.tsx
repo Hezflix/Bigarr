@@ -18,7 +18,7 @@ import { WantedTitle } from '@/features/wanted/wantedTable'
 import { episodeCode } from '@/lib/episodeCode'
 import { formatBytes } from '@/i18n'
 import { codecLabel, episodeRanges, isSeriesMediaCheck, MIN_VOTES_CHOICES, SERIES_MEDIA_CHECKS, YEARS_CHOICES, type SeriesMediaCheck } from './mediaChecksModel'
-import { FilmSearchDialog, SeriesSearchLoader, type SeriesSearchAsk } from './mediaChecksSearch'
+import { SeriesSearchLoader, type SeriesSearchAsk } from './mediaChecksSearch'
 
 const oddStyle = 'border-amber-600/30 bg-amber-500/15 text-amber-700 dark:border-amber-400/30 dark:text-amber-300'
 
@@ -249,6 +249,7 @@ function SeriesCodecRow({ item, onSearch }: { item: SeriesCodecMix; onSearch: (a
                   aria-label={t('mediaChecks.searchSeasonNamed', { season: t('mediaChecks.seasonLong', { number: season.seasonNumber }) })}
                   data-testid="media-checks-season-chip"
                 >
+                  <InteractiveSearchIcon className="size-3" aria-hidden="true" />
                   <span className="font-semibold">{t('mediaChecks.seasonShort', { number: String(season.seasonNumber).padStart(2, '0') })}</span>
                   {codecLabel(first.value ?? '')}
                   {others.length > 0 && <span className="text-muted-foreground">{t('mediaChecks.alsoCodecs', { codecs: others.map((c) => codecLabel(c.value ?? '')).join(', ') })}</span>}
@@ -266,10 +267,19 @@ function SeriesCodecRow({ item, onSearch }: { item: SeriesCodecMix; onSearch: (a
       {open && (
         <TableRow data-testid={`media-checks-episodes-${item.series.versionId}`}>
           <TableCell colSpan={3} className="bg-muted/30">
+            <p className="mb-2 text-xs text-muted-foreground">{t('mediaChecks.episodesHint')}</p>
             <div className="flex flex-col gap-2">
               {item.seasons.map((season) => (
                 <div key={season.seasonNumber} className="flex flex-wrap items-center gap-1.5">
                   <span className="w-20 shrink-0 text-xs font-medium tabular-nums">{t('mediaChecks.seasonLong', { number: season.seasonNumber })}</span>
+                  <InteractiveSearchButton
+                    size="sm"
+                    className="h-6 px-2 text-xs"
+                    label={t('mediaChecks.searchSeason')}
+                    hint={t('mediaChecks.searchSeasonHint')}
+                    onClick={() => searchSeason(season.seasonNumber)}
+                    data-testid="media-checks-season-search"
+                  />
                   <EpisodeChips
                     seasonNumber={season.seasonNumber}
                     buckets={season.codecs}
@@ -352,8 +362,9 @@ function SeasonMixRow({ item, mode, onSearch }: { item: SeasonMix; mode: 'codec'
             ) : (
               <>
                 <InteractiveSearchButton
-                  iconOnly
-                  target={`${item.series.title} · ${season}`}
+                  size="sm"
+                  label={t('mediaChecks.searchSeason')}
+                  hint={t('mediaChecks.searchSeasonHint')}
                   onClick={() => onSearch({ seriesId: item.series.seriesId, scope: { kind: 'season', season: item.seasonNumber, label: season } })}
                   data-testid="media-checks-interactive"
                 />
@@ -366,6 +377,7 @@ function SeasonMixRow({ item, mode, onSearch }: { item: SeasonMix; mode: 'codec'
       {open && (
         <TableRow data-testid={`media-checks-episodes-${item.series.versionId}-${item.seasonNumber}`}>
           <TableCell colSpan={4} className="bg-muted/30">
+            <p className="mb-2 text-xs text-muted-foreground">{t('mediaChecks.episodesHint')}</p>
             <EpisodeChips
               seasonNumber={item.seasonNumber}
               buckets={item.buckets}
@@ -478,7 +490,7 @@ function PopularFilms() {
 
 function PopularRow({ item }: { item: PopularH264 }) {
   const { t } = useTranslation()
-  const [searching, setSearching] = useState(false)
+  const navigate = useNavigate()
   return (
     <TableRow data-testid={`media-checks-film-${item.versionId}`}>
       <TableCell className="align-top">
@@ -503,9 +515,14 @@ function PopularRow({ item }: { item: PopularH264 }) {
       </TableCell>
       <TableCell className="align-top">
         <div className="flex justify-end">
-          <InteractiveSearchButton iconOnly target={item.title} onClick={() => setSearching(true)} data-testid="media-checks-film-interactive" />
+          <InteractiveSearchButton
+            iconOnly
+            target={item.title}
+            hint={t('mediaChecks.filmSearchHint')}
+            onClick={() => void navigate({ to: '/movies/$movieId', params: { movieId: String(item.movieId) }, search: { search: 'interactive' } })}
+            data-testid="media-checks-film-interactive"
+          />
         </div>
-        {searching && <FilmSearchDialog movieId={item.movieId} title={item.title} onClose={() => setSearching(false)} />}
       </TableCell>
     </TableRow>
   )

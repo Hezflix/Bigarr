@@ -4035,8 +4035,10 @@
     "missingTarget_other": "{{count}} missing episodes of {{series}} · {{season}}",
     "searchMissingHint_one": "Searches the missing episode now, monitored or not, and grabs the best release the profile accepts.",
     "searchMissingHint_other": "Searches the {{count}} missing episodes now, monitored or not, and grabs the best release the profile accepts.",
-    "loadingSeries": "Loading the series…",
-    "filmSearchTitle": "Search {{title}}",
-    "filmSearchHint": "Every release the indexers have for the film, with each version's verdict. Pick the HEVC one you want."
+    "filmSearchHint": "Opens the film's page and runs its interactive search there: every release the indexers have, with each version's verdict.",
+    "searchSeason": "Search season",
+    "searchSeasonHint": "Interactive search of the whole season: packs and single episodes together.",
+    "episodesHint": "Search the whole season, or one episode at a time.",
+    "loadingSeries": "Loading the series…"
   }
 }
