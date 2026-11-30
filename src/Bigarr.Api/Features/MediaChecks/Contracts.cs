@@ -31,6 +31,16 @@ public sealed record SeasonGroupMixListResponse(List<SeasonMixResponse> Items);
 
 public sealed record SeriesCodecMixListResponse(List<SeriesCodecMixResponse> Items, int FilesWithoutMediaInfo);
 
+/// <summary>An episode a season is missing although episodes after it have a file.</summary>
+/// <param name="Monitored">An unmonitored one is never searched by itself: it was probably left out on purpose, or forgotten.</param>
+public sealed record MissingEpisodeResponse(int EpisodeId, int EpisodeNumber, string Title, bool Monitored);
+
+/// <summary>A season with holes: episodes without a file between the first and the last episode that has one.</summary>
+/// <param name="Present">The episode numbers that have a file, in order.</param>
+public sealed record SeasonGapResponse(MediaCheckSeries Series, int SeasonNumber, List<MissingEpisodeResponse> Missing, List<int> Present);
+
+public sealed record SeasonGapListResponse(List<SeasonGapResponse> Items);
+
 /// <summary>A film version whose file is H.264 although the film is recent and popular: an HEVC release likely exists.</summary>
 /// <param name="Codec">As the media info names it: <c>x264</c> or <c>h264</c>.</param>
 /// <param name="TmdbVotes">TMDB's vote count, the popularity measure.</param>

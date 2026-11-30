@@ -3971,13 +3971,15 @@
     "tabs": {
       "seasonCodecs": "Codecs in a season",
       "seasonGroups": "Groups in a season",
-      "seriesCodecs": "Codecs across seasons"
+      "seriesCodecs": "Codecs across seasons",
+      "seasonGaps": "Missing episodes"
     },
     "hints": {
       "seasonCodecs": "Seasons whose episodes are not all in the same codec, say episode 1 in H.264 and episode 2 in HEVC. x264 and h264 count as one codec, so do x265 and h265. The main codec comes first; the odd ones are highlighted. Specials are left aside.",
       "seasonGroups": "Seasons whose episodes come from more than one release group. Episodes without a known group are shown but never make a season mixed on their own. Specials are left aside.",
       "seriesCodecs": "Series whose seasons are not mainly in the same codec, say season 1 in HEVC and season 2 in H.264. Each season shows its main codec; seasons in the series' less common codec are highlighted, and a season mixing codecs lists the others.",
-      "popularH264": "Recent films with many votes on TMDB whose file is still H.264: a film that recent and that popular almost always has an HEVC release."
+      "popularH264": "Recent films with many votes on TMDB whose file is still H.264: a film that recent and that popular almost always has an HEVC release.",
+      "seasonGaps": "Seasons missing an episode between two they have, say E01–E03 and E05–E07 but no E04. Episodes missing at the start or the end of a season are not listed: they may not have aired or been grabbed yet. An unmonitored episode is greyed out: no search looks for it on its own. Specials are left aside."
     },
     "series": "Series",
     "season": "Season",
@@ -4002,6 +4004,9 @@
     "released": "Released",
     "lastYears_one": "In the last year",
     "lastYears_other": "In the last {{count}} years",
-    "rating": "Rated {{rating}}"
+    "rating": "Rated {{rating}}",
+    "missing": "Missing",
+    "present": "On disk",
+    "unmonitored": "Not monitored"
   }
 }

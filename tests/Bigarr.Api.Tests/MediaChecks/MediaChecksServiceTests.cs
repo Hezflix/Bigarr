@@ -100,6 +100,42 @@ public sealed class MediaChecksServiceTests : IDisposable
     }
 
     [Fact]
+    public async Task A_season_missing_an_episode_between_two_it_has_is_listed_but_not_one_missing_at_the_start_or_the_end()
+    {
+        await using (var db = _database.CreateContext())
+        {
+            var show = await SeriesAsync(db, "Gap Show");
+            AddFile(db, show, 1, [1], "x265", "A");
+            AddFile(db, show, 1, [2, 3], "x265", "A");
+            AddEpisode(db, show, 1, 4, monitored: true);
+            AddFile(db, show, 1, [5], "x265", "A");
+            AddEpisode(db, show, 1, 6, monitored: false);
+            AddFile(db, show, 1, [7], "x265", "A");
+            AddEpisode(db, show, 1, 8, monitored: true);
+            AddEpisode(db, show, 2, 1, monitored: true);
+            AddFile(db, show, 2, [2], "x265", "A");
+            AddFile(db, show, 2, [3], "x265", "A");
+            AddEpisode(db, show, 2, 4, monitored: true);
+            AddFile(db, show, 0, [1], "x265", "A");
+            AddEpisode(db, show, 0, 2, monitored: true);
+            AddFile(db, show, 0, [3], "x265", "A");
+            var whole = await SeriesAsync(db, "Whole Show");
+            AddFile(db, whole, 1, [1], "x265", "A");
+            AddFile(db, whole, 1, [2], "x265", "A");
+            await db.SaveChangesAsync();
+        }
+
+        await using var read = _database.CreateContext();
+        var result = await Service(read).SeasonGapsAsync(CancellationToken.None);
+
+        var season = Assert.Single(result.Items);
+        Assert.Equal("Gap Show", season.Series.Title);
+        Assert.Equal(1, season.SeasonNumber);
+        Assert.Equal([(4, true), (6, false)], season.Missing.Select(m => (m.EpisodeNumber, m.Monitored)));
+        Assert.Equal([1, 2, 3, 5, 7], season.Present);
+    }
+
+    [Fact]
     public async Task Recent_popular_films_in_h264_are_listed_the_most_voted_first()
     {
         await using (var db = _database.CreateContext())
@@ -164,6 +200,16 @@ public sealed class MediaChecksServiceTests : IDisposable
             db.Episodes.Add(episode);
             db.EpisodeTargets.Add(new EpisodeTarget { Version = version, Episode = episode, EpisodeFile = file });
         }
+    }
+
+    private void AddEpisode(BigarrDbContext db, SeriesVersion version, int seasonNumber, int number, bool monitored)
+    {
+        var series = version.Series;
+        var season = db.Seasons.Local.FirstOrDefault(s => s.Series == series && s.SeasonNumber == seasonNumber)
+                     ?? db.Seasons.Add(new Season { Series = series, SeasonNumber = seasonNumber }).Entity;
+        var episode = new Episode { Series = series, Season = season, TvdbId = _nextTvdb++, SeasonNumber = seasonNumber, EpisodeNumber = number, Title = $"E{number}" };
+        db.Episodes.Add(episode);
+        db.EpisodeTargets.Add(new EpisodeTarget { Version = version, Episode = episode, Monitored = monitored });
     }
 
     private static async Task FilmAsync(BigarrDbContext db, int tmdbId, string title, int year, int votes, string? codec)

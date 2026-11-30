@@ -16,7 +16,7 @@ public sealed class MediaChecksEndpointsTests
         Assert.Equal(HttpStatusCode.Unauthorized, (await anonymous.GetAsync("/api/v1/media-checks/season-codecs")).StatusCode);
 
         using var client = await QualityTestClient.LoginAsync(factory);
-        foreach (var path in new[] { "season-codecs", "season-groups", "series-codecs" })
+        foreach (var path in new[] { "season-codecs", "season-groups", "series-codecs", "season-gaps" })
         {
             using var body = JsonDocument.Parse(await client.GetStringAsync($"/api/v1/media-checks/{path}"));
             Assert.Equal(0, body.RootElement.GetProperty("items").GetArrayLength());
