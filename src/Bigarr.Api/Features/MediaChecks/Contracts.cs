@@ -13,7 +13,8 @@ public sealed record MediaCheckSeries(int SeriesId, string Title, int? Year, str
 /// </summary>
 /// <param name="Value">The codec family (<c>h264</c>, <c>h265</c>, <c>AV1</c>…) or the release group; null for files whose release group is unknown.</param>
 /// <param name="Episodes">The episode numbers these files hold, in order.</param>
-public sealed record MediaCheckBucket(string? Value, int Files, List<int> Episodes);
+/// <param name="EpisodeIds">The same episodes' ids, in the same order: what a search of one of them sends.</param>
+public sealed record MediaCheckBucket(string? Value, int Files, List<int> Episodes, List<int> EpisodeIds);
 
 /// <summary>A season whose files do not all share the same value.</summary>
 public sealed record SeasonMixResponse(MediaCheckSeries Series, int SeasonNumber, List<MediaCheckBucket> Buckets);

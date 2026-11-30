@@ -46,6 +46,28 @@ public sealed record SeasonAlignmentGroupRequest(string? Group);
 /// <param name="Search">The search run for the off-group episodes; null when there was nothing to align.</param>
 public sealed record SeasonAlignmentResult(SeasonAlignmentResponse Preview, SeriesAutomaticSearchResult? Search);
 
+/// <summary>A release "Align season" would grab: the grab to send as it is, and what to show of it.</summary>
+/// <param name="Grab">The request <c>POST /api/v1/grab</c> takes to grab it, episodes and season group included.</param>
+public sealed record SeasonAlignmentPlannedRelease(
+    Bigarr.Api.Features.Downloads.GrabRequest Grab,
+    string? Quality,
+    string? ReleaseGroup,
+    int CustomFormatScore,
+    List<SeriesEpisodeRef> Episodes,
+    string? EpisodesLabel,
+    bool FullSeason);
+
+/// <summary>
+/// The search "Align season" would run, without grabbing: the release it would take for each episode from another
+/// group, and the episodes none would cover. Grabbing the plan sends its releases one by one.
+/// </summary>
+/// <param name="Search">The dry run's outcome (releases seen, why it stopped); null when there was nothing to align.</param>
+public sealed record SeasonAlignmentPlanResponse(
+    SeasonAlignmentResponse Preview,
+    List<SeasonAlignmentPlannedRelease> Releases,
+    List<int> UncoveredEpisodeIds,
+    SeriesAutomaticSearchResult? Search);
+
 /// <summary>
 /// "Align season": one release group per season, as Sonarr users keep it by hand. The preview names the season's group
 /// (<see cref="SeasonGroups"/>) and the episodes from another group; aligning searches those episodes (as a season when
@@ -179,6 +201,39 @@ public sealed class SeasonAlignmentService(BigarrDbContext db, SeriesTargetsFact
 
         var result = await search.SearchEpisodesAsync(versionId, preview.Episodes.Select(e => e.EpisodeId).ToList(), SearchTrigger.User, ct, new HashSet<int> { seasonNumber });
         return new SeasonAlignmentResult(preview, result);
+    }
+
+    /// <summary>
+    /// The same search as <see cref="AlignAsync"/>, as a dry run: the releases it would grab for the off-group episodes,
+    /// nothing grabbed or written. Null when the series or version is unknown.
+    /// </summary>
+    public async Task<SeasonAlignmentPlanResponse?> PlanAsync(int seriesId, int versionId, int seasonNumber, CancellationToken ct)
+    {
+        var preview = await PreviewAsync(seriesId, versionId, seasonNumber, ct);
+        if (preview is null)
+        {
+            return null;
+        }
+
+        if (preview.SeasonGroup is null || preview.Episodes.Count == 0)
+        {
+            return new SeasonAlignmentPlanResponse(preview, [], [], null);
+        }
+
+        var wanted = preview.Episodes.Select(e => e.EpisodeId).ToList();
+        var plan = new List<SeriesPlannedGrab>();
+        var result = await search.SearchEpisodesAsync(versionId, wanted, SearchTrigger.User, ct, new HashSet<int> { seasonNumber }, plan);
+        var releases = plan.Select(p => new SeasonAlignmentPlannedRelease(
+                p.Request,
+                p.Judgement.Parsed?.Quality?.Quality?.Name,
+                p.Judgement.Parsed?.ReleaseGroup,
+                p.Decision.CustomFormatScore,
+                p.Judgement.Episodes.Select(e => new SeriesEpisodeRef(e.Id, e.SeasonNumber, e.EpisodeNumber, e.AbsoluteEpisodeNumber, e.Title)).ToList(),
+                p.Judgement.Episodes.Count == 0 ? null : SeriesReleaseJudge.Label(p.Judgement.Episodes),
+                p.Judgement.Parsed?.FullSeason ?? false))
+            .ToList();
+        var covered = plan.SelectMany(p => p.Request.EpisodeIds ?? []).ToHashSet();
+        return new SeasonAlignmentPlanResponse(preview, releases, wanted.Where(id => !covered.Contains(id)).ToList(), result);
     }
 }
 

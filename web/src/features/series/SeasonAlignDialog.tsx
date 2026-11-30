@@ -1,9 +1,10 @@
+import { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { cn } from 'cn'
 import { LayersIcon, PinIcon } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
-import { ApiError, series as seriesApi } from '@/api/client'
+import { ApiError, queue, series as seriesApi, type SeasonAlignmentPlan } from '@/api/client'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
@@ -11,13 +12,14 @@ import { Label } from '@/components/ui/label'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
-import { formatDateTime } from '@/i18n'
+import { formatBytes, formatDateTime } from '@/i18n'
 
 /**
  * "Align season": one release group per season, as Sonarr users keep it by hand. The button shows on a season with a
  * group (most files, at least 3, or the one the user chose) and episodes from another one, or files from several groups;
  * the dialog lets the user choose the group (a chip per group), is the dry run (which episodes, from which group to
- * which) and its button runs the search that takes only the group's releases.
+ * which) and its button runs the search that takes only the group's releases, blindly. "Preview" runs the same search
+ * as a dry run first: the release it would grab for each episode shows, and "Grab these" grabs exactly those.
  */
 export function SeasonAlignButton({ group, count, season, kept, onClick }: { group: string | null; count: number; season: string; kept?: boolean; onClick: () => void }) {
   const { t } = useTranslation()
@@ -91,16 +93,56 @@ export function SeasonAlignDialog({ seriesId, versionId, versionName, seasonNumb
     },
     onError: (e) => toast.error(e instanceof ApiError ? e.message : t('search.failed')),
   })
+  // The dry run: shown in place of the episode list until the user goes back, grabs, or the dialog closes.
+  const [plan, setPlan] = useState<SeasonAlignmentPlan | null>(null)
+  const planning = useMutation({
+    mutationFn: () => seriesApi.alignPlan(seriesId, versionId, seasonNumber),
+    onSuccess: (next) => {
+      queryClient.setQueryData(key, next.preview)
+      setPlan(next)
+    },
+    onError: (e) => toast.error(e instanceof ApiError ? e.message : t('search.failed')),
+  })
+  // The planned releases, one grab each, in order; a failure stops nothing, it is counted and said.
+  const grabPlan = useMutation({
+    mutationFn: async (current: SeasonAlignmentPlan) => {
+      let grabbed = 0
+      const failed: string[] = []
+      for (const release of current.releases) {
+        try {
+          await queue.grab(release.grab)
+          grabbed++
+        } catch (e) {
+          failed.push(`${release.grab.title}: ${e instanceof ApiError ? e.message : t('common.unexpectedError')}`)
+        }
+      }
+      return { grabbed, failed }
+    },
+    onSuccess: ({ grabbed, failed }) => {
+      if (grabbed > 0) toast.success(t('seasonAlign.planGrabbed', { count: grabbed }))
+      for (const failure of failed) toast.error(failure)
+      void queryClient.invalidateQueries({ queryKey: ['queue'] })
+      setPlan(null)
+      onOpenChange(false)
+      onDone()
+    },
+  })
+  const close = (next: boolean) => {
+    if (!next) setPlan(null)
+    onOpenChange(next)
+  }
   const data = preview.data
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-xl" data-testid="season-align-dialog">
+    <Dialog open={open} onOpenChange={close}>
+      <DialogContent className={cn('sm:max-w-xl', plan && 'sm:max-w-3xl')} data-testid="season-align-dialog">
         <DialogHeader>
           <DialogTitle>{t('seasonAlign.title', { season: seasonName })}</DialogTitle>
           <DialogDescription>{t('seasonAlign.description', { version: versionName })}</DialogDescription>
         </DialogHeader>
-        {preview.isLoading || !data ? (
+        {plan ? (
+          <AlignPlan plan={plan} />
+        ) : preview.isLoading || !data ? (
           <div className="flex flex-col gap-2">
             <Skeleton className="h-5 w-full" />
             <Skeleton className="h-5 w-2/3" />
@@ -210,18 +252,47 @@ export function SeasonAlignDialog({ seriesId, versionId, versionName, seasonNumb
           </div>
         )}
         <DialogFooter>
-          <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
+          <Button type="button" variant="outline" onClick={() => close(false)}>
             {t('common.cancel')}
           </Button>
-          <Button
+          {plan ? (
+            <>
+              <Button type="button" variant="outline" onClick={() => setPlan(null)} disabled={grabPlan.isPending} data-testid="season-align-plan-back">
+                {t('seasonAlign.planBack')}
+              </Button>
+              <Button
+                type="button"
+                onClick={() => grabPlan.mutate(plan)}
+                disabled={plan.releases.length === 0 || grabPlan.isPending}
+                aria-busy={grabPlan.isPending || undefined}
+                data-testid="season-align-plan-grab"
+              >
+                {t('seasonAlign.planGrab', { count: plan.releases.length })}
+              </Button>
+            </>
+          ) : (
+            <>
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => planning.mutate()}
+                disabled={!data?.seasonGroup || data.episodes.length === 0 || planning.isPending || align.isPending}
+                aria-busy={planning.isPending || undefined}
+                data-testid="season-align-preview"
+              >
+                {planning.isPending ? t('search.searching') : t('seasonAlign.preview')}
+              </Button>
+              <Button
             type="button"
             onClick={() => align.mutate()}
-            disabled={!data?.seasonGroup || data.episodes.length === 0 || align.isPending}
+            disabled={!data?.seasonGroup || data.episodes.length === 0 || align.isPending || planning.isPending}
             aria-busy={align.isPending || undefined}
             data-testid="season-align-confirm"
           >
             {align.isPending ? t('search.searching') : t('seasonAlign.confirm', { count: data?.episodes.length ?? 0 })}
-          </Button>
+              </Button>
+            </>
+          )}
         </DialogFooter>
       </DialogContent>
     </Dialog>
@@ -229,3 +300,54 @@ export function SeasonAlignDialog({ seriesId, versionId, versionName, seasonNumb
 }
 
 const sameGroup = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase()
+
+/** The dry run's releases, each with the episodes it covers, then the episodes no release would cover. */
+function AlignPlan({ plan }: { plan: SeasonAlignmentPlan }) {
+  const { t } = useTranslation()
+  const uncovered = plan.preview.episodes.filter((e) => plan.uncoveredEpisodeIds.includes(e.episodeId))
+  return (
+    <div className="flex min-w-0 flex-col gap-3 text-sm" data-testid="season-align-plan">
+      {plan.releases.length === 0 ? (
+        <p className="text-muted-foreground">{t('seasonAlign.planNone', { group: plan.preview.seasonGroup, detail: plan.search?.detail ?? '' })}</p>
+      ) : (
+        <>
+          <p>{t('seasonAlign.planIntro', { count: plan.releases.length, group: plan.preview.seasonGroup })}</p>
+          <div className="max-h-80 overflow-y-auto rounded-md border">
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead className="w-28">{t('seasonAlign.planEpisodes')}</TableHead>
+                  <TableHead>{t('seasonAlign.planRelease')}</TableHead>
+                  <TableHead className="hidden sm:table-cell">{t('seasonAlign.quality')}</TableHead>
+                  <TableHead className="hidden text-right sm:table-cell">{t('seasonAlign.planSize')}</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {plan.releases.map((r) => (
+                  <TableRow key={`${r.grab.indexerId}-${r.grab.guid}`} data-testid="season-align-plan-release">
+                    <TableCell className="align-top font-mono text-xs">{r.episodesLabel ?? '—'}</TableCell>
+                    <TableCell className="max-w-96 align-top whitespace-normal break-all">
+                      <span className="font-medium">{r.grab.title}</span>
+                      <span className="block text-xs text-muted-foreground">
+                        {[r.grab.indexer, r.grab.seeders !== null && r.grab.seeders !== undefined ? t('seasonAlign.planSeeders', { count: r.grab.seeders }) : null, t('seasonAlign.planScore', { score: r.customFormatScore })]
+                          .filter(Boolean)
+                          .join(' · ')}
+                      </span>
+                    </TableCell>
+                    <TableCell className="hidden align-top sm:table-cell">{r.quality ?? '—'}</TableCell>
+                    <TableCell className="hidden align-top text-right tabular-nums sm:table-cell">{formatBytes(r.grab.size)}</TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          </div>
+        </>
+      )}
+      {uncovered.length > 0 && (
+        <p className="text-muted-foreground" data-testid="season-align-plan-uncovered">
+          {t('seasonAlign.planUncovered', { count: uncovered.length, episodes: uncovered.map((e) => e.label).join(', ') })}
+        </p>
+      )}
+    </div>
+  )
+}

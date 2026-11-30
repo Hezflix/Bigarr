@@ -43,7 +43,8 @@ public sealed class MediaChecksServiceTests : IDisposable
         var season = Assert.Single(result.Items);
         Assert.Equal("Mixed Show", season.Series.Title);
         Assert.Equal(1, season.SeasonNumber);
-        Assert.Equal([new("h264", 2, [1, 3, 4]), new("h265", 1, [2])], season.Buckets, BucketComparer.Instance);
+        Assert.Equal([B("h264", 2, [1, 3, 4]), B("h265", 1, [2])], season.Buckets, BucketComparer.Instance);
+        Assert.All(season.Buckets, b => Assert.Equal(b.Episodes.Count, b.EpisodeIds.Distinct().Count()));
         Assert.Equal(1, result.FilesWithoutMediaInfo);
     }
 
@@ -67,7 +68,7 @@ public sealed class MediaChecksServiceTests : IDisposable
 
         var season = Assert.Single(result.Items);
         Assert.Equal(1, season.SeasonNumber);
-        Assert.Equal([new("NTb", 2, [1, 2]), new("FLUX", 1, [3]), new(null, 1, [4])], season.Buckets, BucketComparer.Instance);
+        Assert.Equal([B("NTb", 2, [1, 2]), B("FLUX", 1, [3]), B(null, 1, [4])], season.Buckets, BucketComparer.Instance);
     }
 
     [Fact]
@@ -95,8 +96,8 @@ public sealed class MediaChecksServiceTests : IDisposable
         var series = Assert.Single(result.Items);
         Assert.Equal("Across Show", series.Series.Title);
         Assert.Equal([1, 2], series.Seasons.Select(s => s.SeasonNumber));
-        Assert.Equal([new("h264", 2, [1, 2])], series.Seasons[0].Codecs, BucketComparer.Instance);
-        Assert.Equal([new("h265", 2, [1, 2]), new("h264", 1, [3])], series.Seasons[1].Codecs, BucketComparer.Instance);
+        Assert.Equal([B("h264", 2, [1, 2])], series.Seasons[0].Codecs, BucketComparer.Instance);
+        Assert.Equal([B("h265", 2, [1, 2]), B("h264", 1, [3])], series.Seasons[1].Codecs, BucketComparer.Instance);
     }
 
     [Fact]
@@ -225,12 +226,17 @@ public sealed class MediaChecksServiceTests : IDisposable
         await db.SaveChangesAsync();
     }
 
+    /// <summary>A bucket to compare with: the comparer checks the ids only by their count, one per episode.</summary>
+    private static MediaCheckBucket B(string? value, int files, int[] episodes) => new(value, files, [.. episodes], []);
+
     private sealed class BucketComparer : IEqualityComparer<MediaCheckBucket>
     {
         public static readonly BucketComparer Instance = new();
 
         public bool Equals(MediaCheckBucket? x, MediaCheckBucket? y) =>
-            x is not null && y is not null && x.Value == y.Value && x.Files == y.Files && x.Episodes.SequenceEqual(y.Episodes);
+            x is not null && y is not null && x.Value == y.Value && x.Files == y.Files && x.Episodes.SequenceEqual(y.Episodes) && IdsFit(x) && IdsFit(y);
+
+        private static bool IdsFit(MediaCheckBucket b) => b.EpisodeIds.Count == 0 || b.EpisodeIds.Count == b.Episodes.Count;
 
         public int GetHashCode(MediaCheckBucket obj) => HashCode.Combine(obj.Value, obj.Files);
     }

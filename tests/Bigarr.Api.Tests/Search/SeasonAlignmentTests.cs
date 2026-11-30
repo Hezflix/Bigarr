@@ -54,6 +54,29 @@ public sealed class SeasonAlignmentTests(SeasonAlignmentApiFactory factory) : IC
         var episode = Assert.Single(preview.Episodes);
         Assert.Equal(("S02E05", "OTHER", "WEBDL-1080p"), (episode.Label, episode.CurrentGroup, episode.Quality));
 
+        // The search's dry run: the release it would grab for S02E05 is NTb's, and nothing is picked or grabbed yet.
+        var plan = (await (await client.PostAsync($"{url}/plan", null)).Content.ReadFromJsonAsync<SeasonAlignmentPlanResponse>(Json))!;
+        var planned = Assert.Single(plan.Releases);
+        Assert.Equal("NTb", planned.ReleaseGroup);
+        Assert.Equal([e05.Id], planned.Grab.EpisodeIds);
+        Assert.Equal([e05.Id], planned.Episodes.Select(e => e.Id));
+        Assert.Empty(plan.UncoveredEpisodeIds);
+        Assert.Equal((0, 0, 1), (plan.Search!.Picked, plan.Search.Grabbed, plan.Search.Covered));
+        using (var scope = factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<BigarrDbContext>();
+            Assert.False(await db.SeriesShadowPicks.AnyAsync(p => p.ReleaseGroup == "NTb" && p.Episodes.Any(e => e.EpisodeId == e05.Id)));
+        }
+
+        Assert.Equal(HttpStatusCode.NotFound, (await client.PostAsync($"/api/v1/series/{series.Id}/versions/999999/seasons/2/alignment/plan", null)).StatusCode);
+
+        // The search of chosen episodes of a version (the media checks' buttons): the same plain search, the outcome back.
+        var episodesUrl = $"/api/v1/series/{series.Id}/versions/{version.Id}/episodes/search";
+        var chosen = (await (await client.PostAsJsonAsync(episodesUrl, new EpisodesSearchRequest([e05.Id]))).Content.ReadFromJsonAsync<SeriesAutomaticSearchResult>(Json))!;
+        Assert.Equal((version.Id, 1, 0), (chosen.VersionId, chosen.Wanted, chosen.Picked));
+        Assert.Equal(HttpStatusCode.BadRequest, (await client.PostAsJsonAsync(episodesUrl, new EpisodesSearchRequest([]))).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await client.PostAsJsonAsync($"/api/v1/series/{series.Id}/versions/999999/episodes/search", new EpisodesSearchRequest([e05.Id]))).StatusCode);
+
         // Align: the episode search keeps NTb's releases only and takes one.
         var aligned = await client.PostAsync(url, null);
         Assert.Equal(HttpStatusCode.OK, aligned.StatusCode);

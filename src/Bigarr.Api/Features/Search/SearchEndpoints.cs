@@ -78,6 +78,30 @@ public static class SearchEndpoints
             .WithTags("Search")
             .RequireAuthorization(AuthPolicies.Api);
 
+        // Automatic search for chosen episodes of one version, asked by the user (the media checks' missing episodes): monitored
+        // or not, searched now as a season when there are several, the best approved release grabbed; the outcome comes back.
+        app.MapPost("/api/v1/series/{id:int}/versions/{versionId:int}/episodes/search", async Task<Results<Ok<SeriesAutomaticSearchResult>, NotFound, ValidationProblem>> (
+                int id, int versionId, EpisodesSearchRequest request, Infrastructure.Persistence.BigarrDbContext db, SeriesAutomaticSearchService search, CancellationToken ct) =>
+            {
+                if (request.EpisodeIds is not { Count: > 0 } asked)
+                {
+                    return TypedResults.ValidationProblem(new Dictionary<string, string[]> { ["episodeIds"] = ["Give at least one episode."] });
+                }
+
+                // Only the episodes of this version of this series; a special a film owns is the film engine's.
+                var episodeIds = await Microsoft.EntityFrameworkCore.EntityFrameworkQueryableExtensions.ToListAsync(
+                    db.EpisodeTargets.Where(t => t.VersionId == versionId && t.Version.SeriesId == id && asked.Contains(t.EpisodeId) && t.Episode.MovieLink == null)
+                        .Select(t => t.EpisodeId), ct);
+                if (episodeIds.Count == 0)
+                {
+                    return TypedResults.NotFound();
+                }
+
+                return TypedResults.Ok(await search.SearchEpisodesAsync(versionId, episodeIds, SearchTrigger.User, ct));
+            })
+            .WithTags("Search")
+            .RequireAuthorization(AuthPolicies.Api);
+
         // "Align season": the dry run (the season's release group and the episodes from another group), then the search
         // that replaces them with the group's release, asked by the user.
         app.MapGet("/api/v1/series/{id:int}/versions/{versionId:int}/seasons/{seasonNumber:int}/alignment", async Task<Results<Ok<SeasonAlignmentResponse>, NotFound>> (
@@ -102,6 +126,13 @@ public static class SearchEndpoints
                     { IsSuccess: true } ok => TypedResults.Ok(ok.Value!),
                     { } failed => failed.Failure!.ToProblem(),
                 })
+            .WithTags("Search")
+            .RequireAuthorization(AuthPolicies.Api);
+
+        // The dry run of the search below: the release it would grab for each off-group episode, nothing grabbed.
+        app.MapPost("/api/v1/series/{id:int}/versions/{versionId:int}/seasons/{seasonNumber:int}/alignment/plan", async Task<Results<Ok<SeasonAlignmentPlanResponse>, NotFound>> (
+                int id, int versionId, int seasonNumber, SeasonAlignmentService alignment, CancellationToken ct) =>
+                await alignment.PlanAsync(id, versionId, seasonNumber, ct) is { } plan ? TypedResults.Ok(plan) : TypedResults.NotFound())
             .WithTags("Search")
             .RequireAuthorization(AuthPolicies.Api);
 
@@ -194,3 +225,6 @@ public sealed class MovieQueries(Infrastructure.Persistence.BigarrDbContext db)
         return ids;
     }
 }
+
+/// <summary>The episodes to search, by their shared ids.</summary>
+public sealed record EpisodesSearchRequest(List<int>? EpisodeIds);

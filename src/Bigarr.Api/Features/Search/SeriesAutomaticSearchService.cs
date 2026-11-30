@@ -126,7 +126,12 @@ public sealed class SeriesAutomaticSearchService(
     /// An "Align season" search: these seasons are realigned on their release group, and only releases of that group
     /// are taken (<see cref="SeasonGroups.Realigns"/>).
     /// </param>
-    public async Task<SeriesAutomaticSearchResult> SearchEpisodesAsync(int versionId, IReadOnlyCollection<int> episodeIds, SearchTrigger trigger, CancellationToken ct, IReadOnlySet<int>? align = null)
+    /// <param name="plan">
+    /// A dry run: the releases the search would grab are added here instead, and nothing is written (no grab, no held
+    /// release, no search backoff). The result's grabbed and picked counts stay at zero; its covered count is what the
+    /// plan covers.
+    /// </param>
+    public async Task<SeriesAutomaticSearchResult> SearchEpisodesAsync(int versionId, IReadOnlyCollection<int> episodeIds, SearchTrigger trigger, CancellationToken ct, IReadOnlySet<int>? align = null, List<SeriesPlannedGrab>? plan = null)
     {
         ArgumentNullException.ThrowIfNull(episodeIds);
         var seriesId = await db.SeriesVersions.AsNoTracking().Where(v => v.Id == versionId).Select(v => (int?)v.SeriesId).FirstOrDefaultAsync(ct);
@@ -135,7 +140,7 @@ public sealed class SeriesAutomaticSearchService(
             return new SeriesAutomaticSearchResult(0, string.Empty, versionId, string.Empty, 0, 0, 0, 0, 0, [], "Version not found.");
         }
 
-        return await SearchOneAsync(seriesId.Value, versionId, episodeIds.ToHashSet(), await ContextAsync(trigger, ct), ct, align);
+        return await SearchOneAsync(seriesId.Value, versionId, episodeIds.ToHashSet(), await ContextAsync(trigger, ct), ct, align, plan);
     }
 
     private sealed record SearchContext(SearchTrigger Trigger, string TriggerName, List<Indexer> Indexers, ReleaseEvaluator Evaluator, CustomFormatCalculator Calculator);
@@ -157,7 +162,7 @@ public sealed class SeriesAutomaticSearchService(
             .Count(season => all.Where(e => e.SeasonNumber == season && e.HasAired(now)).All(e => ids.Contains(e.Id))) >= 2;
     }
 
-    private async Task<SeriesAutomaticSearchResult> SearchOneAsync(int seriesId, int versionId, IReadOnlySet<int>? asked, SearchContext context, CancellationToken ct, IReadOnlySet<int>? align = null)
+    private async Task<SeriesAutomaticSearchResult> SearchOneAsync(int seriesId, int versionId, IReadOnlySet<int>? asked, SearchContext context, CancellationToken ct, IReadOnlySet<int>? align = null, List<SeriesPlannedGrab>? plan = null)
     {
         var targets = await targetsFactory.LoadAsync(seriesId, ct);
         var version = targets?.Series.Versions.FirstOrDefault(v => v.Id == versionId);
@@ -245,7 +250,7 @@ public sealed class SeriesAutomaticSearchService(
                     a => a.Release.IndexerPriority,
                     a => a.Release.Seeders ?? 0)
                 .ToList();
-            foreach (var (release, judgement, _) in ranked)
+            foreach (var (release, judgement, decision) in ranked)
             {
                 var episodeIds = judgement.Episodes.Select(e => e.Id).ToList();
                 if (stop is not null || episodeIds.Any(taken.Contains))
@@ -261,7 +266,15 @@ public sealed class SeriesAutomaticSearchService(
                     a => ProfileRanking.RankOf(a.Decision.Target.Profile, a.Judgement.Parsed?.Quality?.Quality?.Id ?? 0),
                     a => a.Decision.CustomFormatScore,
                     a => a.Judgement.Episodes.Select(e => e.Id));
-                var grab = await grabs.GrabAsync(GrabRequest.ForEpisodes(release, versionId, episodeIds, judgement.Numbering) with { SeasonGroup = choice }, context.TriggerName, ct);
+                var request = GrabRequest.ForEpisodes(release, versionId, episodeIds, judgement.Numbering) with { SeasonGroup = choice };
+                if (plan is not null)
+                {
+                    plan.Add(new SeriesPlannedGrab(request, judgement, decision));
+                    taken.UnionWith(episodeIds);
+                    continue;
+                }
+
+                var grab = await grabs.GrabAsync(request, context.TriggerName, ct);
                 if (!grab.IsSuccess)
                 {
                     var failure = grab.Failure!;
@@ -344,7 +357,7 @@ public sealed class SeriesAutomaticSearchService(
 
         // Held releases cover what nothing grabbed; the ones whose episodes a grab now covers are not worth a look.
         var stillHeld = heldReleases.Where(h => !h.Judgement.Episodes.All(e => taken.Contains(e.Id))).ToList();
-        if (stillHeld.Count > 0)
+        if (stillHeld.Count > 0 && plan is null)
         {
             await held.RecordAsync(versionId, series.Id, stillHeld, context.TriggerName, ct);
         }
@@ -353,7 +366,7 @@ public sealed class SeriesAutomaticSearchService(
         var covered = wanted.Count(e => taken.Contains(e.Id));
         var coveredTargets = wanted.Where(e => taken.Contains(e.Id)).Select(e => targets.Slot(versionId, e.Id)!.Target.Id).ToList();
         var emptyTargets = wanted.Where(e => !taken.Contains(e.Id)).Select(e => targets.Slot(versionId, e.Id)!.Target.Id).ToList();
-        if (align is null && (stop is null || covered > 0))
+        if (align is null && plan is null && (stop is null || covered > 0))
         {
             await db.AcquisitionTargets.Where(t => coveredTargets.Contains(t.Id)).ExecuteUpdateAsync(s => s.SetProperty(t => t.LastSearchAt, now).SetProperty(t => t.SearchAttempts, 0), ct);
             await db.AcquisitionTargets.Where(t => emptyTargets.Contains(t.Id)).ExecuteUpdateAsync(s => s.SetProperty(t => t.LastSearchAt, now).SetProperty(t => t.SearchAttempts, t => t.SearchAttempts + 1), ct);
@@ -365,3 +378,6 @@ public sealed class SeriesAutomaticSearchService(
         return Done(covered, picked, grabbed, releasesSeen, fallback, stop ?? (stillHeld.Count > 0 ? $"{stillHeld.Count} release(s) matched on the series' order only, held for review (Activity → Held)." : null));
     }
 }
+
+/// <summary>A release a dry-run search would grab, with the judgement and the verdict that chose it.</summary>
+public sealed record SeriesPlannedGrab(GrabRequest Request, SeriesJudgement Judgement, ReleaseDecision Decision);

@@ -188,7 +188,8 @@ public sealed class MediaChecksService(BigarrDbContext db, TimeProvider time)
             .Select(g => new MediaCheckBucket(
                 g.Key is null ? null : g.GroupBy(f => value(f)!, StringComparer.Ordinal).OrderByDescending(n => n.Count()).ThenBy(n => n.Key, StringComparer.Ordinal).First().Key,
                 g.Count(),
-                g.SelectMany(f => f.Episodes).Distinct().Order().ToList()))
+                g.SelectMany(f => f.Episodes).Select(e => e.Number).Distinct().Order().ToList(),
+                g.SelectMany(f => f.Episodes).DistinctBy(e => e.Id).OrderBy(e => e.Number).ThenBy(e => e.Id).Select(e => e.Id).ToList()))
             .OrderByDescending(b => b.Files).ThenBy(b => b.Value is null).ThenBy(b => b.Value, StringComparer.OrdinalIgnoreCase)
             .ToList();
 
@@ -203,7 +204,7 @@ public sealed class MediaChecksService(BigarrDbContext db, TimeProvider time)
                 f.SeasonNumber,
                 f.MediaInfo,
                 f.ReleaseGroup,
-                Episodes = f.Episodes.Select(t => t.Episode.EpisodeNumber).ToList(),
+                Episodes = f.Episodes.Select(t => new FileEpisode(t.EpisodeId, t.Episode.EpisodeNumber)).ToList(),
             })
             .ToListAsync(ct);
         return rows.Select(r => new FileRow(r.VersionId, r.SeasonNumber, CodecFamily(r.MediaInfo?.VideoCodec), r.ReleaseGroup?.Trim(), r.Episodes)).ToList();
@@ -226,7 +227,9 @@ public sealed class MediaChecksService(BigarrDbContext db, TimeProvider time)
             r => new MediaCheckSeries(r.SeriesId, r.Title, r.Year, r.Images.FirstOrDefault(i => i.Type == ImageType.Poster)?.RemoteUrl, r.Id, r.Name) { SortTitle = r.SortTitle });
     }
 
-    private sealed record FileRow(int VersionId, int SeasonNumber, string? Codec, string? ReleaseGroup, List<int> Episodes);
+    private sealed record FileRow(int VersionId, int SeasonNumber, string? Codec, string? ReleaseGroup, List<FileEpisode> Episodes);
+
+    private sealed record FileEpisode(int Id, int Number);
 
     /// <summary>By title, then year, then version: the order the libraries list shows in.</summary>
     private sealed class SeriesOrder : IComparer<MediaCheckSeries>
