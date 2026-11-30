@@ -13,6 +13,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Label } from '@/components/ui/label'
 import { IdSelect } from '@/components/IdSelect'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
+import { FileCompare, type Keep, Plan, planFor } from './SpecialsFilmsFiles'
 
 /**
  * Specials that are films (S8): candidates detected among the specials, with a one-click "Add as film", and the
@@ -25,6 +26,8 @@ export function SeriesFilmsSection({ seriesId, onChanged }: { seriesId: number; 
   const [adding, setAdding] = useState<SeriesFilm | null>(null)
   const refresh = () => {
     void queryClient.invalidateQueries({ queryKey: ['seriesFilms', seriesId] })
+    void queryClient.invalidateQueries({ queryKey: ['seriesFilmsReview'] })
+    void queryClient.invalidateQueries({ queryKey: ['seriesFilmsSummary'] })
     onChanged()
   }
   const fail = (e: unknown) => toast.error(e instanceof ApiError ? e.message : t('common.unexpectedError'))
@@ -176,8 +179,14 @@ function AddFilmDialog({ seriesId, film, onClose, onDone }: { seriesId: number; 
   const [search, setSearch] = useState(true)
   const root = rootId ?? filmRoots[0]?.id ?? null
   const profile = profileId ?? defaultProfile?.id ?? null
+  // The film is already in the library: the review page's dry run says what each side has and what linking does, as on
+  // "Specials as films". A new film has no file yet, so there is nothing to choose (and its folder is picked below).
+  const review = useQuery({ queryKey: ['seriesFilmsReview'], queryFn: seriesFilms.review, enabled: film.existingMovieId !== null })
+  const row = film.existingMovieId !== null ? review.data?.rows.find((r) => r.episodeId === film.episodeId) : undefined
+  const [keep, setKeep] = useState<Keep>('film')
+  const keepSpecialFile = keep === 'special' && row?.keepSpecialPlan != null
   const add = useMutation({
-    mutationFn: () => seriesFilms.add(seriesId, { episodeId: film.episodeId, rootFolderId: Number(root), qualityProfileId: Number(profile), searchOnAdd: search }),
+    mutationFn: () => seriesFilms.add(seriesId, { episodeId: film.episodeId, rootFolderId: Number(root), qualityProfileId: Number(profile), searchOnAdd: search, keepSpecialFile }),
     onSuccess: () => {
       toast.success(t('seriesFilms.added', { title: film.title }))
       onDone()
@@ -187,7 +196,7 @@ function AddFilmDialog({ seriesId, film, onClose, onDone }: { seriesId: number; 
 
   return (
     <Dialog open onOpenChange={(open) => !open && onClose()}>
-      <DialogContent className="sm:max-w-lg">
+      <DialogContent className={row ? 'sm:max-w-3xl' : 'sm:max-w-lg'}>
         <DialogHeader>
           <DialogTitle>{t('seriesFilms.addTitle', { label: film.label })}</DialogTitle>
           <DialogDescription>{film.existingMovieId ? t('seriesFilms.addExisting', { title: film.title }) : t('seriesFilms.addHint', { title: film.title })}</DialogDescription>
@@ -208,6 +217,14 @@ function AddFilmDialog({ seriesId, film, onClose, onDone }: { seriesId: number; 
                 {t('seriesFilms.searchOnAdd')}
               </Label>
             </div>
+          </div>
+        )}
+        {row && (
+          <div className="flex max-h-[55vh] flex-col gap-2 overflow-y-auto p-px pr-1" data-testid="series-film-add-files">
+            {row.keepSpecialPlan && <span className="text-xs text-amber-700 dark:text-amber-300">{t('specialsFilms.keep.choose')}</span>}
+            <FileCompare row={row} keep={keep} onKeep={setKeep} />
+            <span className="pt-1 text-xs font-medium text-muted-foreground">{t('specialsFilms.plan.title')}</span>
+            <Plan steps={planFor(row, keep)} />
           </div>
         )}
         {add.error && (
