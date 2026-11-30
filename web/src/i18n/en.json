@@ -1288,6 +1288,8 @@
   },
   "queue": {
     "title": "Queue",
+    "navBadge_one": "{{count}} item in the queue",
+    "navBadge_other": "{{count}} items in the queue",
     "live": "live",
     "polling": "polling",
     "liveHint": "Connected to the server stream: the table updates after every poll of the download clients.",

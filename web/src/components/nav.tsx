@@ -87,6 +87,10 @@ export type NavItem = {
   pendingRequests?: boolean
   /** The count of open issues sits on this entry. */
   openIssues?: boolean
+  /** The count of items in the download queue sits on this entry. */
+  queueCount?: boolean
+  /** The count of streams playing now sits on this entry. */
+  streamCount?: boolean
   /** Reached from the palette only: a page linked from elsewhere (the library) that the sidebar does not list. */
   paletteOnly?: boolean
 }
@@ -134,7 +138,7 @@ export function useNavSections(): NavSection[] {
       title: t('nav.activity'),
       items: [
         { to: '/calendar', label: t('nav.calendar'), icon: CalendarDaysIcon },
-        { to: '/activity/queue', label: t('nav.queue'), icon: ListOrderedIcon },
+        { to: '/activity/queue', label: t('nav.queue'), icon: ListOrderedIcon, queueCount: true },
         { to: '/activity/releases', label: t('nav.releases'), icon: RssIcon },
         { to: '/activity/history', label: t('nav.history'), icon: HistoryIcon },
         { to: '/activity/blocklist', label: t('nav.blocklist'), icon: BanIcon },
@@ -146,7 +150,7 @@ export function useNavSections(): NavSection[] {
     {
       title: t('nav.playback'),
       items: [
-        { to: '/playback/now', label: t('nav.nowPlaying'), icon: CirclePlayIcon },
+        { to: '/playback/now', label: t('nav.nowPlaying'), icon: CirclePlayIcon, streamCount: true },
         { to: '/playback/plays', label: t('nav.plays'), icon: ListVideoIcon },
         { to: '/playback/stats', label: t('nav.playbackStats'), icon: ChartColumnIcon },
         { to: '/playback/users', label: t('nav.playbackUsers'), icon: UsersIcon },

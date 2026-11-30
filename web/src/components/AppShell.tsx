@@ -30,6 +30,8 @@ import {
 import { Toaster } from '@/components/ui/sonner'
 import { OpenIssuesBadge } from '@/features/issues/issueBits'
 import { PendingBadge } from '@/features/requests/PendingBadge'
+import { QueueBadge } from '@/features/activity/QueueBadge'
+import { NowPlayingBadge } from '@/features/playback/NowPlayingBadge'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 
 /** Warnings and errors of the last health check, next to the System entry. Notices are not worth a badge. */
@@ -128,6 +130,8 @@ function AppSidebar() {
                           {item.health && <HealthBadge />}
                           {item.pendingRequests && <PendingBadge className="group-data-[collapsible=icon]:hidden" />}
                           {item.openIssues && <OpenIssuesBadge className="group-data-[collapsible=icon]:hidden" />}
+                          {item.queueCount && <QueueBadge className="group-data-[collapsible=icon]:hidden" />}
+                          {item.streamCount && <NowPlayingBadge className="group-data-[collapsible=icon]:hidden" />}
                         </Link>
                       </SidebarMenuButton>
                     </SidebarMenuItem>
