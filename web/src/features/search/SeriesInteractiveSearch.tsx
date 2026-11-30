@@ -40,7 +40,8 @@ import { pickKey } from '@/features/search/searchIndexers'
 import { formatAge } from '@/i18n'
 
 import { type PendingSeriesGrab, SeriesGrabDialog } from './SeriesGrabDialog'
-import { pickableEpisodes, prefillEpisodeIds, type SeriesSearchScope } from './seriesGrabScope'
+import { OnDiskSize } from './OnDiskSize'
+import { pickableEpisodes, prefillEpisodeIds, scopeSizes, type SeriesSearchScope } from './seriesGrabScope'
 
 export type { SeriesSearchScope }
 
@@ -73,6 +74,7 @@ export function SeriesSearchDialog({ series, scope, onClose }: { series: Series;
   // back with the results (picks), for this dialog's grabs and earlier ones.
   const [grabbed, setGrabbed] = useState<Map<string, { version: string; shadow: boolean }>>(new Map())
   const episodes = useQuery({ queryKey: ['seriesEpisodes', series.id], queryFn: () => seriesApi.episodes(series.id) })
+  const files = useQuery({ queryKey: ['seriesFiles', series.id], queryFn: () => seriesApi.files(series.id) })
   const [showQueries, setShowQueries] = useShowQueries()
   const results = useRef<HTMLDivElement>(null)
   const [flash, setFlash] = useFlashRow(results)
@@ -91,6 +93,7 @@ export function SeriesSearchDialog({ series, scope, onClose }: { series: Series;
   })
 
   const versionById = new Map(series.versions.map((v) => [v.id, v]))
+  const sizes = files.data && episodes.data ? scopeSizes(files.data.files, episodes.data, scope) : undefined
   const defaultVersion = series.versions.find((v) => v.isDefault) ?? series.versions[0]
   // Where the grab button sends a release, and so the score shown and sorted on: the suggested version, else the default.
   const targetOf = (release: SeriesRelease) => versionById.get(release.suggestedVersionId ?? -1) ?? defaultVersion
@@ -173,7 +176,10 @@ export function SeriesSearchDialog({ series, scope, onClose }: { series: Series;
     <Dialog open onOpenChange={(open) => !open && onClose()}>
       <DialogContent className="flex max-h-[90vh] flex-col sm:max-w-[min(98vw,112rem)]" data-testid="series-search">
         <DialogHeader>
-          <DialogTitle>{t('seriesSearch.title', { what: scope.label, series: series.title })}</DialogTitle>
+          <DialogTitle>
+            {t('seriesSearch.title', { what: scope.label, series: series.title })}
+            <OnDiskSize sizes={sizes && series.versions.map((v) => ({ version: v.name, size: sizes.get(v.id) ?? 0 }))} testId="series-search-size" />
+          </DialogTitle>
           <DialogDescription>{t(`seriesSearch.hint.${scope.kind}`)}</DialogDescription>
         </DialogHeader>
 

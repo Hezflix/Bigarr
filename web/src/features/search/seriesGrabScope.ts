@@ -1,4 +1,4 @@
-import type { Episode } from '@/api/client'
+import type { Episode, EpisodeFile } from '@/api/client'
 import { seasonOptions } from '@/components/seasonOptions'
 
 /** What is searched: an episode, a season, or the whole series. */
@@ -21,9 +21,29 @@ export function prefillEpisodeIds(release: { episodes: { id: number }[] }, scope
   const ids = new Set(pickable.map((e) => e.id))
   if (release.episodes.length > 0) return release.episodes.map((e) => e.id).filter((id) => ids.has(id))
   if (scope.kind === 'episode') return ids.has(scope.episodeId) ? [scope.episodeId] : []
-  if (scope.kind === 'season')
-    return pickable.filter((e) => (scope.orderSeason ? !e.notInOrder && e.displaySeasonNumber === scope.season : e.seasonNumber === scope.season)).map((e) => e.id)
+  if (scope.kind === 'season') return pickable.filter((e) => inSeason(e, scope)).map((e) => e.id)
   return []
+}
+
+/** Whether an episode is in a searched season: the order's season when searched there, else the stored season. */
+const inSeason = (episode: Episode, scope: { season: number; orderSeason?: boolean }) =>
+  scope.orderSeason ? !episode.notInOrder && episode.displaySeasonNumber === scope.season : episode.seasonNumber === scope.season
+
+/**
+ * What the searched scope holds on disk, per version: the size of the files covering the episode, the season's episodes
+ * or the whole series. A file covering several episodes counts once. Versions with nothing on disk are left out.
+ */
+export function scopeSizes(files: EpisodeFile[], episodes: Episode[], scope: SeriesSearchScope): Map<number, number> {
+  const inScope =
+    scope.kind === 'series'
+      ? null
+      : new Set(scope.kind === 'episode' ? [scope.episodeId] : episodes.filter((e) => inSeason(e, scope)).map((e) => e.id))
+  const sizes = new Map<number, number>()
+  for (const file of files) {
+    if (inScope && !file.episodeIds.some((id) => inScope.has(id))) continue
+    sizes.set(file.versionId, (sizes.get(file.versionId) ?? 0) + file.size)
+  }
+  return sizes
 }
 
 /** The picker's seasons, in order with the specials last, each with its episodes in order. */

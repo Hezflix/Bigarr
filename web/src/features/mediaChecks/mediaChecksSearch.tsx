@@ -5,6 +5,7 @@ import { movies, series as seriesApi } from '@/api/client'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Skeleton } from '@/components/ui/skeleton'
 import { InteractiveSearch } from '@/features/search/InteractiveSearch'
+import { OnDiskSize } from '@/features/search/OnDiskSize'
 import { SeriesSearchDialog, type SeriesSearchScope } from '@/features/search/SeriesInteractiveSearch'
 
 /** An interactive search asked from a media checks row: the series' dialog, scoped to a season or an episode. */
@@ -44,7 +45,10 @@ export function FilmSearchDialog({ movieId, title, onClose }: { movieId: number;
     <Dialog open onOpenChange={(open) => !open && onClose()}>
       <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-6xl" data-testid="media-checks-film-search">
         <DialogHeader>
-          <DialogTitle>{t('mediaChecks.filmSearchTitle', { title })}</DialogTitle>
+          <DialogTitle>
+            {t('mediaChecks.filmSearchTitle', { title })}
+            <OnDiskSize sizes={loaded.data?.versions.map((v) => ({ version: v.name, size: v.file?.size ?? 0 }))} testId="film-search-size" />
+          </DialogTitle>
           <DialogDescription>{t('mediaChecks.filmSearchHint')}</DialogDescription>
         </DialogHeader>
         {loaded.data ? <InteractiveSearch movie={loaded.data} runRequest={run} /> : <Skeleton className="h-24 w-full" />}
