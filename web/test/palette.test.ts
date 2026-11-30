@@ -40,10 +40,6 @@ describe('parseRecent', () => {
     expect(parseRecent(raw)).toEqual([page('/a')])
   })
 
-  test('a library page kept from when the library lived at "/" opens it at its new address', () => {
-    expect(parseRecent(JSON.stringify([page('/'), movie(1)]))).toEqual([page('/movies'), movie(1)])
-  })
-
   test('anything but a JSON list is an empty list', () => {
     expect(parseRecent(null)).toEqual([])
     expect(parseRecent('not json')).toEqual([])

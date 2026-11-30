@@ -23,11 +23,7 @@ export function parseRecent(raw: string | null): RecentItem[] {
   try {
     const value: unknown = JSON.parse(raw)
     if (!Array.isArray(value)) return []
-    // The film library moved from `/` to `/movies`: a recent kept from before still opens it.
-    return value
-      .filter(isRecentItem)
-      .map((item) => (item.kind === 'page' && item.to === '/' ? { ...item, to: '/movies' } : item))
-      .slice(0, recentLimit)
+    return value.filter(isRecentItem).slice(0, recentLimit)
   } catch {
     return []
   }

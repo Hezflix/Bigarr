@@ -124,27 +124,23 @@ const issueRoute = createRoute({ getParentRoute: () => shellRoute, path: '/issue
 const profileRoute = createRoute({ getParentRoute: () => shellRoute, path: '/profile', component: lazyRouteComponent(() => import('./features/profile/ProfilePage'), 'ProfilePage') })
 
 // Each page is its own chunk, fetched on first visit: the shell and the login page load without the rest.
-// `?view=table&preset=missing-4k`: a layout and a saved view to open on; `rootFolder=2`: the films stored in that root
-// folder, biggest first. Applied once, then dropped from the URL.
-const librarySearch = (search: Record<string, unknown>): { view?: string; preset?: string; rootFolder?: number } => ({
-  view: typeof search.view === 'string' ? search.view : undefined,
-  preset: typeof search.preset === 'string' ? search.preset : undefined,
-  rootFolder: typeof search.rootFolder === 'number' ? search.rootFolder : undefined,
-})
 const libraryRoute = createRoute({
   getParentRoute: () => appRoute,
   path: '/movies',
-  validateSearch: librarySearch,
+  // `?view=table&preset=missing-4k`: a layout and a saved view to open on; `rootFolder=2`: the films stored in that root
+  // folder, biggest first. Applied once, then dropped from the URL.
+  validateSearch: (search: Record<string, unknown>): { view?: string; preset?: string; rootFolder?: number } => ({
+    view: typeof search.view === 'string' ? search.view : undefined,
+    preset: typeof search.preset === 'string' ? search.preset : undefined,
+    rootFolder: typeof search.rootFolder === 'number' ? search.rootFolder : undefined,
+  }),
   component: lazyRouteComponent(() => import('./features/library/LibraryPage'), 'LibraryPage'),
 })
-// Arriving on Bigarr lands on Discover. The film library lived here before: an old link that opens it on a view still
-// lands on the library.
+// Arriving on Bigarr lands on Discover.
 const homeRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '/',
-  validateSearch: librarySearch,
-  beforeLoad: ({ search }) => {
-    if (search.view || search.preset || search.rootFolder !== undefined) throw redirect({ to: '/movies', search, replace: true })
+  beforeLoad: () => {
     throw redirect({ to: '/discover', replace: true })
   },
 })
