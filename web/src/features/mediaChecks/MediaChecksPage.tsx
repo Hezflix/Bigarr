@@ -18,7 +18,7 @@ import { WantedTitle } from '@/features/wanted/wantedTable'
 import { episodeCode } from '@/lib/episodeCode'
 import { formatBytes } from '@/i18n'
 import { codecLabel, episodeRanges, isSeriesMediaCheck, MIN_VOTES_CHOICES, SERIES_MEDIA_CHECKS, YEARS_CHOICES, type SeriesMediaCheck } from './mediaChecksModel'
-import { SeriesSearchLoader, type SeriesSearchAsk } from './mediaChecksSearch'
+import { FilmSearchDialog, SeriesSearchLoader, type SeriesSearchAsk } from './mediaChecksSearch'
 
 const oddStyle = 'border-amber-600/30 bg-amber-500/15 text-amber-700 dark:border-amber-400/30 dark:text-amber-300'
 
@@ -490,7 +490,7 @@ function PopularFilms() {
 
 function PopularRow({ item }: { item: PopularH264 }) {
   const { t } = useTranslation()
-  const navigate = useNavigate()
+  const [searching, setSearching] = useState(false)
   return (
     <TableRow data-testid={`media-checks-film-${item.versionId}`}>
       <TableCell className="align-top">
@@ -515,14 +515,9 @@ function PopularRow({ item }: { item: PopularH264 }) {
       </TableCell>
       <TableCell className="align-top">
         <div className="flex justify-end">
-          <InteractiveSearchButton
-            iconOnly
-            target={item.title}
-            hint={t('mediaChecks.filmSearchHint')}
-            onClick={() => void navigate({ to: '/movies/$movieId', params: { movieId: String(item.movieId) }, search: { search: 'interactive' } })}
-            data-testid="media-checks-film-interactive"
-          />
+          <InteractiveSearchButton iconOnly target={item.title} onClick={() => setSearching(true)} data-testid="media-checks-film-interactive" />
         </div>
+        {searching && <FilmSearchDialog movieId={item.movieId} title={item.title} onClose={() => setSearching(false)} />}
       </TableCell>
     </TableRow>
   )
