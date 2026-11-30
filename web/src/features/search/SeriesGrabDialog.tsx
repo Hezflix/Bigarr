@@ -22,8 +22,9 @@ import { GrabReasons } from '@/features/search/releaseTable'
 import { pickerSeasons } from './seriesGrabScope'
 
 /**
- * A series grab waiting for its episodes. Every grab asks: the search scope only decides what is listed, the episodes a
- * release goes to are always the user's pick, started from Bigarr's match (`matched`) or from the search scope.
+ * A series grab waiting for its episodes: one the user has to place (no match, another show, an episode the version
+ * cannot take) or opened from "Override and grab…". The search scope only decides what is listed; the episodes start from
+ * Bigarr's match (`matched`) or from the search scope.
  */
 export type PendingSeriesGrab = {
   title: string
@@ -38,8 +39,6 @@ export type PendingSeriesGrab = {
   matched: string | null
   /** The release as parsed, for the override: its quality, languages, release group and matched episodes. */
   release: { qualityId: number; quality: string; languages: string[]; releaseGroup: string | null; episodes: { id: number }[] }
-  /** Opened from "Override and grab…": the quality and languages show from the start. */
-  overrideOpen: boolean
   go: (episodeIds: number[], override: GrabOverride) => void
 }
 
@@ -55,7 +54,7 @@ export function SeriesGrabDialog({ pending, onClose }: { pending: PendingSeriesG
 function SeriesGrabContent({ pending, onClose }: { pending: PendingSeriesGrab; onClose: () => void }) {
   const { t } = useTranslation()
   const [selected, setSelected] = useState(() => new Set(pending.prefill))
-  const [showOverride, setShowOverride] = useState(pending.overrideOpen)
+  const [showOverride, setShowOverride] = useState(false)
   const [qualityId, setQualityId] = useState(pending.release.qualityId)
   const [languages, setLanguages] = useState(pending.release.languages)
   const [releaseGroup, setReleaseGroup] = useState(pending.release.releaseGroup ?? '')

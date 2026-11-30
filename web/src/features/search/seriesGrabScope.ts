@@ -51,3 +51,14 @@ export function pickerSeasons(episodes: Episode[]): { season: number; episodes: 
   const seasons = seasonOptions(episodes.map((e) => e.seasonNumber))
   return seasons.map((season) => ({ season, episodes: episodes.filter((e) => e.seasonNumber === season).sort((a, b) => a.episodeNumber - b.episodeNumber) }))
 }
+
+/**
+ * The episodes a plain grab goes to without asking: Bigarr's match, when the release names this show and every episode it
+ * matched can go to the version. Null when the user has to pick (a release mapped to no episode, naming another show, or
+ * matched to an episode the version has no target for): the grab then opens the picker.
+ */
+export function directGrabEpisodeIds(release: { matchesSeries: boolean; episodes: { id: number }[] }, pickable: Episode[]): number[] | null {
+  if (!release.matchesSeries || release.episodes.length === 0) return null
+  const ids = new Set(pickable.map((e) => e.id))
+  return release.episodes.every((e) => ids.has(e.id)) ? release.episodes.map((e) => e.id) : null
+}

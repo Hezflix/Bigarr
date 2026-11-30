@@ -41,7 +41,7 @@ import { formatAge } from '@/i18n'
 
 import { type PendingSeriesGrab, SeriesGrabDialog } from './SeriesGrabDialog'
 import { OnDiskSize } from './OnDiskSize'
-import { pickableEpisodes, prefillEpisodeIds, scopeSizes, type SeriesSearchScope } from './seriesGrabScope'
+import { directGrabEpisodeIds, pickableEpisodes, prefillEpisodeIds, scopeSizes, type SeriesSearchScope } from './seriesGrabScope'
 
 export type { SeriesSearchScope }
 
@@ -124,12 +124,19 @@ export function SeriesSearchDialog({ series, scope, onClose }: { series: Series;
     onError: (e) => toast.error(e instanceof ApiError ? e.message : t('search.grabFailed')),
   })
 
-  // Every grab asks which episodes it is for, at every search level: prefilled with Bigarr's match, else with the
-  // scope's episodes (none for the whole series). The grab sends exactly the episodes ticked. A release the version
-  // rejects (or that names another show) lists the reasons in the same dialog.
-  const requestGrab = (release: SeriesRelease, versionId: number, overrideOpen = false) => {
-    const mapped = release.episodes.length > 0
+  // The grab button sends a release to Bigarr's match right away, whatever the version's verdict: the row already shows
+  // it. It asks first only when the episodes are the user's to pick (mapped to no episode, another show, or an episode
+  // the version cannot take), prefilled with the match or the scope's episodes (none for the whole series), the reasons
+  // listed in the same dialog. "Override and grab…" always opens the dialog, its quality and languages folded.
+  const requestGrab = (release: SeriesRelease, versionId: number, ask = false) => {
     const pickable = pickableEpisodes(episodes.data ?? [], versionId)
+    const direct = directGrabEpisodeIds(release, pickable)
+    if (!ask && direct) {
+      grab.mutate({ release, versionId, episodeIds: direct, override: {} })
+      return
+    }
+
+    const mapped = release.episodes.length > 0
     const decision = release.versions.find((v) => v.versionId === versionId)
     setPending({
       title: release.title,
@@ -139,7 +146,6 @@ export function SeriesSearchDialog({ series, scope, onClose }: { series: Series;
       prefill: prefillEpisodeIds(release, scope, pickable),
       matched: mapped ? (release.episodesLabel ?? null) : null,
       release,
-      overrideOpen,
       go: (episodeIds, override) => grab.mutate({ release, versionId, episodeIds, override }),
     })
   }
