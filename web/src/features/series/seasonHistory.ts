@@ -24,7 +24,29 @@ export function foldGrabs(events: HistoryEvent[]): HistoryEvent[] {
     folded.push(fresh.event)
   }
   for (const { event, episodes } of groups.values()) {
-    if (episodes.length > 1) event.data.episode = [...new Set(episodes)].sort().join(', ')
+    if (episodes.length > 1) event.data.episode = episodeSpans(episodes)
   }
   return folded
+}
+
+/**
+ * `S01E01, S01E02, S01E03, S01E05` gives `S01E01-03, S01E05`: within a season, episodes that follow each other fold into a
+ * range, so a pack's grab fits on one line. A label that does not read as SxxEyy is kept as it is, after the others.
+ */
+export function episodeSpans(labels: readonly string[]): string {
+  const pad = (n: number) => String(n).padStart(2, '0')
+  const read = [...new Set(labels)].map((label) => {
+    const match = /^S(\d+)E(\d+)$/i.exec(label)
+    return match ? { season: Number(match[1]), episode: Number(match[2]) } : label
+  })
+  const parsed = read.filter((x) => typeof x !== 'string').sort((a, b) => a.season - b.season || a.episode - b.episode)
+  const parts: string[] = []
+  for (let i = 0; i < parsed.length; i++) {
+    const start = parsed[i]
+    while (i + 1 < parsed.length && parsed[i + 1].season === start.season && parsed[i + 1].episode === parsed[i].episode + 1) i++
+    const end = parsed[i]
+    const code = `S${pad(start.season)}E${pad(start.episode)}`
+    parts.push(end === start ? code : `${code}-${pad(end.episode)}`)
+  }
+  return [...parts, ...read.filter((x) => typeof x === 'string')].join(', ')
 }
