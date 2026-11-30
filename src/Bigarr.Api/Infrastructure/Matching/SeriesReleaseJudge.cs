@@ -45,7 +45,7 @@ public static class SeriesReleaseJudge
     {
         try
         {
-            return EpisodeParser.ParseTitle(title);
+            return SeriesNameParser.ParseTitle(title);
         }
         catch (Exception)
         {

@@ -1,3 +1,5 @@
+using System.Globalization;
+using System.Text.RegularExpressions;
 using Bigarr.Domain.Tv;
 using Bigarr.Parsing.Episodes.Model;
 
@@ -195,6 +197,11 @@ public static class EpisodeMapper
             return EpisodeMapping.Failed(EpisodeMappingStatus.WrongSeriesType, $"Daily-style name ({parsed.AirDate}) in a standard series.");
         }
 
+        if (parsed.SpecialAbsoluteEpisodeNumbers.Length > 0)
+        {
+            return HalfEpisode(parsed.SpecialAbsoluteEpisodeNumbers[0], seasonNumber ?? 0, series, episodes, useScene);
+        }
+
         if (mappedSeason is null && !parsed.IsDaily && !parsed.IsAbsoluteNumbering)
         {
             return EpisodeMapping.Failed(EpisodeMappingStatus.NotParsable, "No season number.");
@@ -342,6 +349,101 @@ public static class EpisodeMapper
         return missing.Count > 0
             ? EpisodeMapping.Failed(EpisodeMappingStatus.EpisodeNotFound, $"No episode with absolute number {string.Join(", ", missing)}.")
             : new EpisodeMapping(EpisodeMappingStatus.Mapped, Ordered(result));
+    }
+
+    /// <summary>
+    /// A half episode ("21.5", a recap or an extra aired between 21 and 22) is a special. The special whose title
+    /// names the number ("Episode 21.5"), else the one TVDB places right after episode 21: before episode 22, or after
+    /// the season when 21 ends it. <paramref name="season"/> 0: the number counts over the whole show (absolute);
+    /// otherwise within that season only. Never episode 21 itself.
+    /// </summary>
+    private static EpisodeMapping HalfEpisode(decimal number, int season, MappableSeries series, IReadOnlyCollection<Episode> episodes, bool useScene)
+    {
+        var label = number.ToString("0.##", CultureInfo.InvariantCulture);
+        var specials = episodes.Where(e => e.SeasonNumber == 0).ToList();
+
+        var titled = specials.Where(e => NamesNumber(e.Title, number)).ToList();
+        if (titled.Count > 1)
+        {
+            return EpisodeMapping.Failed(EpisodeMappingStatus.Ambiguous, $"The titles of {Describe(titled)} all name {label}.");
+        }
+
+        if (titled.Count == 1)
+        {
+            return new EpisodeMapping(EpisodeMappingStatus.Mapped, titled);
+        }
+
+        var whole = (int)decimal.Floor(number);
+        var anchors = HalfEpisodeAnchor(whole, season, series, episodes, useScene);
+        if (anchors.Count > 1)
+        {
+            return EpisodeMapping.Failed(EpisodeMappingStatus.Ambiguous, $"Episode {whole} of special {label} is {Describe(anchors)}.");
+        }
+
+        if (anchors.Count == 0)
+        {
+            return EpisodeMapping.Failed(EpisodeMappingStatus.EpisodeNotFound, $"Special {label}: no episode {whole} to find it after, and no special titled {label}.");
+        }
+
+        var anchor = anchors[0];
+        var seasonEnds = !episodes.Any(e => e.SeasonNumber == anchor.SeasonNumber && e.EpisodeNumber == anchor.EpisodeNumber + 1);
+        var after = specials.Where(e =>
+                (e.AirsBeforeSeason == anchor.SeasonNumber && e.AirsBeforeEpisode == anchor.EpisodeNumber + 1)
+                || (seasonEnds && (e.AirsAfterSeason == anchor.SeasonNumber || (e.AirsBeforeSeason == anchor.SeasonNumber + 1 && e.AirsBeforeEpisode == 1))))
+            .ToList();
+        var where = $"S{anchor.SeasonNumber:00}E{anchor.EpisodeNumber:00}";
+        return after.Count switch
+        {
+            1 => new EpisodeMapping(EpisodeMappingStatus.Mapped, after),
+            0 => EpisodeMapping.Failed(EpisodeMappingStatus.EpisodeNotFound, $"Special {label}: no special titled {label} or airing after {where}."),
+            _ => EpisodeMapping.Failed(EpisodeMappingStatus.Ambiguous, $"Special {label}: {Describe(after)} all air after {where}."),
+        };
+    }
+
+    private static List<Episode> HalfEpisodeAnchor(int whole, int season, MappableSeries series, IReadOnlyCollection<Episode> episodes, bool useScene)
+    {
+        var scene = useScene && series.UseSceneNumbering;
+        List<Episode> found = [];
+        if (season > 0)
+        {
+            if (scene)
+            {
+                found = episodes.Where(e => e.SceneSeasonNumber == season && e.SceneEpisodeNumber == whole).ToList();
+            }
+
+            return found.Count == 0 ? episodes.Where(e => e.SeasonNumber == season && e.EpisodeNumber == whole).ToList() : found;
+        }
+
+        if (scene)
+        {
+            found = episodes.Where(e => e.SeasonNumber > 0 && e.SceneAbsoluteEpisodeNumber == whole).ToList();
+        }
+
+        if (found.Count == 0)
+        {
+            found = episodes.Where(e => e.SeasonNumber > 0 && e.AbsoluteEpisodeNumber == whole).ToList();
+        }
+
+        // A show without absolute numbers on TVDB: a single season counts as the whole show.
+        if (found.Count == 0 && episodes.Where(e => e.SeasonNumber > 0).Select(e => e.SeasonNumber).Distinct().Count() == 1)
+        {
+            found = episodes.Where(e => e.SeasonNumber > 0 && e.EpisodeNumber == whole).ToList();
+        }
+
+        return found;
+    }
+
+    /// <summary>"Episode 21.5", "#21.5", "21,5 - Recap": the number on its own, not inside "121.5" or "21.55".</summary>
+    private static bool NamesNumber(string? title, decimal number)
+    {
+        if (string.IsNullOrWhiteSpace(title))
+        {
+            return false;
+        }
+
+        var whole = decimal.Floor(number).ToString(CultureInfo.InvariantCulture);
+        var fraction = (number - decimal.Floor(number)).ToString("0.##", CultureInfo.InvariantCulture)[2..];
+        return Regex.IsMatch(title, $@"(?<![\d.,])0*{whole}[.,]{fraction}(?!\d|[.,]\d)", RegexOptions.None, TimeSpan.FromSeconds(1));
     }
 
     private static EpisodeMapping Standard(ParsedEpisodeInfo parsed, MappableSeries series, IReadOnlyCollection<Episode> episodes, int season, bool useScene)

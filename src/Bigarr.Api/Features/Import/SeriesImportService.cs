@@ -21,7 +21,6 @@ using Bigarr.Parsing;
 using Bigarr.Parsing.Episodes.Model;
 using Bigarr.Parsing.Qualities;
 using Microsoft.EntityFrameworkCore;
-using EpisodeParser = Bigarr.Parsing.Episodes.Parser;
 using ParserQuality = Bigarr.Parsing.Qualities.Quality;
 
 namespace Bigarr.Api.Features.Import;
@@ -851,7 +850,7 @@ public sealed class SeriesImportService(
     {
         try
         {
-            return EpisodeParser.ParsePath(path);
+            return SeriesNameParser.ParsePath(path);
         }
         catch (Exception)
         {
@@ -863,7 +862,7 @@ public sealed class SeriesImportService(
     {
         try
         {
-            return EpisodeParser.ParseTitle(title);
+            return SeriesNameParser.ParseTitle(title);
         }
         catch (Exception)
         {

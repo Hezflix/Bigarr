@@ -11,7 +11,6 @@ using Bigarr.Domain.Tv;
 using Bigarr.Parsing.Episodes.Model;
 using Bigarr.Parsing.Qualities;
 using Microsoft.EntityFrameworkCore;
-using EpisodeParser = Bigarr.Parsing.Episodes.Parser;
 
 /// <summary>
 /// Read-only scan of an existing series library (Sonarr's library import + disk scan): one first-level
@@ -667,7 +666,7 @@ public sealed class SeriesLibraryScanner(
     {
         try
         {
-            return EpisodeParser.ParsePath(path);
+            return SeriesNameParser.ParsePath(path);
         }
         catch (Exception)
         {
