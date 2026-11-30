@@ -55,7 +55,7 @@ export function ProbeDialog({ title, queryKey, load, onClose }: { title: string;
 
   return (
     <Dialog open onOpenChange={(open) => !open && onClose()}>
-      <DialogContent className="flex max-h-[90vh] flex-col sm:max-w-3xl" data-testid="probe-dialog">
+      <DialogContent className="flex max-h-[90dvh] flex-col sm:max-w-3xl" data-testid="probe-dialog">
         <DialogHeader className="gap-1 pr-8 text-left">
           <DialogTitle className="truncate text-base">{t('probe.title', { name: title })}</DialogTitle>
           <DialogDescription className="break-all font-mono text-xs">

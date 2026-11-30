@@ -57,7 +57,7 @@ export function MapSeriesFolderDialog({ folder, onClose }: { folder: UnmappedFol
 
   return (
     <Dialog open onOpenChange={(open) => !open && onClose()}>
-      <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-2xl" data-testid="map-series-folder">
+      <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-2xl" data-testid="map-series-folder">
         <DialogHeader>
           <DialogTitle>{t('mapSeries.title', { folder: folder.relativePath })}</DialogTitle>
           <DialogDescription>{t('mapSeries.hint')}</DialogDescription>

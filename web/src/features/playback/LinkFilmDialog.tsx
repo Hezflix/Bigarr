@@ -28,7 +28,7 @@ const fold = (text: string) => text.normalize('NFD').replace(/\p{Diacritic}/gu, 
 export function LinkFilmDialog({ item, onClose, onLinked }: { item: PlaybackItemRef | null; onClose: () => void; onLinked?: () => void }) {
   return (
     <Dialog open={item !== null} onOpenChange={(open) => !open && onClose()}>
-      <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-lg" data-testid="link-film">
+      <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-lg" data-testid="link-film">
         {item && <LinkFilmForm item={item} onClose={onClose} onLinked={onLinked} />}
       </DialogContent>
     </Dialog>

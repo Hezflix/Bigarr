@@ -98,7 +98,7 @@ export function ManualImportDialog({ grabId, path: initialPath, movieId: forMovi
 
   return (
     <Dialog open onOpenChange={(open) => !open && onClose()}>
-      <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-5xl" data-testid="manual-import">
+      <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-5xl" data-testid="manual-import">
         <DialogHeader>
           <DialogTitle>{title ? t('manualImport.titleFor', { title }) : t('manualImport.title')}</DialogTitle>
           <DialogDescription>{t('manualImport.hint')}</DialogDescription>

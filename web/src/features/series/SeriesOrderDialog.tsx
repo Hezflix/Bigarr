@@ -85,7 +85,7 @@ export function SeriesOrderDialog({ series: s, onClose, onDone }: { series: Seri
 
   return (
     <Dialog open onOpenChange={(open) => !open && onClose()}>
-      <DialogContent className="flex max-h-[90vh] flex-col sm:max-w-4xl" data-testid="series-order">
+      <DialogContent className="flex max-h-[90dvh] flex-col sm:max-w-4xl" data-testid="series-order">
         <DialogHeader>
           <DialogTitle>{t('seriesOrder.title', { series: s.title })}</DialogTitle>
           <DialogDescription>{t('seriesOrder.description')}</DialogDescription>

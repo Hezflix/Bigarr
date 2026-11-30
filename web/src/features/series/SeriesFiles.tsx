@@ -57,7 +57,7 @@ export function RenameSeriesDialog({ series: s, versionId, onClose, onDone }: { 
 
   return (
     <Dialog open onOpenChange={(open) => !open && onClose()}>
-      <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-5xl" data-testid="series-rename">
+      <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-5xl" data-testid="series-rename">
         <DialogHeader>
           <DialogTitle>{t('seriesFiles.renameTitle', { title: s.title })}</DialogTitle>
           <DialogDescription>{t('seriesFiles.renameHint')}</DialogDescription>

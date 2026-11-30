@@ -433,7 +433,7 @@ function NotificationDialog({ endpoint, onClose, onSaved }: { endpoint: Notifica
 
   return (
     <Dialog open onOpenChange={(open) => !open && onClose()}>
-      <DialogContent className={cn('max-h-[90vh] overflow-y-auto', discord ? 'sm:max-w-3xl' : 'sm:max-w-2xl')}>
+      <DialogContent className={cn('max-h-[90dvh] overflow-y-auto', discord ? 'sm:max-w-3xl' : 'sm:max-w-2xl')}>
         <form onSubmit={submit} data-testid="notification-form">
           <DialogHeader>
             <DialogTitle>{endpoint ? t('notifications.editTitle', { name: endpoint.name }) : t('notifications.new')}</DialogTitle>

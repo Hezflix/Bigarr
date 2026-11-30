@@ -39,7 +39,7 @@ function SeasonHistoryDialog({ seriesId, seasonNumber, seasonName, onClose }: { 
   })
   return (
     <Dialog open onOpenChange={(next) => !next && onClose()}>
-      <DialogContent className="flex max-h-[90vh] flex-col sm:max-w-5xl" data-testid="season-history-dialog">
+      <DialogContent className="flex max-h-[90dvh] flex-col sm:max-w-5xl" data-testid="season-history-dialog">
         <DialogHeader className="pr-8 text-left">
           <DialogTitle className="text-base">{t('seasonHistory.title', { season: seasonName })}</DialogTitle>
           <DialogDescription className="text-xs">{t('seasonHistory.hint')}</DialogDescription>

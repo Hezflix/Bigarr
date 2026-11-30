@@ -192,7 +192,7 @@ export function CustomFormatsPage() {
       {importOpen && <ImportDialog onClose={() => setImportOpen(false)} onImported={invalidate} />}
 
       <Dialog open={viewing !== null} onOpenChange={(open) => !open && setViewing(null)}>
-        <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-3xl">
+        <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-3xl">
           <DialogHeader>
             <DialogTitle>{viewing?.name}</DialogTitle>
           </DialogHeader>
@@ -461,7 +461,7 @@ function FormatDialog({ format, profiles, onClose, onSaved }: { format: CustomFo
 
   return (
     <Dialog open onOpenChange={(open) => !open && onClose()}>
-      <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-3xl">
+      <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-3xl">
         <form onSubmit={submit} data-testid="format-form">
           <DialogHeader>
             <DialogTitle>{format ? t('customFormats.editor.editTitle', { name: format.name }) : t('customFormats.editor.newTitle')}</DialogTitle>
