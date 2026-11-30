@@ -37,7 +37,7 @@ import { useShadowMode } from '@/hooks/useShadowMode'
 
 /** Every page the sidebar links to. */
 export type NavPath =
-  | '/'
+  | '/movies'
   | '/discover'
   | '/requests'
   | '/issues'
@@ -116,7 +116,7 @@ export function useNavSections(): NavSection[] {
     {
       title: t('nav.movies'),
       items: [
-        { to: '/', label: t('nav.library'), icon: FilmIcon, exact: true },
+        { to: '/movies', label: t('nav.library'), icon: FilmIcon, exact: true },
         { to: '/wanted', label: t('nav.wanted'), icon: ListTodoIcon },
         { to: '/media-checks', label: t('nav.mediaChecks'), icon: ScanSearchIcon },
       ],

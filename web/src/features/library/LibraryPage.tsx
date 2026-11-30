@@ -103,7 +103,7 @@ export function LibraryPage() {
   const onReport = (r: BulkReport) => toastBulk(t, r, setReport)
 
   // `?view=table&preset=missing-4k` (or `&rootFolder=2`) opens the page on that layout and view, then leaves the URL clean.
-  const params = useSearch({ from: '/shell/app/' })
+  const params = useSearch({ from: '/shell/app/movies' })
   const navigate = useNavigate()
   useEffect(() => {
     if ((!params.view && !params.preset && params.rootFolder === undefined) || !library.data) return
@@ -115,7 +115,7 @@ export function LibraryPage() {
     if (saved) Object.assign(patch, { filter: saved.filter, sort: saved.sort, direction: saved.direction, mode: saved.mode })
     if (params.rootFolder !== undefined) Object.assign(patch, rootFolderView(library.data, params.rootFolder))
     update(patch)
-    void navigate({ to: '/', search: {}, replace: true })
+    void navigate({ to: '/movies', search: {}, replace: true })
   }, [params.view, params.preset, params.rootFolder, library.data, presetList, prefs.savedViews, update, navigate])
 
   if (library.isPending) {

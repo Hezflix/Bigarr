@@ -22,7 +22,7 @@ export function LoginPage() {
 
   const signedIn = async () => {
     await queryClient.invalidateQueries({ queryKey: ['me'] })
-    await navigate({ to: '/' })
+    await navigate({ to: '/discover' })
   }
 
   const login = useMutation({

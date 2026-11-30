@@ -108,7 +108,7 @@ export function MovieDetailPage() {
     onSuccess: async () => {
       setDeleteOpen(false)
       await queryClient.invalidateQueries({ queryKey: ['movies'] })
-      await navigate({ to: '/' })
+      await navigate({ to: '/movies' })
     },
     onError: (e) => toast.error(e instanceof ApiError ? e.message : t('common.unexpectedError')),
   })

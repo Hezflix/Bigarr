@@ -126,7 +126,7 @@ const profileRoute = createRoute({ getParentRoute: () => shellRoute, path: '/pro
 // Each page is its own chunk, fetched on first visit: the shell and the login page load without the rest.
 const libraryRoute = createRoute({
   getParentRoute: () => appRoute,
-  path: '/',
+  path: '/movies',
   // `?view=table&preset=missing-4k`: a layout and a saved view to open on; `rootFolder=2`: the films stored in that root
   // folder, biggest first. Applied once, then dropped from the URL.
   validateSearch: (search: Record<string, unknown>): { view?: string; preset?: string; rootFolder?: number } => ({
@@ -135,6 +135,14 @@ const libraryRoute = createRoute({
     rootFolder: typeof search.rootFolder === 'number' ? search.rootFolder : undefined,
   }),
   component: lazyRouteComponent(() => import('./features/library/LibraryPage'), 'LibraryPage'),
+})
+// Arriving on Bigarr lands on Discover.
+const homeRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/',
+  beforeLoad: () => {
+    throw redirect({ to: '/discover', replace: true })
+  },
 })
 // `?term=alien`: the term an old Add link carried, handed to Discover's search.
 const termSearch = (search: Record<string, unknown>): { term?: string } => ({
@@ -261,7 +269,7 @@ const followedRadarrsRoute = createRoute({ getParentRoute: () => appRoute, path:
 const followedSonarrsRoute = createRoute({ getParentRoute: () => appRoute, path: '/settings/followed-sonarrs', component: lazyRouteComponent(() => import('./features/settings/SonarrFollowPage'), 'SonarrFollowPage') })
 
 const router = createRouter({
-  routeTree: rootRoute.addChildren([loginRoute, welcomeRoute, addRoute, addSeriesRoute, shellRoute.addChildren([
+  routeTree: rootRoute.addChildren([loginRoute, homeRoute, welcomeRoute, addRoute, addSeriesRoute, shellRoute.addChildren([
     discoverRoute,
     discoverSearchRoute,
     discoverRowRoute,
