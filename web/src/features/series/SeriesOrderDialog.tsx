@@ -173,7 +173,7 @@ function PreviewBody({ preview: p, understood, onUnderstood }: { preview: OrderP
   const files = p.fileChanges.filter((f) => f.status !== 'unchanged')
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto" data-testid="series-order-preview">
+    <div className="flex flex-col gap-3 *:shrink-0 sm:min-h-0 sm:flex-1 sm:overflow-y-auto" data-testid="series-order-preview">
       <Alert variant={p.largeChange ? 'destructive' : 'default'} data-testid="series-order-warning">
         <TriangleAlertIcon />
         <AlertTitle>{p.filesMoving > 0 ? t('seriesOrder.warningTitle', { count: p.filesMoving }) : t('seriesOrder.noRenameTitle')}</AlertTitle>
