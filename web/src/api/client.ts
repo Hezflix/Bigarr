@@ -950,6 +950,9 @@ export const seriesFiles = {
   probe: (seriesId: number, fileId: number) => api<MediaProbe>(`/api/v1/series/${seriesId}/episodefiles/${fileId}/probe`),
   /** What the episode file really is (release group, quality, languages); custom formats follow, the name does not. */
   updateFile: (seriesId: number, fileId: number, body: UpdateEpisodeFileRequest) => put<EpisodeFile>(`/api/v1/series/${seriesId}/episodefiles/${fileId}`, body),
+  /** The same edit on every file of one season of a version; a field left out keeps each file's own value. */
+  updateSeason: (seriesId: number, versionId: number, seasonNumber: number, body: UpdateEpisodeFileRequest) =>
+    put<SeasonEpisodeFilesEdit>(`/api/v1/series/${seriesId}/versions/${versionId}/seasons/${seasonNumber}/episodefiles`, body),
   /** The manual fix of a file the series' order could not place: the episodes it holds, optionally renamed. */
   reassign: (seriesId: number, fileId: number, body: { episodeIds: number[]; rename?: boolean }) =>
     post<OrderFileResult>(`/api/v1/series/${seriesId}/episodefiles/${fileId}/reassign`, body),
@@ -1740,6 +1743,7 @@ export type UnmatchedFileReason = Schemas['UnmatchedFileReason']
 export type EpisodeFile = Schemas['EpisodeFileResponse']
 
 export type UpdateEpisodeFileRequest = Schemas['UpdateEpisodeFileRequest']
+export type SeasonEpisodeFilesEdit = Schemas['SeasonEpisodeFilesEditResponse']
 
 export type UnmatchedEpisodeFile = Schemas['UnmatchedEpisodeFileResponse']
 

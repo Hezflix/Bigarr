@@ -23,6 +23,7 @@ public static class SeriesScanEndpoints
         group.MapGet("/{id:int}/rescan", RescanStatusAsync);
         group.MapGet("/{id:int}/files", FilesAsync);
         group.MapPut("/{id:int}/episodefiles/{fileId:int}", UpdateFileAsync);
+        group.MapPut("/{id:int}/versions/{versionId:int}/seasons/{seasonNumber:int}/episodefiles", UpdateSeasonFilesAsync);
         group.MapPost("/unmapped/{unmappedId:int}/map", MapFolderAsync);
 
         return app;
@@ -73,6 +74,21 @@ public static class SeriesScanEndpoints
 
         var listed = await LoadFilesAsync(id, result.Value!.VersionId, db, scorer, matches, ct);
         return TypedResults.Ok(listed.Files.First(f => f.Id == fileId));
+    }
+
+    /// <summary>Sonarr's bulk "edit files": one change on every file of a season of a version, each field optional.</summary>
+    private static async Task<Results<Ok<SeasonEpisodeFilesEditResponse>, ProblemHttpResult>> UpdateSeasonFilesAsync(
+        int id, int versionId, int seasonNumber, UpdateEpisodeFileRequest request, EpisodeFileEditService files, BigarrDbContext db, CustomFormatScorer scorer, EpisodeFileFormatMatches matches, CancellationToken ct)
+    {
+        var result = await files.UpdateSeasonAsync(id, versionId, seasonNumber, request, ct);
+        if (!result.IsSuccess)
+        {
+            return result.Failure!.ToProblem();
+        }
+
+        var listed = await LoadFilesAsync(id, versionId, db, scorer, matches, ct);
+        var season = listed.Files.Where(f => f.SeasonNumber == seasonNumber).ToList();
+        return TypedResults.Ok(new SeasonEpisodeFilesEditResponse(result.Value!.Edited, result.Value.SkippedFilmLinks, season));
     }
 
     private static async Task<SeriesFilesResponse> LoadFilesAsync(

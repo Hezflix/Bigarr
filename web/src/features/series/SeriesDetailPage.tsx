@@ -53,6 +53,7 @@ import { formatBytes, formatDate } from '@/i18n'
 import { EpisodeDetailDialog } from './EpisodeDetailDialog'
 import { EpisodeProgress } from './EpisodeProgress'
 import { SeasonAlignButton, SeasonAlignDialog } from './SeasonAlignDialog'
+import { SeasonFilesEditButton } from './SeasonFilesEdit'
 import { SeasonHistoryButton } from './SeasonHistoryDialog'
 import { orderSeason } from './orderSeason'
 import { audioLabel, type EpisodeColumn, episodeColumns, type EpisodeStatus, episodeStatus, fileFlags, fileLanguages } from './episodeColumns'
@@ -883,6 +884,11 @@ function SeasonBlock({ series: s, season, version, episodes, files, loading, sho
   const outside = season.seasonNumber === NOT_IN_ORDER
   const name = outside ? t('seriesOrder.notInOrderTitle') : season.seasonNumber === 0 ? t('seriesDetail.specials') : t('seriesDetail.season', { number: season.seasonNumber })
   const [aligning, setAligning] = useState(false)
+  // The season's own files in this version (TVDB numbering), a film's hardlink left to its film.
+  const seasonFiles = useMemo(
+    () => [...new Set(files.values())].filter((f) => f.seasonNumber === season.seasonNumber && !f.linkedFromPath),
+    [files, season.seasonNumber],
+  )
   // A season with episodes off its group, or files from several groups to choose from (no majority yet, or a pin).
   const alignable = !synthetic && !outside && season.seasonNumber > 0 && ((!!state?.seasonGroup && (state.offGroupEpisodes ?? 0) > 0) || !!state?.mixedGroups)
   const toggle = useMutation({
@@ -919,6 +925,20 @@ function SeasonBlock({ series: s, season, version, episodes, files, loading, sho
         {outside && <span className="hidden text-xs text-muted-foreground md:inline">{t('seriesOrder.notInOrderHint')}</span>}
         {alignable && state && (
           <SeasonAlignButton group={state.seasonGroup ?? null} count={state.offGroupEpisodes} season={name} kept={state.keepAsIs} onClick={() => setAligning(true)} />
+        )}
+        {/* By TVDB numbers: the server edits the files of a TVDB season. */}
+        {!synthetic && !outside && seasonFiles.length > 0 ? (
+          <SeasonFilesEditButton
+            seriesId={s.id}
+            versionId={version.id}
+            versionName={version.name}
+            seasonNumber={season.seasonNumber}
+            seasonName={name}
+            files={seasonFiles}
+            onChanged={onChanged}
+          />
+        ) : (
+          <span className="size-7" aria-hidden="true" />
         )}
         {/* By TVDB numbers: a season of another order gathers episodes from several, so it has no history of its own. */}
         {!synthetic && !outside ? <SeasonHistoryButton seriesId={s.id} seasonNumber={season.seasonNumber} seasonName={name} /> : <span className="size-7" aria-hidden="true" />}
