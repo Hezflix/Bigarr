@@ -982,6 +982,7 @@
     "title": "Interactive search",
     "search": "Search",
     "searchAgain": "Search again",
+    "onDiskVersion": "{{version}}: {{size}}",
     "searching": "Searching…",
     "queryLabel": "Search text",
     "queryPlaceholder": "Another name or spelling (optional)",

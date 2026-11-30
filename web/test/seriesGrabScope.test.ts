@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test'
-import type { Episode } from '../src/api/client'
-import { pickableEpisodes, pickerSeasons, prefillEpisodeIds, type SeriesSearchScope } from '../src/features/search/seriesGrabScope'
+import type { Episode, EpisodeFile } from '../src/api/client'
+import { pickableEpisodes, pickerSeasons, prefillEpisodeIds, scopeSizes, type SeriesSearchScope } from '../src/features/search/seriesGrabScope'
 
 const ep = (id: number, season: number, number: number, patch: Partial<Episode> = {}) =>
   ({
@@ -66,5 +66,31 @@ describe('pickerSeasons', () => {
     expect(seasons.map((s) => s.season)).toEqual([1, 2, 0])
     expect(seasons[0].episodes.map((e) => e.id)).toEqual([1, 2])
     expect(seasons[1].episodes.map((e) => e.id)).toEqual([3, 6])
+  })
+})
+
+describe('scopeSizes', () => {
+  const file = (versionId: number, size: number, episodeIds: number[]) => ({ versionId, size, episodeIds }) as unknown as EpisodeFile
+  // A two-episode file in season 1, a single in season 2 for each version, and season 2's second episode that the order puts in season 1.
+  const files = [file(1, 100, [1, 2]), file(1, 30, [3]), file(2, 7, [3]), file(1, 5, [6])]
+
+  test('an episode counts the files that cover it, per version', () => {
+    expect(scopeSizes(files, episodes, episodeScope)).toEqual(new Map([[1, 30], [2, 7]]))
+  })
+
+  test('a season counts a multi-episode file once', () => {
+    expect(scopeSizes(files, episodes, seasonScope)).toEqual(new Map([[1, 100]]))
+  })
+
+  test("an order's season counts the episodes the order puts there", () => {
+    expect(scopeSizes(files, episodes, { ...seasonScope, orderSeason: true })).toEqual(new Map([[1, 105]]))
+  })
+
+  test('the whole series counts every file', () => {
+    expect(scopeSizes(files, episodes, seriesScope)).toEqual(new Map([[1, 135], [2, 7]]))
+  })
+
+  test('nothing on disk gives no size', () => {
+    expect(scopeSizes([], episodes, seriesScope).size).toBe(0)
   })
 })
