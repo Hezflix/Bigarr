@@ -149,14 +149,14 @@ function Side({
     </>
   )
   return (
-    <div className={cn('flex flex-col gap-0.5 rounded-md border p-2.5', state === 'kept' && 'border-primary ring-1 ring-primary', state === 'recycled' && 'opacity-80')} data-side-state={state ?? undefined}>
+    <div className={cn('flex min-w-0 flex-col gap-0.5 rounded-md border p-2.5', state === 'kept' && 'border-primary ring-1 ring-primary', state === 'recycled' && 'opacity-80')} data-side-state={state ?? undefined}>
       {onPick ? (
-        <label className="flex cursor-pointer items-center gap-1.5 text-sm font-medium">
+        <label className="flex cursor-pointer flex-wrap items-center gap-1.5 text-sm font-medium">
           <input type="radio" name={name} checked={state === 'kept'} onChange={onPick} className="size-3.5 accent-primary" />
           {heading}
         </label>
       ) : (
-        <span className="flex items-center gap-1.5 text-sm font-medium">{heading}</span>
+        <span className="flex flex-wrap items-center gap-1.5 text-sm font-medium">{heading}</span>
       )}
       <span className="block truncate text-xs text-muted-foreground">{subtitle}</span>
       {files.length === 0 ? <span className="block pt-1 text-xs text-muted-foreground">{t('specialsFilms.noFile')}</span> : files.map((f) => <Facts key={f.path} file={f} />)}

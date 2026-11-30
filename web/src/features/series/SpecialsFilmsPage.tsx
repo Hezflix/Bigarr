@@ -446,7 +446,7 @@ function LinkDialog({
           <DialogTitle>{t('specialsFilms.confirmTitle', { count: rows.length })}</DialogTitle>
           <DialogDescription>{shadow ? t('specialsFilms.shadow') : t('specialsFilms.confirmHint')}</DialogDescription>
         </DialogHeader>
-        <ul className="flex max-h-[60vh] flex-col gap-5 overflow-y-auto pr-1" data-testid="specials-films-confirm">
+        <ul className="flex max-h-[60vh] flex-col gap-5 overflow-y-auto p-px pr-1" data-testid="specials-films-confirm">
           {rows.map((row) => (
             <li key={row.episodeId} className="flex flex-col gap-2">
               <span className="text-sm font-medium">

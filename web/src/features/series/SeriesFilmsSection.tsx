@@ -220,7 +220,7 @@ function AddFilmDialog({ seriesId, film, onClose, onDone }: { seriesId: number; 
           </div>
         )}
         {row && (
-          <div className="flex max-h-[55vh] flex-col gap-2 overflow-y-auto pr-1" data-testid="series-film-add-files">
+          <div className="flex max-h-[55vh] flex-col gap-2 overflow-y-auto p-px pr-1" data-testid="series-film-add-files">
             {row.keepSpecialPlan && <span className="text-xs text-amber-700 dark:text-amber-300">{t('specialsFilms.keep.choose')}</span>}
             <FileCompare row={row} keep={keep} onKeep={setKeep} />
             <span className="pt-1 text-xs font-medium text-muted-foreground">{t('specialsFilms.plan.title')}</span>
