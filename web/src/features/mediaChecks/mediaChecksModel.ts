@@ -1,5 +1,5 @@
 /** The checks of the series media checks page, in tab order. The films' page has a single one. */
-export const SERIES_MEDIA_CHECKS = ['seasonCodecs', 'seasonGroups', 'seriesCodecs'] as const
+export const SERIES_MEDIA_CHECKS = ['seasonCodecs', 'seasonGroups', 'seriesCodecs', 'seasonGaps'] as const
 
 export type SeriesMediaCheck = (typeof SERIES_MEDIA_CHECKS)[number]
 

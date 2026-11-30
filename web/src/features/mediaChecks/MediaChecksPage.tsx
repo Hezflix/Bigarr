@@ -3,7 +3,7 @@ import { useQuery } from '@tanstack/react-query'
 import { Link, useNavigate, useSearch } from '@tanstack/react-router'
 import { cn } from 'cn'
 import { useTranslation } from 'react-i18next'
-import { mediaChecks, type MediaCheckBucket, type MediaCheckSeries, type PopularH264, type SeasonMix, type SeriesCodecMix } from '@/api/client'
+import { mediaChecks, type MediaCheckBucket, type MediaCheckSeries, type PopularH264, type SeasonGap, type SeasonMix, type SeriesCodecMix } from '@/api/client'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
@@ -51,6 +51,7 @@ export function SeriesMediaChecksPage() {
       {check === 'seasonCodecs' && <SeasonCodecs />}
       {check === 'seasonGroups' && <SeasonGroups />}
       {check === 'seriesCodecs' && <SeriesCodecs />}
+      {check === 'seasonGaps' && <SeasonGaps />}
     </div>
   )
 }
@@ -106,6 +107,57 @@ function SeriesCodecs() {
         </TableBody>
       </Table>
     </CheckTable>
+  )
+}
+
+function SeasonGaps() {
+  const { t } = useTranslation()
+  const query = useQuery({ queryKey: ['mediaChecks', 'seasonGaps'], queryFn: mediaChecks.seasonGaps })
+  return (
+    <CheckTable loading={query.isPending} count={query.data?.items.length}>
+      <Table data-testid="media-checks-table">
+        <TableHeader>
+          <TableRow>
+            <TableHead>{t('mediaChecks.series')}</TableHead>
+            <TableHead>{t('mediaChecks.season')}</TableHead>
+            <TableHead>{t('mediaChecks.missing')}</TableHead>
+            <TableHead>{t('mediaChecks.present')}</TableHead>
+          </TableRow>
+        </TableHeader>
+        <TableBody>
+          {query.data?.items.map((item) => (
+            <SeasonGapRow key={`${item.series.versionId}-${item.seasonNumber}`} item={item} />
+          ))}
+        </TableBody>
+      </Table>
+    </CheckTable>
+  )
+}
+
+/** The missing episodes with their title; an unmonitored one is greyed out, since no search looks for it on its own. */
+function SeasonGapRow({ item }: { item: SeasonGap }) {
+  const { t } = useTranslation()
+  return (
+    <TableRow data-testid={`media-checks-row-${item.series.versionId}-${item.seasonNumber}`}>
+      <TableCell className="align-top">
+        <SeriesLink series={item.series} />
+      </TableCell>
+      <TableCell className="align-top whitespace-nowrap tabular-nums">{t('mediaChecks.seasonLong', { number: item.seasonNumber })}</TableCell>
+      <TableCell className="align-top">
+        <ul className="flex flex-col gap-1">
+          {item.missing.map((episode) => (
+            <li key={episode.episodeId} className="flex flex-wrap items-baseline gap-2 text-sm">
+              <Badge variant="outline" className={cn('tabular-nums', episode.monitored && oddStyle)}>
+                {episodeRanges([episode.episodeNumber])}
+              </Badge>
+              <span className={cn(!episode.monitored && 'text-muted-foreground')}>{episode.title}</span>
+              {!episode.monitored && <span className="text-xs text-muted-foreground">{t('mediaChecks.unmonitored')}</span>}
+            </li>
+          ))}
+        </ul>
+      </TableCell>
+      <TableCell className="align-top text-sm tabular-nums">{episodeRanges(item.present)}</TableCell>
+    </TableRow>
   )
 }
 

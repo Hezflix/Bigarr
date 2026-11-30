@@ -17,6 +17,7 @@ describe('media checks', () => {
 
   test('accepts only the known checks from the address', () => {
     expect(isSeriesMediaCheck('seriesCodecs')).toBe(true)
+    expect(isSeriesMediaCheck('seasonGaps')).toBe(true)
     expect(isSeriesMediaCheck('popularH264')).toBe(false)
     expect(isSeriesMediaCheck(undefined)).toBe(false)
   })

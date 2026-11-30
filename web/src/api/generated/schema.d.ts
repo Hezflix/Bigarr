@@ -4652,6 +4652,41 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/media-checks/season-gaps": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["SeasonGapListResponse"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/media-checks/popular-h264": {
         parameters: {
             query?: never;
@@ -13466,6 +13501,14 @@ export interface components {
         MinimumAvailability: "announced" | "inCinemas" | "released";
         /** @enum {unknown} */
         MinimumPlayUnit: "seconds" | "percent";
+        MissingEpisodeResponse: {
+            /** Format: int32 */
+            episodeId: number;
+            /** Format: int32 */
+            episodeNumber: number;
+            title: string;
+            monitored: boolean;
+        };
         /**
          * @default all
          * @enum {unknown}
@@ -14874,6 +14917,16 @@ export interface components {
             /** Format: int32 */
             seasonNumber: number;
             codecs: components["schemas"]["MediaCheckBucket"][];
+        };
+        SeasonGapListResponse: {
+            items: components["schemas"]["SeasonGapResponse"][];
+        };
+        SeasonGapResponse: {
+            series: components["schemas"]["MediaCheckSeries"];
+            /** Format: int32 */
+            seasonNumber: number;
+            missing: components["schemas"]["MissingEpisodeResponse"][];
+            present: number[];
         };
         SeasonGroupCount: {
             group: string;

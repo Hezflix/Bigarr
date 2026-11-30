@@ -7,7 +7,7 @@ namespace Bigarr.Api.Features.MediaChecks;
 /// <summary>
 /// Checks over the media info the library already holds (Sonarr's or Radarr's at import, then ffprobe's): seasons whose
 /// episodes mix codecs or release groups, series whose seasons are in different codecs, and recent popular films still
-/// in H.264. Computed on each request, nothing stored. Specials (season 0) are left aside: they come from anywhere.
+/// in H.264, seasons missing an episode between two they have. Computed on each request, nothing stored. Specials (season 0) are left aside: they come from anywhere.
 /// A file whose codec is not known yet is not judged by the codec checks; one without a release group never makes a
 /// season mixed on its own, it is only shown beside the groups that do.
 /// </summary>
@@ -84,6 +84,47 @@ public sealed class MediaChecksService(BigarrDbContext db, TimeProvider time)
             .OrderBy(i => i.Series, SeriesOrder.Instance)
             .ToList();
         return new SeriesCodecMixListResponse(items, files.Count(f => f.Codec is null));
+    }
+
+    /// <summary>
+    /// Seasons with holes: an episode with no file while an earlier and a later episode of the same season have one,
+    /// say E01–E03 and E05–E07 but no E04. Missing episodes at the end (not aired or not grabbed yet) or at the start
+    /// are not holes. An episode in the middle with a download under way still counts: it has no file yet.
+    /// </summary>
+    public async Task<SeasonGapListResponse> SeasonGapsAsync(CancellationToken ct)
+    {
+        var rows = await db.EpisodeTargets.AsNoTracking()
+            .Where(t => t.Episode.SeasonNumber > 0)
+            .Select(t => new { t.VersionId, t.Episode.SeasonNumber, t.EpisodeId, t.Episode.EpisodeNumber, t.Episode.Title, t.Monitored, HasFile = t.EpisodeFileId != null })
+            .ToListAsync(ct);
+
+        var gaps = rows
+            .GroupBy(r => (r.VersionId, r.SeasonNumber))
+            .Select(season =>
+            {
+                var present = season.Where(r => r.HasFile).Select(r => r.EpisodeNumber).Distinct().Order().ToList();
+                if (present.Count < 2)
+                {
+                    return (season.Key, Missing: new List<MissingEpisodeResponse>(), Present: present);
+                }
+
+                var (first, last) = (present[0], present[^1]);
+                var missing = season
+                    .Where(r => !r.HasFile && r.EpisodeNumber > first && r.EpisodeNumber < last && !present.Contains(r.EpisodeNumber))
+                    .OrderBy(r => r.EpisodeNumber).ThenBy(r => r.EpisodeId)
+                    .Select(r => new MissingEpisodeResponse(r.EpisodeId, r.EpisodeNumber, r.Title, r.Monitored))
+                    .ToList();
+                return (season.Key, Missing: missing, Present: present);
+            })
+            .Where(s => s.Missing.Count > 0)
+            .ToList();
+
+        var series = await SeriesAsync(gaps.Select(g => g.Key.VersionId), ct);
+        var items = gaps
+            .Select(g => new SeasonGapResponse(series[g.Key.VersionId], g.Key.SeasonNumber, g.Missing, g.Present))
+            .OrderBy(i => i.Series, SeriesOrder.Instance).ThenBy(i => i.SeasonNumber)
+            .ToList();
+        return new SeasonGapListResponse(items);
     }
 
     /// <summary>

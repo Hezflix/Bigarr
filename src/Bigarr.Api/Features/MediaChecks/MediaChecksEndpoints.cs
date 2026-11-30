@@ -12,6 +12,7 @@ public static class MediaChecksEndpoints
         group.MapGet("/season-codecs", (MediaChecksService checks, CancellationToken ct) => checks.SeasonCodecsAsync(ct));
         group.MapGet("/season-groups", (MediaChecksService checks, CancellationToken ct) => checks.SeasonGroupsAsync(ct));
         group.MapGet("/series-codecs", (MediaChecksService checks, CancellationToken ct) => checks.SeriesCodecsAsync(ct));
+        group.MapGet("/season-gaps", (MediaChecksService checks, CancellationToken ct) => checks.SeasonGapsAsync(ct));
 
         // minVotes: TMDB votes a film needs to count as popular; years: how far back its release year may go.
         group.MapGet("/popular-h264", (int? minVotes, int? years, MediaChecksService checks, CancellationToken ct) =>

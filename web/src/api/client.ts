@@ -689,11 +689,14 @@ export type SeriesCodecMix = Schemas['SeriesCodecMixResponse']
 
 export type PopularH264 = Schemas['PopularH264Response']
 
+export type SeasonGap = Schemas['SeasonGapResponse']
+
 /** Read-only lists computed from the files' media info. */
 export const mediaChecks = {
   seasonCodecs: () => api<Schemas['SeasonCodecMixListResponse']>('/api/v1/media-checks/season-codecs'),
   seasonGroups: () => api<Schemas['SeasonGroupMixListResponse']>('/api/v1/media-checks/season-groups'),
   seriesCodecs: () => api<Schemas['SeriesCodecMixListResponse']>('/api/v1/media-checks/series-codecs'),
+  seasonGaps: () => api<Schemas['SeasonGapListResponse']>('/api/v1/media-checks/season-gaps'),
   popularH264: (minVotes: number, years: number) => api<Schemas['PopularH264ListResponse']>(`/api/v1/media-checks/popular-h264?minVotes=${minVotes}&years=${years}`),
 }
 
