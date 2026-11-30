@@ -290,7 +290,7 @@ public sealed class ImportService(
             logger.LogInformation("{Title} (added by hand) attributed to {Movie} [{Version}]", grab.ReleaseTitle, version.Movie.Title, version.Name);
         }
 
-        var plan = new ImportPlan(video.FullName, version, grab.ReleaseTitle, parsed ?? parsedFile, quality, grab.IndexerFlags, grab, Force: false, config.TransferMode, item.OutputPath);
+        var plan = new ImportPlan(video.FullName, version, grab.ReleaseTitle, Regrouped(grab, parsed ?? parsedFile), quality, grab.IndexerFlags, grab, Force: false, config.TransferMode, item.OutputPath);
         return await ExecuteAsync(plan, ct);
     }
 
@@ -850,6 +850,22 @@ public sealed class ImportService(
     {
         ArgumentNullException.ThrowIfNull(parsed);
         return grab?.QualityOverride is { } id ? new QualityModel(ParserQuality.FindById(id), parsed.Revision ?? new ParserRevision()) : parsed;
+    }
+
+    /// <summary>
+    /// The release group the user gave at grab time (an override from the interactive search) over the title's and the
+    /// file's, set on the parse the import reads it from.
+    /// </summary>
+    public static ParsedMovieInfo? Regrouped(Grab? grab, ParsedMovieInfo? parsed)
+    {
+        if (grab?.ReleaseGroupOverride is not { } group)
+        {
+            return parsed;
+        }
+
+        parsed ??= new ParsedMovieInfo();
+        parsed.ReleaseGroup = group;
+        return parsed;
     }
 
     public static QualityModel QualityOf(ParsedMovieInfo? release, ParsedMovieInfo? file)

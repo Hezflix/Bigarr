@@ -36,8 +36,8 @@ export type PendingSeriesGrab = {
   prefill: number[]
   /** Bigarr's match, as the search labels it (`S01E01–S01E07 (7 episodes)`); null when it maps to no episode. */
   matched: string | null
-  /** The release as parsed, for the override: its quality, languages and matched episodes. */
-  release: { qualityId: number; quality: string; languages: string[]; episodes: { id: number }[] }
+  /** The release as parsed, for the override: its quality, languages, release group and matched episodes. */
+  release: { qualityId: number; quality: string; languages: string[]; releaseGroup: string | null; episodes: { id: number }[] }
   /** Opened from "Override and grab…": the quality and languages show from the start. */
   overrideOpen: boolean
   go: (episodeIds: number[], override: GrabOverride) => void
@@ -58,6 +58,7 @@ function SeriesGrabContent({ pending, onClose }: { pending: PendingSeriesGrab; o
   const [showOverride, setShowOverride] = useState(pending.overrideOpen)
   const [qualityId, setQualityId] = useState(pending.release.qualityId)
   const [languages, setLanguages] = useState(pending.release.languages)
+  const [releaseGroup, setReleaseGroup] = useState(pending.release.releaseGroup ?? '')
   const seasons = pickerSeasons(pending.episodes)
   const prefilledSeasons = new Set(pending.episodes.filter((e) => pending.prefill.includes(e.id)).map((e) => e.seasonNumber))
   // Seasons holding the prefill start open, the others folded; a single season is always open.
@@ -83,7 +84,7 @@ function SeriesGrabContent({ pending, onClose }: { pending: PendingSeriesGrab; o
   const anyway = pending.reasons.length > 0
   // Only what differs from the parse is sent. Episodes picked over Bigarr's match (or for a release matching none) are
   // an override too: a single-file download then lands on them whatever its file is named.
-  const override = grabOverride(pending.release, { qualityId, languages, episodeIds: picked })
+  const override = grabOverride(pending.release, { qualityId, languages, releaseGroup, episodeIds: picked })
   const parts = overriddenParts(override)
 
   return (
@@ -161,7 +162,7 @@ function SeriesGrabContent({ pending, onClose }: { pending: PendingSeriesGrab; o
           <PencilLineIcon className="size-4" />
           {t('grabOverride.toggle')}
           <span className="ml-auto truncate text-xs font-normal text-muted-foreground">
-            {showOverride ? null : [pending.release.quality, pending.release.languages.join(', ')].filter(Boolean).join(' · ')}
+            {showOverride ? null : [pending.release.quality, pending.release.languages.join(', '), pending.release.releaseGroup].filter(Boolean).join(' · ')}
           </span>
         </button>
         {showOverride && (
@@ -174,6 +175,9 @@ function SeriesGrabContent({ pending, onClose }: { pending: PendingSeriesGrab; o
               languages={languages}
               onQuality={setQualityId}
               onLanguages={setLanguages}
+              parsedReleaseGroup={pending.release.releaseGroup ?? ''}
+              releaseGroup={releaseGroup}
+              onReleaseGroup={setReleaseGroup}
               idPrefix="series-grab-override"
             />
           </div>

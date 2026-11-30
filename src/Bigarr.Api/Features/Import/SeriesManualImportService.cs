@@ -116,7 +116,7 @@ public sealed class SeriesManualImportService(
             var parsedFile = SeriesImportService.TryParsePath(file.FullName);
             var quality = ImportService.Overridden(grab, SeriesImportService.QualityOf(releaseParsed?.Quality, parsedFile?.Quality));
             var qualityName = definitions.GetValueOrDefault(quality.Quality.Id)?.Name ?? quality.Quality.Name;
-            var group = SeriesImportService.Group(parsedFile) ?? SeriesImportService.Group(releaseParsed);
+            var group = SeriesImportService.GroupFor(grab, parsedFile, releaseParsed);
             var languages = SeriesImportService.LanguagesFor(grab, parsedFile, releaseParsed);
 
             int? showId = forcedSeriesId;
@@ -324,7 +324,7 @@ public sealed class SeriesManualImportService(
             quality,
             // The group the user typed wins over the names'; blank means the file has none.
             item.ReleaseGroup is null
-                ? SeriesImportService.Group(parsedFile) ?? SeriesImportService.Group(releaseParsed)
+                ? SeriesImportService.GroupFor(grab, parsedFile, releaseParsed)
                 : string.IsNullOrWhiteSpace(item.ReleaseGroup) ? null : item.ReleaseGroup.Trim(),
             SeriesImportService.LanguagesFor(grab, parsedFile, releaseParsed),
             grab?.IndexerFlags ?? IndexerFlags.None,

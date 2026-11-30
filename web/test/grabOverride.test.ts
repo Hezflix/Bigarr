@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 import { grabOverride, overriddenParts } from '../src/features/search/grabOverride'
 
-const release = { qualityId: 4, languages: ['English'], episodes: [{ id: 10 }, { id: 11 }] }
+const release = { qualityId: 4, languages: ['English'], releaseGroup: 'NTb', episodes: [{ id: 10 }, { id: 11 }] }
 
 describe('grab override', () => {
   test('a choice left as parsed sends nothing', () => {
@@ -15,6 +15,13 @@ describe('grab override', () => {
     expect(grabOverride(release, { qualityId: 4, languages: ['English'], episodeIds: [12] })).toEqual({ episodesOverridden: true })
   })
 
+  test('a release group is sent trimmed, only when it differs from the title\'s', () => {
+    expect(grabOverride(release, { qualityId: 4, languages: ['English'], releaseGroup: ' FLUX ' })).toEqual({ releaseGroup: 'FLUX' })
+    expect(grabOverride(release, { qualityId: 4, languages: ['English'], releaseGroup: 'NTb' })).toEqual({})
+    expect(grabOverride(release, { qualityId: 4, languages: ['English'], releaseGroup: '  ' })).toEqual({})
+    expect(grabOverride({ ...release, releaseGroup: null }, { qualityId: 4, languages: ['English'], releaseGroup: 'FLUX' })).toEqual({ releaseGroup: 'FLUX' })
+  })
+
   test('no quality and no language mean as the title says', () => {
     expect(grabOverride(release, { qualityId: 0, languages: [] })).toEqual({})
   })
@@ -24,6 +31,6 @@ describe('grab override', () => {
   })
 
   test('the parts overridden are named in order', () => {
-    expect(overriddenParts({ episodesOverridden: true, languages: ['French'], qualityId: 7 })).toEqual(['quality', 'languages', 'episodes'])
+    expect(overriddenParts({ episodesOverridden: true, releaseGroup: 'FLUX', languages: ['French'], qualityId: 7 })).toEqual(['quality', 'languages', 'releaseGroup', 'episodes'])
   })
 })

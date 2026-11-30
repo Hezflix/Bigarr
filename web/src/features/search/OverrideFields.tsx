@@ -6,6 +6,7 @@ import { QualitySelect } from '@/components/QualitySelect'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Command, CommandEmpty, CommandInput, CommandItem, CommandList } from '@/components/ui/command'
+import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 
@@ -23,6 +24,9 @@ export function OverrideFields({
   languages,
   onQuality,
   onLanguages,
+  parsedReleaseGroup,
+  releaseGroup,
+  onReleaseGroup,
   idPrefix,
   texts,
 }: {
@@ -32,6 +36,10 @@ export function OverrideFields({
   languages: string[]
   onQuality: (id: number) => void
   onLanguages: (names: string[]) => void
+  /** The release group, shown only when <c>onReleaseGroup</c> is given (a grab's override; the file edit has its own). */
+  parsedReleaseGroup?: string
+  releaseGroup?: string
+  onReleaseGroup?: (group: string) => void
   idPrefix: string
   texts?: OverrideTexts
 }) {
@@ -107,6 +115,23 @@ export function OverrideFields({
           </Button>
         )}
       </div>
+      {onReleaseGroup && (
+        <div className="grid content-start gap-2">
+          <Label htmlFor={`${idPrefix}-release-group`}>
+            {t('grabOverride.releaseGroup')}
+            {parsedReleaseGroup !== undefined && (
+              <span className="font-normal text-muted-foreground">{t('grabOverride.parsed', { value: parsedReleaseGroup || t('grabOverride.none') })}</span>
+            )}
+          </Label>
+          <Input
+            id={`${idPrefix}-release-group`}
+            value={releaseGroup ?? ''}
+            onChange={(e) => onReleaseGroup(e.target.value)}
+            placeholder={t('grabOverride.releaseGroupPlaceholder')}
+            data-testid={`${idPrefix}-release-group`}
+          />
+        </div>
+      )}
     </div>
   )
 }

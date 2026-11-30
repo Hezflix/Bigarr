@@ -12699,6 +12699,7 @@ export interface components {
             /** Format: int32 */
             qualityId?: null | number;
             languages?: null | string[];
+            releaseGroup?: null | string;
             episodesOverridden?: null | boolean;
             isSeries?: boolean;
         };

@@ -276,6 +276,41 @@ public sealed class SeriesImportFlowTests(SeriesApiFactory factory) : IClassFixt
     }
 
     [Fact]
+    public async Task A_release_group_overridden_in_the_search_is_the_episode_files_and_a_blank_one_keeps_the_titles()
+    {
+        var client = await ClientAsync(factory);
+        await ConfigureAsync(client, _bin);
+        var series = await SeriesSetup.AddAsync(client, SeriesSearchTests.BreakingBad);
+        var downloadClient = await MockClientAsync(client);
+        var version = series.Versions.Single();
+        try
+        {
+            // The titles say GRP; the user knows the first is NTb (spaces forgiven) and leaves the second blank.
+            var e08 = await SeriesSetup.EpisodeAsync(client, series.Id, 3, 8);
+            var e09 = await SeriesSetup.EpisodeAsync(client, series.Id, 3, 9);
+            var overridden = Crafted("Breaking.Bad.S03E08.1080p.BluRay.x264-GRP", version.Id, e08.Id) with { ReleaseGroup = " NTb " };
+            var blank = Crafted("Breaking.Bad.S03E09.1080p.BluRay.x264-GRP", version.Id, e09.Id) with { ReleaseGroup = "  " };
+            await GrabAndCompleteAsync(client, overridden);
+            await GrabAndCompleteAsync(client, blank);
+
+            var files = await WaitForFilesAsync(client, series.Id, f => f.Count(x => x.Episodes is "S03E08" or "S03E09") == 2);
+            Assert.Equal("NTb", files.Single(f => f.Episodes == "S03E08").ReleaseGroup);
+            Assert.Equal("GRP", files.Single(f => f.Episodes == "S03E09").ReleaseGroup);
+
+            var history = await SeriesHistoryAsync(client, series.Id);
+            var grabbed = history.Single(h => h.EventType == HistoryEventType.Grabbed && h.SourceTitle == overridden.Title);
+            Assert.Equal("NTb", grabbed.Data["releaseGroup"]);
+            Assert.Equal("releaseGroup", grabbed.Data["overridden"]);
+            var plain = history.Single(h => h.EventType == HistoryEventType.Grabbed && h.SourceTitle == blank.Title);
+            Assert.False(plain.Data.ContainsKey("overridden"));
+        }
+        finally
+        {
+            await client.DeleteAsync($"/api/v1/downloadclients/{downloadClient.Id}");
+        }
+    }
+
+    [Fact]
     public async Task Anime_files_take_the_absolute_number_and_daily_files_the_air_date()
     {
         var client = await ClientAsync(factory);

@@ -141,6 +141,7 @@ public sealed class GrabService(
             GrabbedAt = now,
             QualityOverride = request.QualityId,
             LanguagesOverride = GrabOverrides.Languages(request),
+            ReleaseGroupOverride = GrabOverrides.ReleaseGroup(request),
             Interactive = trigger == InteractiveTrigger,
         };
         grab.AddTarget(version);
@@ -282,6 +283,7 @@ public sealed class GrabService(
             Numbering = request.Numbering ?? Bigarr.Domain.Tv.EpisodeNumbering.Tvdb,
             QualityOverride = request.QualityId,
             LanguagesOverride = GrabOverrides.Languages(request),
+            ReleaseGroupOverride = GrabOverrides.ReleaseGroup(request),
             Interactive = trigger == InteractiveTrigger,
             EpisodesOverridden = request.EpisodesOverridden == true,
         };
@@ -524,10 +526,16 @@ public sealed class GrabService(
             data["languages"] = string.Join(", ", languages);
         }
 
+        if (GrabOverrides.ReleaseGroup(request) is { } group)
+        {
+            data["releaseGroup"] = group;
+        }
+
         var overridden = new[]
         {
             request.QualityId is not null ? "quality" : null,
             request.Languages is not null ? "languages" : null,
+            GrabOverrides.ReleaseGroup(request) is not null ? "releaseGroup" : null,
             request.EpisodesOverridden == true ? "episodes" : null,
         }.Where(o => o is not null).ToList();
         if (overridden.Count > 0)

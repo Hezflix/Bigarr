@@ -3,6 +3,7 @@ using System.Net.Http.Json;
 using Bigarr.Api.Features.Downloads;
 using Bigarr.Api.Features.Import;
 using Bigarr.Api.Features.Movies;
+using Bigarr.Api.Features.Quality;
 using Bigarr.Api.Infrastructure.Downloads.Mock;
 using Bigarr.Api.Infrastructure.Media;
 using Bigarr.Api.Infrastructure.Persistence;
@@ -383,6 +384,70 @@ public sealed class ImportFlowTests(BigarrApiFactory factory) : IClassFixture<Bi
         {
             await client.DeleteAsync($"/api/v1/downloadclients/{downloadClient.Id}");
         }
+    }
+
+    [Fact]
+    public async Task A_release_group_overridden_in_the_search_is_the_files_and_its_formats_follow_it()
+    {
+        var client = await ClientAsync(factory);
+        var (hd, _) = await ProfilesAsync(client);
+        var root = await AddRootAsync(client, Path.Combine(_root, "override-group"));
+        await ConfigureAsync(client, _bin);
+        var profiles = (await client.GetFromJsonAsync<List<QualityProfileSummary>>("/api/v1/qualityprofiles", Json))!;
+        var spec = new CustomFormatSpecificationDto("Group", "ReleaseGroupSpecification", false, true, new Dictionary<string, System.Text.Json.JsonElement> { ["value"] = System.Text.Json.JsonSerializer.SerializeToElement("^OVRGRP$") });
+        var format = await client.PostAsJsonAsync("/api/v1/customformats", new CustomFormatRequest("Override group OVRGRP", false, [spec], profiles.Select(p => new CustomFormatScoreRequest(p.Id, 0)).ToList()), Json);
+        Assert.Equal(HttpStatusCode.Created, format.StatusCode);
+
+        var amelie = await AddMovieAsync(client, 194, hd, root.Id);
+        var mission = await AddMovieAsync(client, 954, hd, root.Id);
+        var downloadClient = await AddMockClientAsync(client, "Mock override group");
+        try
+        {
+            // The title says GRP; the user knows it is OVRGRP (spaces forgiven).
+            var overridden = await GrabCraftedAsync(client, amelie.Versions.Single().Id, "Amelie.2001.1080p.BluRay.x264-GRP", " OVRGRP ");
+            var grabbed = Assert.Single(await HistoryAsync(client, amelie.Id, HistoryEventType.Grabbed));
+            Assert.Equal("OVRGRP", grabbed.Data["releaseGroup"]);
+            Assert.Equal("releaseGroup", grabbed.Data["overridden"]);
+            using (var scope = factory.Services.CreateScope())
+            {
+                var db = scope.ServiceProvider.GetRequiredService<BigarrDbContext>();
+                Assert.Equal("OVRGRP", (await db.Grabs.AsNoTracking().SingleAsync(g => g.Id == overridden.GrabId)).ReleaseGroupOverride);
+            }
+
+            // A blank group keeps the title's: no override at all.
+            var kept = await GrabCraftedAsync(client, mission.Versions.Single().Id, "Mission.Impossible.1996.1080p.BluRay.x264-GRP", "   ");
+            var plain = Assert.Single(await HistoryAsync(client, mission.Id, HistoryEventType.Grabbed));
+            Assert.False(plain.Data.ContainsKey("overridden"));
+            Assert.False(plain.Data.ContainsKey("releaseGroup"));
+
+            foreach (var grab in new[] { overridden, kept })
+            {
+                await RefreshAsync(client);
+                await CompleteAsync(client, grab.DownloadId!);
+            }
+
+            await RefreshAsync(client);
+            var imported = await WaitForFileAsync(client, amelie.Id, amelie.Versions.Single().Id);
+            Assert.Equal("OVRGRP", imported.File!.ReleaseGroup);
+            Assert.Contains("Override group OVRGRP", imported.CustomFormats!);
+
+            var asParsed = await WaitForFileAsync(client, mission.Id, mission.Versions.Single().Id);
+            Assert.Equal("GRP", asParsed.File!.ReleaseGroup);
+            Assert.DoesNotContain("Override group OVRGRP", asParsed.CustomFormats!);
+        }
+        finally
+        {
+            await client.DeleteAsync($"/api/v1/downloadclients/{downloadClient.Id}");
+        }
+    }
+
+    private static async Task<GrabResponse> GrabCraftedAsync(HttpClient client, int versionId, string title, string? releaseGroup)
+    {
+        var hash = Convert.ToHexStringLower(System.Security.Cryptography.SHA1.HashData(System.Text.Encoding.UTF8.GetBytes(title)));
+        var request = new GrabRequest(versionId, 0, "crafted/" + title, title, InfoHash: hash, Size: 4L * 1024 * 1024 * 1024, Indexer: "by hand", ReleaseGroup: releaseGroup);
+        var response = await client.PostAsJsonAsync("/api/v1/grab", request, Json);
+        Assert.True(response.StatusCode == HttpStatusCode.Created, await response.Content.ReadAsStringAsync());
+        return (await response.Content.ReadFromJsonAsync<GrabResponse>(Json))!;
     }
 
     [Fact]

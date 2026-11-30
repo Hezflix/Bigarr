@@ -165,6 +165,9 @@ namespace Bigarr.Api.Infrastructure.Persistence.Migrations
                     b.Property<int?>("QualityOverride")
                         .HasColumnType("INTEGER");
 
+                    b.Property<string>("ReleaseGroupOverride")
+                        .HasColumnType("TEXT");
+
                     b.Property<string>("ReleaseGuid")
                         .HasMaxLength(1024)
                         .HasColumnType("TEXT");

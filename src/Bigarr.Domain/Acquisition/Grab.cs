@@ -48,6 +48,9 @@ public sealed class Grab
     /// <summary>The languages the user gave the release when grabbing it (names, as the parser spells them). The import takes them over the title's.</summary>
     public List<string>? LanguagesOverride { get; set; }
 
+    /// <summary>The release group the user gave the release when grabbing it, trimmed. The import takes it over the title's and the file's.</summary>
+    public string? ReleaseGroupOverride { get; set; }
+
     /// <summary>
     /// Series grabs: the user chose the episodes over Bigarr's match (or the release matched none). The import then puts a
     /// single-file download on them whatever the file is named; the files of a pack still go by their names.

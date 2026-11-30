@@ -86,7 +86,9 @@ public sealed class ManualImportService(BigarrDbContext db, ImportService import
         {
             var parsedRelease = releaseTitle is null ? null : ReleaseMatcher.TryParse(releaseTitle);
             var parsedFile = ImportService.TryParsePath(file.FullName);
+            // The grab's release group override shows as the group, like its quality and languages; a file nothing parsed stays unparsed.
             var parsed = parsedRelease ?? parsedFile;
+            parsed = parsed is null ? null : ImportService.Regrouped(grab, parsed);
             var quality = ImportService.Overridden(grab, ImportService.QualityOf(parsedRelease, parsedFile));
             var qualityName = definitions.GetValueOrDefault(quality.Quality.Id)?.Name ?? quality.Quality.Name;
 
@@ -241,7 +243,7 @@ public sealed class ManualImportService(BigarrDbContext db, ImportService import
             quality = new QualityModel(picked, quality.Revision);
         }
 
-        var parsed = parsedRelease ?? parsedFile;
+        var parsed = ImportService.Regrouped(grab, parsedRelease ?? parsedFile);
         if (item.ReleaseGroup is not null)
         {
             // The group the user typed wins over the names'; blank means the file has none.
