@@ -364,10 +364,11 @@ public sealed class ImportService(
         }
 
         var mediaInfo = await probe.ReadAsync(source.FullName, plan.ReleaseTitle, ct);
-        if (languages.Count == 0 && mediaInfo is { AudioLanguages.Count: > 0 })
-        {
-            languages = [.. mediaInfo.AudioLanguages];
-        }
+        languages = WithAudioLanguages(
+            languages,
+            mediaInfo,
+            userChose: plan.Grab?.LanguagesOverride is { Count: > 0 },
+            multi: Parser.HasMultipleLanguages(plan.ReleaseTitle) || Parser.HasMultipleLanguages(source.Name));
 
         if (languages.Count == 0 && OriginalLanguageName(movie.OriginalLanguage) is { } original)
         {
@@ -888,6 +889,22 @@ public sealed class ImportService(
         {
             return null;
         }
+    }
+
+    /// <summary>
+    /// The file's languages once its audio tracks are read. The name's languages come first and the tracks never remove
+    /// one: tracks are often untagged or mislabelled. The tagged tracks fill in when the name gives no language, and
+    /// complete it when the name says MULTI, which does not say which languages. Languages the user chose at grab time
+    /// are kept as they are.
+    /// </summary>
+    public static List<string> WithAudioLanguages(List<string> languages, MediaInfo? mediaInfo, bool userChose, bool multi)
+    {
+        if (userChose || mediaInfo is not { AudioLanguages.Count: > 0 } || (languages.Count > 0 && !multi))
+        {
+            return languages;
+        }
+
+        return [.. languages.Concat(mediaInfo.AudioLanguages).Distinct(StringComparer.OrdinalIgnoreCase)];
     }
 
     /// <summary>"fr" → "French": what a release naming no language is assumed to speak.</summary>

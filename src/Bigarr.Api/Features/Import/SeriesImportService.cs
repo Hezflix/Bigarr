@@ -331,10 +331,11 @@ public sealed class SeriesImportService(
         }
 
         var mediaInfo = await probe.ReadAsync(source.FullName, plan.ReleaseTitle, ct);
-        if (languages.Count == 0 && mediaInfo is { AudioLanguages.Count: > 0 })
-        {
-            languages = [.. mediaInfo.AudioLanguages];
-        }
+        languages = ImportService.WithAudioLanguages(
+            languages,
+            mediaInfo,
+            userChose: plan.Grab?.LanguagesOverride is { Count: > 0 },
+            multi: Bigarr.Parsing.Episodes.Parser.HasMultipleLanguages(plan.ReleaseTitle) || Bigarr.Parsing.Episodes.Parser.HasMultipleLanguages(source.Name));
 
         if (languages.Count == 0 && ImportService.OriginalLanguageName(series.OriginalLanguage) is { } original)
         {
