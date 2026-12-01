@@ -18,16 +18,17 @@ export function SortableHead<K extends string>({
   children,
 }: {
   column: K
-  sort: { key: K; direction: 'asc' | 'desc' }
+  /** Null while the table keeps its source's order: no column shows a direction. */
+  sort: { key: K; direction: 'asc' | 'desc' } | null
   onSort: (key: K) => void
   className?: string
   title?: string
   testIdPrefix: string
   children: ReactNode
 }) {
-  const active = sort.key === column
+  const active = sort?.key === column
   return (
-    <TableHead className={className} aria-sort={active ? (sort.direction === 'asc' ? 'ascending' : 'descending') : 'none'}>
+    <TableHead className={className} aria-sort={active ? (sort?.direction === 'asc' ? 'ascending' : 'descending') : 'none'}>
       <button
         type="button"
         className={cn('flex items-center gap-1 text-left hover:text-foreground', className?.includes('text-right') && 'ml-auto flex-row-reverse')}
@@ -36,7 +37,7 @@ export function SortableHead<K extends string>({
         data-testid={`${testIdPrefix}-${column}`}
       >
         {children}
-        {active && (sort.direction === 'asc' ? <ArrowUpIcon className="size-3" /> : <ArrowDownIcon className="size-3" />)}
+        {active && (sort?.direction === 'asc' ? <ArrowUpIcon className="size-3" /> : <ArrowDownIcon className="size-3" />)}
       </button>
     </TableHead>
   )
