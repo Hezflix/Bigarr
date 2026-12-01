@@ -10,7 +10,7 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { TitlePicker } from '@/features/import/TitlePicker'
 import { VersionSelect } from '@/features/import/VersionSelect'
-import { ImportFileCell, ImportFooter, ImportListingState, ImportPathForm, ImportQualityCell, ImportReleaseGroupCell, type TransferChoice } from '@/features/import/manualImportParts'
+import { ImportFileCell, ImportFooter, ImportListingState, ImportPathForm, ImportQualityCell, ImportReleaseGroupCell, type TransferChoice, useImportProgress } from '@/features/import/manualImportParts'
 import { ReasonList } from '@/features/search/ReasonsDisplay'
 import { approvedStyle } from '@/features/search/releaseTable'
 
@@ -76,8 +76,10 @@ export function ManualImportDialog({ grabId, path: initialPath, movieId: forMovi
   const items: ManualImportItem[] = Object.entries(selections).flatMap(([filePath, s]) =>
     !s.selected || s.versionId === null ? [] : [{ path: filePath, versionId: s.versionId, qualityId: s.qualityId, grabId: grabId ?? null, extraPaths: s.extras, releaseGroup: s.releaseGroup }])
 
+  const counter = useImportProgress()
   const run = useMutation({
-    mutationFn: () => manualImport.import(items, mode === 'default' ? null : mode),
+    mutationFn: () => manualImport.import(items, mode === 'default' ? null : mode, counter.begin(items.length)),
+    onSettled: () => counter.end(),
     onSuccess: async (outcome) => {
       setResults(outcome)
       const ok = outcome.filter((r) => r.imported).length
@@ -196,6 +198,7 @@ export function ManualImportDialog({ grabId, path: initialPath, movieId: forMovi
           defaultMode={listing.data?.defaultTransferMode}
           count={items.length}
           running={run.isPending}
+          progress={counter.progress}
           onRun={() => run.mutate()}
           onClose={onClose}
           runTestId="manual-import-run"

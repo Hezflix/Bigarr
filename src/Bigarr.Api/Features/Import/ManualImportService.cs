@@ -21,7 +21,7 @@ namespace Bigarr.Api.Features.Import;
 /// Manual import: list the video files of a path or of a queued download with what Bigarr makes of
 /// them (film, quality, version that would take it, reasons), then import what the user picked, forced.
 /// </summary>
-public sealed class ManualImportService(BigarrDbContext db, ImportService importer, MediaManagementService settings, DownloadClientResolver resolver, TargetContextFactory contexts, CustomFormatScorer scorer, QueueState queue, ILogger<ManualImportService> logger)
+public sealed class ManualImportService(BigarrDbContext db, ImportService importer, MediaManagementService settings, DownloadClientResolver resolver, TargetContextFactory contexts, CustomFormatScorer scorer, QueueState queue, ManualImportProgress progress, ILogger<ManualImportService> logger)
 {
     public async Task<Result<ManualImportResponse>> ListAsync(string? path, int? grabId, int? movieId, CancellationToken ct)
     {
@@ -172,10 +172,12 @@ public sealed class ManualImportService(BigarrDbContext db, ImportService import
         var config = await settings.GetAsync(ct);
         var mode = request.TransferMode ?? config.TransferMode;
         var results = new List<ManualImportResultResponse>();
+        using var counter = progress.Start(request.ProgressId, request.Files.Count);
         foreach (var item in request.Files)
         {
             results.Add(await ImportOneAsync(item, mode, ct));
             db.ChangeTracker.Clear();
+            counter.Advance();
         }
 
         queue.RequestRefresh();

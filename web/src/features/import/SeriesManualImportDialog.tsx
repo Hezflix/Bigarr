@@ -26,7 +26,7 @@ import { mostCommon, moveToSeason, range, sharedSeries } from '@/features/import
 import { TitlePicker } from '@/features/import/TitlePicker'
 import { titleFromFileName } from '@/features/import/titleGuess'
 import { VersionSelect } from '@/features/import/VersionSelect'
-import { ImportFileCell, ImportFooter, ImportListingState, ImportPathForm, ImportQualityCell, ImportReleaseGroupCell, type TransferChoice } from '@/features/import/manualImportParts'
+import { ImportFileCell, ImportFooter, ImportListingState, ImportPathForm, ImportQualityCell, ImportReleaseGroupCell, type TransferChoice, useImportProgress } from '@/features/import/manualImportParts'
 import { ReasonList } from '@/features/search/ReasonsDisplay'
 
 /** `selected`: the row is ticked; it is imported once it also has a version and episodes. */
@@ -117,8 +117,10 @@ export function SeriesManualImportDialog({ grabId, path: initialPath, seriesId, 
       : [{ path: filePath, versionId: s.versionId, episodeIds: s.episodeIds, qualityId: s.qualityId, grabId: grabId ?? null, extraPaths: s.extras, releaseGroup: s.releaseGroup }],
   )
 
+  const counter = useImportProgress()
   const run = useMutation({
-    mutationFn: () => seriesFiles.import(items, mode === 'default' ? null : mode),
+    mutationFn: () => seriesFiles.import(items, mode === 'default' ? null : mode, counter.begin(items.length)),
+    onSettled: () => counter.end(),
     onSuccess: async (outcome) => {
       setResults(outcome)
       const ok = outcome.filter((r) => r.imported).length
@@ -357,6 +359,7 @@ export function SeriesManualImportDialog({ grabId, path: initialPath, seriesId, 
           defaultMode={listing.data?.defaultTransferMode}
           count={items.length}
           running={run.isPending}
+          progress={counter.progress}
           onRun={() => run.mutate()}
           onClose={onClose}
           runTestId="series-manual-import-run"

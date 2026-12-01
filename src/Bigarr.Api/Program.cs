@@ -163,6 +163,7 @@ builder.Services.AddSingleton<RecycleBin>();
 builder.Services.AddScoped<MediaManagementService>();
 builder.Services.AddScoped<ImportService>();
 builder.Services.AddScoped<ManualImportService>();
+builder.Services.AddSingleton<ManualImportProgress>();
 builder.Services.AddScoped<RenameService>();
 builder.Services.AddScoped<SeriesImportService>();
 builder.Services.AddScoped<SeriesManualImportService>();

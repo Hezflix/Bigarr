@@ -1,9 +1,11 @@
-import type { FormEvent, ReactNode } from 'react'
+import { type FormEvent, type ReactNode, useRef, useState } from 'react'
+import { useQuery } from '@tanstack/react-query'
 import { cn } from 'cn'
+import { Loader2Icon } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { PathPicker } from '@/components/PathPicker'
 import { QualitySelect } from '@/components/QualitySelect'
-import { ApiError, type ManualImportExtra, type TransferMode, transferModes } from '@/api/client'
+import { ApiError, type ManualImportExtra, manualImport, type TransferMode, transferModes } from '@/api/client'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -174,6 +176,7 @@ export function ImportFooter({
   defaultMode,
   count,
   running,
+  progress,
   onRun,
   onClose,
   runTestId,
@@ -185,6 +188,8 @@ export function ImportFooter({
   defaultMode: TransferMode | undefined
   count: number
   running: boolean
+  /** While running: the files done out of those sent. */
+  progress?: { done: number; total: number } | null
   onRun: () => void
   onClose: () => void
   runTestId: string
@@ -214,10 +219,50 @@ export function ImportFooter({
         <Button type="button" variant="ghost" onClick={onClose}>
           {t('common.close')}
         </Button>
-        <Button type="button" onClick={onRun} disabled={count === 0 || running} data-testid={runTestId}>
-          {running ? t('manualImport.importing') : t('manualImport.importCount', { count })}
+        <Button type="button" onClick={onRun} disabled={count === 0 || running} data-testid={runTestId} aria-busy={running}>
+          {running && <Loader2Icon className="animate-spin" />}
+          {!running ? t('manualImport.importCount', { count }) : progress ? t('manualImport.importingProgress', progress) : t('manualImport.importing')}
         </Button>
       </div>
     </DialogFooter>
   )
+}
+
+/** A random v4 id; `crypto.randomUUID` exists only on HTTPS or localhost, and Bigarr is often reached over plain HTTP. */
+const newProgressId = () => {
+  const b = crypto.getRandomValues(new Uint8Array(16))
+  b[6] = (b[6] & 0x0f) | 0x40
+  b[8] = (b[8] & 0x3f) | 0x80
+  const hex = Array.from(b, (x) => x.toString(16).padStart(2, '0')).join('')
+  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`
+}
+
+/**
+ * The counter on the import button: `begin` names the import about to be sent, the server counts its files under
+ * that id, and this polls the count until `end`. The total is the number sent, so the button reads 0/n at once.
+ */
+export function useImportProgress() {
+  const [run, setRun] = useState<{ id: string; total: number } | null>(null)
+  const poll = useQuery({
+    queryKey: ['manualImportProgress', run?.id],
+    queryFn: () => manualImport.progress(run?.id ?? ''),
+    enabled: run !== null,
+    refetchInterval: 500,
+    refetchIntervalInBackground: true,
+    retry: false,
+    gcTime: 0,
+  })
+  // The server forgets the import once its last file is through, a moment before the response arrives: keep the last count.
+  const last = useRef(0)
+  if (poll.data) last.current = Math.max(last.current, poll.data.done)
+  return {
+    begin: (total: number) => {
+      const id = newProgressId()
+      last.current = 0
+      setRun({ id, total })
+      return id
+    },
+    end: () => setRun(null),
+    progress: run ? { done: Math.min(last.current, run.total), total: run.total } : null,
+  }
 }

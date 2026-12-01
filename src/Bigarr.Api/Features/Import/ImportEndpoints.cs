@@ -61,6 +61,10 @@ public static class ImportEndpoints
             return result.IsSuccess ? TypedResults.Ok(result.Value!) : result.Failure!.ToProblem();
         });
 
+        // How many files a running import went through, under the progressId its request carried: the dialog's counter.
+        manual.MapGet("/progress/{id:guid}", Results<Ok<ManualImportProgressResponse>, NotFound> (Guid id, ManualImportProgress progress) =>
+            progress.Get(id) is { } running ? TypedResults.Ok(running) : TypedResults.NotFound());
+
         manual.MapGet("/series", async Task<Results<Ok<SeriesManualImportResponse>, ProblemHttpResult>> (string? path, int? grabId, int? seriesId, SeriesManualImportService service, CancellationToken ct) =>
         {
             var result = await service.ListAsync(path, grabId, seriesId, ct);
