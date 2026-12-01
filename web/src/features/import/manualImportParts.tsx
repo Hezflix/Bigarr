@@ -233,7 +233,16 @@ export function ImportFooter({
         <Button type="button" variant="ghost" onClick={onClose}>
           {t('common.close')}
         </Button>
-        <Button type="button" onClick={onRun} disabled={count === 0 || busy} data-testid={runTestId} aria-busy={busy && progress?.stage !== 'done'}>
+        {/* Busy, the button stays focusable (aria-disabled, not disabled): a disabled button drops the focus, and a keyboard user would lose their place. */}
+        <Button
+          type="button"
+          onClick={busy ? undefined : onRun}
+          disabled={count === 0 && !busy}
+          aria-disabled={busy || undefined}
+          className={cn(busy && 'pointer-events-none opacity-50')}
+          data-testid={runTestId}
+          aria-busy={busy && progress?.stage !== 'done'}
+        >
           {progress?.stage === 'done' ? <CheckIcon /> : busy && <Loader2Icon className="animate-spin" />}
           {progress?.stage === 'done'
             ? t('manualImport.importedProgress', { done: progress.imported, total: progress.total })
