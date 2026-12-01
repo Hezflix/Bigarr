@@ -17,7 +17,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Skeleton } from '@/components/ui/skeleton'
 import { TableCell } from '@/components/ui/table'
 import { extraSummary } from '@/features/import/extraFiles'
-import { isPathShortcut } from '@/features/palette/keys'
+import { isApplePlatform, isImportShortcut, isPathShortcut } from '@/features/palette/keys'
 import { formatBytes } from '@/i18n'
 
 /** What the film and series manual imports share: everything about the file itself, nothing about what it is matched to. */
@@ -209,6 +209,19 @@ export function ImportFooter({
 }) {
   const { t } = useTranslation()
   const busy = running || !!progress
+  // Cmd/Ctrl+I presses the import button from anywhere in the dialog, on the same terms as a click.
+  const ready = !busy && count > 0
+  const runRef = useRef(onRun)
+  runRef.current = onRun
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (!isImportShortcut(event)) return
+      event.preventDefault()
+      if (ready) runRef.current()
+    }
+    window.addEventListener('keydown', onKeyDown, true)
+    return () => window.removeEventListener('keydown', onKeyDown, true)
+  }, [ready])
   return (
     <DialogFooter className="items-center gap-2 sm:justify-between">
       <div className="flex items-center gap-2">
@@ -241,6 +254,8 @@ export function ImportFooter({
           aria-disabled={busy || undefined}
           className={cn(busy && 'pointer-events-none opacity-50')}
           data-testid={runTestId}
+          title={t('manualImport.importShortcut', { keys: isApplePlatform() ? '⌘I' : 'Ctrl+I' })}
+          aria-keyshortcuts="Control+I Meta+I"
           aria-busy={busy && progress?.stage !== 'done'}
         >
           {progress?.stage === 'done' ? <CheckIcon /> : busy && <Loader2Icon className="animate-spin" />}

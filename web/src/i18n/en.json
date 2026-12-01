@@ -1427,6 +1427,7 @@
     "import": "Import",
     "importCount_one": "Import {{count}} file",
     "importCount_other": "Import {{count}} files",
+    "importShortcut": "Import the selected files ({{keys}})",
     "importing": "Importing…",
     "importingProgress": "Importing {{done}}/{{total}}",
     "importedProgress": "Imported {{done}}/{{total}}",

@@ -15,6 +15,11 @@ export function isPathShortcut(event: Pick<KeyboardEvent, 'key' | 'metaKey' | 'c
   return event.key.toLowerCase() === 'l' && (event.metaKey || event.ctrlKey) && !event.altKey && !event.shiftKey
 }
 
+/** Cmd+I or Ctrl+I runs the import of a manual import dialog, wherever the focus is in it. */
+export function isImportShortcut(event: Pick<KeyboardEvent, 'key' | 'metaKey' | 'ctrlKey' | 'altKey' | 'shiftKey'>): boolean {
+  return event.key.toLowerCase() === 'i' && (event.metaKey || event.ctrlKey) && !event.altKey && !event.shiftKey
+}
+
 /** "/" jumps to the page's search box, unless the user is already typing somewhere. */
 export function isSearchShortcut(event: Pick<KeyboardEvent, 'key' | 'metaKey' | 'ctrlKey' | 'altKey'>, target: EventTarget | null): boolean {
   return event.key === '/' && !event.metaKey && !event.ctrlKey && !event.altKey && !isEditable(target)
