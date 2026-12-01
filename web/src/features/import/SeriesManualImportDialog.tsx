@@ -26,7 +26,7 @@ import { mostCommon, moveToSeason, range, sharedSeries } from '@/features/import
 import { TitlePicker } from '@/features/import/TitlePicker'
 import { titleFromFileName } from '@/features/import/titleGuess'
 import { VersionSelect } from '@/features/import/VersionSelect'
-import { ImportFileCell, ImportFooter, ImportListingState, ImportPathForm, ImportQualityCell, ImportReleaseGroupCell, type TransferChoice } from '@/features/import/manualImportParts'
+import { ImportFileCell, ImportFooter, ImportListingState, ImportPathForm, ImportQualityCell, ImportReleaseGroupCell, type TransferChoice, useImportProgress } from '@/features/import/manualImportParts'
 import { ReasonList } from '@/features/search/ReasonsDisplay'
 
 /** `selected`: the row is ticked; it is imported once it also has a version and episodes. */
@@ -117,11 +117,13 @@ export function SeriesManualImportDialog({ grabId, path: initialPath, seriesId, 
       : [{ path: filePath, versionId: s.versionId, episodeIds: s.episodeIds, qualityId: s.qualityId, grabId: grabId ?? null, extraPaths: s.extras, releaseGroup: s.releaseGroup }],
   )
 
+  const counter = useImportProgress()
   const run = useMutation({
-    mutationFn: () => seriesFiles.import(items, mode === 'default' ? null : mode),
+    mutationFn: () => seriesFiles.import(items, mode === 'default' ? null : mode, counter.begin(items.length)),
     onSuccess: async (outcome) => {
       setResults(outcome)
       const ok = outcome.filter((r) => r.imported).length
+      counter.finish(ok)
       if (ok > 0) toast.success(t('seriesImport.importedCount', { count: ok }))
       for (const r of outcome.filter((r) => !r.imported)) toast.error(t('manualImport.failed', { reason: r.reason }))
       await queryClient.invalidateQueries({ queryKey: ['queue'] })
@@ -129,7 +131,10 @@ export function SeriesManualImportDialog({ grabId, path: initialPath, seriesId, 
       await queryClient.invalidateQueries({ queryKey: ['seriesFiles'] })
       await queryClient.invalidateQueries({ queryKey: ['episodes'] })
     },
-    onError: (e) => toast.error(e instanceof ApiError ? e.message : t('manualImport.importFailed')),
+    onError: (e) => {
+      counter.end()
+      toast.error(e instanceof ApiError ? e.message : t('manualImport.importFailed'))
+    },
   })
 
   const update = (filePath: string, patch: Partial<Selection>) => setSelections((s) => ({ ...s, [filePath]: { ...s[filePath], ...patch } }))
@@ -213,7 +218,7 @@ export function SeriesManualImportDialog({ grabId, path: initialPath, seriesId, 
 
   return (
     <Dialog open onOpenChange={(next) => !next && onClose()}>
-      <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-6xl" data-testid="series-manual-import">
+      <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-6xl" data-testid="series-manual-import" onPointerDownCapture={counter.dismiss} onKeyDownCapture={counter.dismiss}>
         <DialogHeader>
           <DialogTitle>{title ? t('manualImport.titleFor', { title }) : t('seriesImport.title')}</DialogTitle>
           <DialogDescription>{t('seriesImport.hint')}</DialogDescription>
@@ -357,6 +362,7 @@ export function SeriesManualImportDialog({ grabId, path: initialPath, seriesId, 
           defaultMode={listing.data?.defaultTransferMode}
           count={items.length}
           running={run.isPending}
+          progress={counter.progress}
           onRun={() => run.mutate()}
           onClose={onClose}
           runTestId="series-manual-import-run"

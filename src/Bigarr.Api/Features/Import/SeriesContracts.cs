@@ -105,7 +105,8 @@ public sealed record SeriesManualImportResponse(
 /// <param name="ReleaseGroup">The file's release group: null keeps the one the names give, blank imports it without one.</param>
 public sealed record SeriesManualImportItemRequest(string Path, int VersionId, List<int> EpisodeIds, int? QualityId = null, int? GrabId = null, List<string>? ExtraPaths = null, string? ReleaseGroup = null);
 
-public sealed record SeriesManualImportRequest(List<SeriesManualImportItemRequest> Files, TransferMode? TransferMode = null);
+/// <param name="ProgressId">Chosen by the caller: <c>GET /api/v1/manualimport/progress/{id}</c> counts the files done while the import runs.</param>
+public sealed record SeriesManualImportRequest(List<SeriesManualImportItemRequest> Files, TransferMode? TransferMode = null, Guid? ProgressId = null);
 
 public sealed record SeriesManualImportResultResponse(string Path, int VersionId, bool Imported, string? Reason, int? EpisodeFileId, string? DestinationPath, bool Upgraded, List<string> Episodes);
 

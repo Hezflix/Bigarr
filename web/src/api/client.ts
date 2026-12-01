@@ -892,6 +892,9 @@ export type ManualImportItem = Schemas['ManualImportItemRequest']
 
 export type ManualImportResult = Schemas['ManualImportResultResponse']
 
+/** Files a running import went through (imported or not) out of those asked. */
+export type ManualImportProgress = Schemas['ManualImportProgressResponse']
+
 export const manualImport = {
   /** The video files of a path or of a queued download, with what Bigarr makes of them. */
   list: (options: { path?: string; grabId?: number; movieId?: number }) => {
@@ -902,7 +905,17 @@ export const manualImport = {
     return api<ManualImport>(`/api/v1/manualimport?${params.toString()}`)
   },
   /** Forced: no upgrade check, a one-shot with a file is replaced too. */
-  import: (files: ManualImportItem[], transferMode?: TransferMode | null) => post<ManualImportResult[]>('/api/v1/manualimport', { files, transferMode: transferMode ?? null }),
+  import: (files: ManualImportItem[], transferMode?: TransferMode | null, progressId?: string) =>
+    post<ManualImportResult[]>('/api/v1/manualimport', { files, transferMode: transferMode ?? null, progressId: progressId ?? null }),
+  /** The film or series import sent with this `progressId`; null before it started and once it is over. */
+  progress: async (progressId: string) => {
+    try {
+      return await api<ManualImportProgress>(`/api/v1/manualimport/progress/${progressId}`)
+    } catch (e) {
+      if (e instanceof ApiError && e.status === 404) return null
+      throw e
+    }
+  },
 }
 
 // ---- series manual import, rename, episode files ----------------------------
@@ -935,8 +948,8 @@ export const seriesFiles = {
     return api<SeriesManualImport>(`/api/v1/manualimport/series?${params.toString()}`)
   },
   /** Forced: no upgrade check. */
-  import: (files: SeriesManualImportItem[], transferMode?: TransferMode | null) =>
-    post<SeriesManualImportResult[]>('/api/v1/manualimport/series', { files, transferMode: transferMode ?? null }),
+  import: (files: SeriesManualImportItem[], transferMode?: TransferMode | null, progressId?: string) =>
+    post<SeriesManualImportResult[]>('/api/v1/manualimport/series', { files, transferMode: transferMode ?? null, progressId: progressId ?? null }),
   renamePreview: (seriesId: number, options: { versionId?: number; seasonNumber?: number } = {}) => {
     const params = new URLSearchParams()
     if (options.versionId) params.set('versionId', String(options.versionId))

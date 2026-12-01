@@ -43,6 +43,7 @@ public sealed class SeriesManualImportService(
     CustomFormatScorer scorer,
     RecycleBin recycleBin,
     QueueState queue,
+    ManualImportProgress progress,
     OutboxWriter outbox,
     TimeProvider time,
     ILogger<SeriesManualImportService> logger)
@@ -232,6 +233,7 @@ public sealed class SeriesManualImportService(
         var mode = request.TransferMode ?? config.TransferMode;
         var results = new List<SeriesManualImportResultResponse>();
         var touchedGrabs = new HashSet<int>();
+        using var counter = progress.Start(request.ProgressId, request.Files.Count);
         foreach (var item in request.Files)
         {
             var result = await ImportOneAsync(item, mode, ct);
@@ -242,6 +244,7 @@ public sealed class SeriesManualImportService(
             }
 
             db.ChangeTracker.Clear();
+            counter.Advance();
         }
 
         // The queue item the files came from is done once something of it went in, like Sonarr's manual import.

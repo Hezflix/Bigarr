@@ -7943,6 +7943,50 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/manualimport/progress/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ManualImportProgressResponse"];
+                    };
+                };
+                /** @description Not Found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/manualimport/series": {
         parameters: {
             query?: never;
@@ -13472,9 +13516,17 @@ export interface components {
             extraPaths?: null | string[];
             releaseGroup?: null | string;
         };
+        ManualImportProgressResponse: {
+            /** Format: int32 */
+            done: number;
+            /** Format: int32 */
+            total: number;
+        };
         ManualImportRequest: {
             files: components["schemas"]["ManualImportItemRequest"][];
             transferMode?: null | components["schemas"]["TransferMode"];
+            /** Format: uuid */
+            progressId?: null | string;
         };
         ManualImportResponse: {
             path: string;
@@ -15822,6 +15874,8 @@ export interface components {
         SeriesManualImportRequest: {
             files: components["schemas"]["SeriesManualImportItemRequest"][];
             transferMode?: null | components["schemas"]["TransferMode"];
+            /** Format: uuid */
+            progressId?: null | string;
         };
         SeriesManualImportResponse: {
             path: string;
