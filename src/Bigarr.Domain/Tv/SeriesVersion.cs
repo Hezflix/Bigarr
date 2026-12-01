@@ -64,6 +64,9 @@ public sealed class SeriesVersion
 
     public ICollection<SeriesVersionSeason> Seasons { get; set; } = [];
 
+    /// <summary>"Align season" settings of the seasons of the series' other order, when it uses one.</summary>
+    public ICollection<SeriesVersionOrderSeason> OrderSeasons { get; set; } = [];
+
     public ICollection<EpisodeFile> Files { get; set; } = [];
 
     /// <summary>Added to the series' tags; routes a version to a specific indexer or notification.</summary>

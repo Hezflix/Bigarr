@@ -13449,6 +13449,8 @@ export interface components {
             /** Format: int32 */
             versionId: number;
             versionName: string;
+            /** @default false */
+            orderSeasons: boolean;
         };
         MediaFileResponse: {
             /** Format: int32 */
@@ -13940,6 +13942,18 @@ export interface components {
             episodeChanges: components["schemas"]["OrderEpisodeChange"][];
             fileChanges: components["schemas"]["OrderFilePreview"][];
             orderOnly: components["schemas"]["OrderOnlyEpisode"][];
+        };
+        OrderSeasonAlignment: {
+            /** Format: int32 */
+            seasonNumber: number;
+            /** Format: int32 */
+            versionId: number;
+            seasonGroup: null | string;
+            /** Format: int32 */
+            offGroupEpisodes: number;
+            keepAsIs: boolean;
+            mixedGroups: boolean;
+            pinnedGroup: null | string;
         };
         OrderUndoResponse: {
             change: components["schemas"]["OrderChangeResponse"];
@@ -15935,6 +15949,7 @@ export interface components {
             episodeGroupName: null | string;
             episodeGroupType: null | components["schemas"]["EpisodeGroupType"];
             orderOnlyEpisodes: null | components["schemas"]["OrderOnlyEpisode"][];
+            orderSeasonAlignment: null | components["schemas"]["OrderSeasonAlignment"][];
         };
         SeriesSearchResponse: {
             /** Format: int32 */

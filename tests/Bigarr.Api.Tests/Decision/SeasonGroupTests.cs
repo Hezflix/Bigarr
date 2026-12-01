@@ -193,7 +193,20 @@ public sealed class SeasonGroupTests
         d => d.Quality.Id,
         d => new QualityDefinition { Id = d.Quality.Id, Name = d.Quality.Name, Resolution = d.Quality.Resolution, MinSize = 1, MaxSize = 400, SeriesMinSize = 1, SeriesMaxSize = 400 });
 
-    private sealed record Ep(int Season, int Number, ExistingFile? File = null)
+    [Fact]
+    public void In_another_order_the_group_follows_the_order_season_not_tvdb_s()
+    {
+        // TVDB's S01E09–E10 are the order's season 2, whose group is ROVERS; TVDB's season 1 is OTHER's.
+        var context = Context([new Ep(1, 9, File("OTHER"), GroupSeason: 2), new Ep(1, 10, File("ROVERS"), GroupSeason: 2)], groups: new() { [1] = "OTHER", [2] = "ROVERS" }, align: [2]);
+        var episodes = context.Episodes!;
+
+        Assert.True(SeasonGroups.Matches("ROVERS", episodes));
+        Assert.False(SeasonGroups.Matches("OTHER", episodes));
+        Assert.True(SeasonGroups.Realigns("ROVERS", episodes));
+        Assert.Equal([true, false], episodes.Slots.Select(s => SeasonGroups.IsOffGroup(s, episodes)));
+    }
+
+    private sealed record Ep(int Season, int Number, ExistingFile? File = null, int? GroupSeason = null)
     {
         public int Id => Season * 100 + Number;
     }
@@ -219,6 +232,7 @@ public sealed class SeasonGroupTests
                 false)
         {
             FileEpisodeIds = e.File is null ? [] : [e.Id],
+            GroupSeason = e.GroupSeason ?? e.Season,
         })
             .ToList();
         return new TargetContext(slots[0].Target, Profile(), Definitions, null, 24, [], false)

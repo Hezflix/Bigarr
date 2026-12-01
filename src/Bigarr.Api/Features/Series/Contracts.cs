@@ -152,6 +152,12 @@ public sealed record SeriesVersionResponse(
 /// <param name="PinnedGroup">The release group the user chose for the season; it is then the <paramref name="SeasonGroup"/>.</param>
 public sealed record SeasonVersionState(int VersionId, bool Monitored, EpisodeStatistics Statistics, string? SeasonGroup = null, int OffGroupEpisodes = 0, bool KeepAsIs = false, bool MixedGroups = false, string? PinnedGroup = null);
 
+/// <summary>
+/// "Align season" on a season of the series' other order, for one version (<see cref="SeasonVersionState"/>'s fields):
+/// in another order alignment works on its seasons, and the TVDB seasons carry no group.
+/// </summary>
+public sealed record OrderSeasonAlignment(int SeasonNumber, int VersionId, string? SeasonGroup, int OffGroupEpisodes, bool KeepAsIs, bool MixedGroups, string? PinnedGroup);
+
 public sealed record SeasonResponse(
     int SeasonNumber,
     string? Title,
@@ -196,7 +202,9 @@ public sealed record SeriesResponse(
     string? EpisodeGroupName = null,
     EpisodeGroupType? EpisodeGroupType = null,
     /// <summary>Episodes of the order TVDB has no counterpart for: listed, not tracked.</summary>
-    List<OrderOnlyEpisode>? OrderOnlyEpisodes = null);
+    List<OrderOnlyEpisode>? OrderOnlyEpisodes = null,
+    /// <summary>In another order than TVDB's: "Align season" on its seasons, those with something to show only.</summary>
+    List<OrderSeasonAlignment>? OrderSeasonAlignment = null);
 
 public sealed record EpisodeVersionState(int VersionId, int TargetId, bool Monitored, bool HasFile, int? EpisodeFileId);
 

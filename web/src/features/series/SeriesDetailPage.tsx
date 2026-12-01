@@ -889,8 +889,9 @@ function SeasonBlock({ series: s, season, version, episodes, files, loading, sho
     () => [...new Set(files.values())].filter((f) => f.seasonNumber === season.seasonNumber && !f.linkedFromPath),
     [files, season.seasonNumber],
   )
-  // A season with episodes off its group, or files from several groups to choose from (no majority yet, or a pin).
-  const alignable = !synthetic && !outside && season.seasonNumber > 0 && ((!!state?.seasonGroup && (state.offGroupEpisodes ?? 0) > 0) || !!state?.mixedGroups)
+  // A season with episodes off its group, or files from several groups to choose from (no majority yet, or a pin). In
+  // another order alignment works on the order's seasons: the server keys their state and the dialog by those numbers.
+  const alignable = !outside && season.seasonNumber > 0 && ((!!state?.seasonGroup && (state.offGroupEpisodes ?? 0) > 0) || !!state?.mixedGroups)
   const toggle = useMutation({
     mutationFn: () =>
       synthetic

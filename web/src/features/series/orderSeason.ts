@@ -31,7 +31,18 @@ export function orderSeason(s: Series, number: number, episodes: Episode[], file
     posterUrl: null,
     episodeCount: episodes.length,
     airedEpisodeCount: episodes.filter((e) => e.hasAired).length,
-    // A season of another order has no release group of its own: alignment works on TVDB seasons.
-    versions: s.versions.map((v) => ({ versionId: v.id, ...stats(v.id), seasonGroup: null, offGroupEpisodes: 0, keepAsIs: false, mixedGroups: false, pinnedGroup: null })),
+    // In another order alignment works on its seasons: the server sends their group, settings and mix.
+    versions: s.versions.map((v) => {
+      const align = s.orderSeasonAlignment?.find((a) => a.seasonNumber === number && a.versionId === v.id)
+      return {
+        versionId: v.id,
+        ...stats(v.id),
+        seasonGroup: align?.seasonGroup ?? null,
+        offGroupEpisodes: align?.offGroupEpisodes ?? 0,
+        keepAsIs: align?.keepAsIs ?? false,
+        mixedGroups: align?.mixedGroups ?? false,
+        pinnedGroup: align?.pinnedGroup ?? null,
+      }
+    }),
   }
 }

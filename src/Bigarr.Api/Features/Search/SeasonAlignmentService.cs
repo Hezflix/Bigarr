@@ -99,13 +99,16 @@ public sealed class SeasonAlignmentService(BigarrDbContext db, SeriesTargetsFact
         var auto = targets.AutoAlignSeasons(versionId).Contains(seasonNumber);
         if (group is not null)
         {
-            var titles = targets.Episodes.ToDictionary(e => e.Id, e => e.Title);
+            var shown = targets.Episodes.ToDictionary(e => e.Id);
+            var ordering = targets.Series.Ordering;
             episodes = slots
                 .Where(s => s.File is { } file && !SeasonGroups.Same(file.ReleaseGroup, group))
+                .OrderBy(s => shown.GetValueOrDefault(s.EpisodeId)?.DisplayEpisodeNumber(ordering) ?? s.EpisodeNumber)
                 .Select(s => new SeasonAlignmentEpisode(
                     s.EpisodeId,
-                    s.Label,
-                    titles.GetValueOrDefault(s.EpisodeId),
+                    // The numbers on screen: the order's in another order.
+                    shown.GetValueOrDefault(s.EpisodeId) is { } e ? $"S{e.DisplaySeasonNumber(ordering):00}E{e.DisplayEpisodeNumber(ordering):00}" : s.Label,
+                    shown.GetValueOrDefault(s.EpisodeId)?.Title,
                     string.IsNullOrWhiteSpace(s.File!.ReleaseGroup) ? null : s.File.ReleaseGroup,
                     targets.QualityName(s.File.QualityId),
                     s.File.IsPick,
@@ -132,17 +135,52 @@ public sealed class SeasonAlignmentService(BigarrDbContext db, SeriesTargetsFact
     /// <summary>Sets "keep as is" on a season of a version; null when the series, version or season is unknown.</summary>
     public async Task<SeasonAlignmentResponse?> KeepAsync(int seriesId, int versionId, int seasonNumber, bool keep, CancellationToken ct)
     {
-        var row = await db.SeriesVersionSeasons
-            .FirstOrDefaultAsync(s => s.VersionId == versionId && s.Version.SeriesId == seriesId && s.Season.SeasonNumber == seasonNumber, ct);
-        if (row is null)
+        if (await SettingsAsync(seriesId, versionId, seasonNumber, ct) is not { } settings)
         {
             return null;
         }
 
-        row.KeepReleaseGroups = keep;
+        settings.Keep(keep);
         await db.SaveChangesAsync(ct);
         return await PreviewAsync(seriesId, versionId, seasonNumber, ct);
     }
+
+    /// <summary>
+    /// Where the season's "Align season" settings live: its <see cref="Bigarr.Domain.Tv.SeriesVersionSeason"/> in the
+    /// TVDB order, else a <see cref="Bigarr.Domain.Tv.SeriesVersionOrderSeason"/> of the order in use (added on the first
+    /// setting). Null when the series, the version or the season is unknown.
+    /// </summary>
+    private async Task<AlignmentSettings?> SettingsAsync(int seriesId, int versionId, int seasonNumber, CancellationToken ct)
+    {
+        var ordering = await db.Series.Where(s => s.Id == seriesId).Select(s => (Bigarr.Domain.Tv.EpisodeOrder?)s.Ordering).FirstOrDefaultAsync(ct);
+        if (ordering is null || !await db.SeriesVersions.AnyAsync(v => v.Id == versionId && v.SeriesId == seriesId, ct))
+        {
+            return null;
+        }
+
+        if (ordering == Bigarr.Domain.Tv.EpisodeOrder.Tvdb)
+        {
+            var row = await db.SeriesVersionSeasons
+                .FirstOrDefaultAsync(s => s.VersionId == versionId && s.Season.SeasonNumber == seasonNumber, ct);
+            return row is null ? null : new AlignmentSettings(k => row.KeepReleaseGroups = k, g => row.PinnedReleaseGroup = g);
+        }
+
+        if (!await db.Episodes.AnyAsync(e => e.SeriesId == seriesId && e.OrderSeasonNumber == seasonNumber && e.OrderEpisodeNumber != null, ct))
+        {
+            return null;
+        }
+
+        var order = await db.SeriesVersionOrderSeasons.FirstOrDefaultAsync(s => s.VersionId == versionId && s.SeasonNumber == seasonNumber, ct);
+        if (order is null)
+        {
+            order = new Bigarr.Domain.Tv.SeriesVersionOrderSeason { VersionId = versionId, SeasonNumber = seasonNumber };
+            db.SeriesVersionOrderSeasons.Add(order);
+        }
+
+        return new AlignmentSettings(k => order.KeepReleaseGroups = k, g => order.PinnedReleaseGroup = g);
+    }
+
+    private sealed record AlignmentSettings(Action<bool> Keep, Action<string?> Pin);
 
     /// <summary>
     /// Pins the season of the version to <paramref name="group"/>, one of the groups of its files (any number of them);
@@ -150,10 +188,9 @@ public sealed class SeasonAlignmentService(BigarrDbContext db, SeriesTargetsFact
     /// </summary>
     public async Task<Result<SeasonAlignmentResponse>?> PinAsync(int seriesId, int versionId, int seasonNumber, string? group, CancellationToken ct)
     {
-        var row = await db.SeriesVersionSeasons
-            .FirstOrDefaultAsync(s => s.VersionId == versionId && s.Version.SeriesId == seriesId && s.Season.SeasonNumber == seasonNumber, ct);
-        var targets = row is null ? null : await targetsFactory.LoadAsync(seriesId, ct);
-        if (row is null || targets is null)
+        var settings = await SettingsAsync(seriesId, versionId, seasonNumber, ct);
+        var targets = settings is null ? null : await targetsFactory.LoadAsync(seriesId, ct);
+        if (settings is null || targets is null)
         {
             return null;
         }
@@ -180,7 +217,7 @@ public sealed class SeasonAlignmentService(BigarrDbContext db, SeriesTargetsFact
             }
         }
 
-        row.PinnedReleaseGroup = pinned;
+        settings.Pin(pinned);
         await db.SaveChangesAsync(ct);
         return Result<SeasonAlignmentResponse>.Ok((await PreviewAsync(seriesId, versionId, seasonNumber, ct))!);
     }
@@ -239,22 +276,40 @@ public sealed class SeasonAlignmentService(BigarrDbContext db, SeriesTargetsFact
 
 /// <summary>
 /// The season groups of the files on disk (or the pinned ones), per (version, season), with how many episodes have a file from another
-/// group: the series page's summary and the Wanted list read it without loading every series graph.
+/// group: the series page's summary and the Wanted list read it without loading every series graph. Seasons are the
+/// ones alignment works on (<see cref="Bigarr.Domain.Tv.Episode.AlignmentSeasonNumber(Bigarr.Domain.Tv.EpisodeOrder)"/>):
+/// TVDB's, or those of the series' other order when it uses one.
 /// </summary>
 public static class SeasonGroupIndex
 {
     public static async Task<Dictionary<(int VersionId, int SeasonNumber), (string? Group, int OffGroup)>> LoadAsync(BigarrDbContext db, IReadOnlyCollection<int>? versionIds, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(db);
-        var rows = await db.EpisodeTargets.AsNoTracking()
-            .Where(t => (versionIds == null || versionIds.Contains(t.VersionId)) && t.EpisodeFileId != null && t.Episode.SeasonNumber > 0)
-            .Select(t => new { t.VersionId, t.Episode.SeasonNumber, FileId = t.EpisodeFileId!.Value, t.EpisodeFile!.ReleaseGroup })
-            .ToListAsync(ct);
-        var pins = (await db.SeriesVersionSeasons.AsNoTracking()
-                .Where(s => (versionIds == null || versionIds.Contains(s.VersionId)) && s.PinnedReleaseGroup != null && s.Season.SeasonNumber > 0)
-                .Select(s => new { s.VersionId, s.Season.SeasonNumber, s.PinnedReleaseGroup })
+        var rows = (await db.EpisodeTargets.AsNoTracking()
+                .Where(t => (versionIds == null || versionIds.Contains(t.VersionId)) && t.EpisodeFileId != null)
+                .Select(t => new
+                {
+                    t.VersionId,
+                    t.Version.Series.Ordering,
+                    t.Episode.SeasonNumber,
+                    t.Episode.OrderSeasonNumber,
+                    t.Episode.OrderEpisodeNumber,
+                    FileId = t.EpisodeFileId!.Value,
+                    t.EpisodeFile!.ReleaseGroup,
+                })
                 .ToListAsync(ct))
-            .ToDictionary(p => (p.VersionId, p.SeasonNumber), p => p.PinnedReleaseGroup!);
+            .Select(r => new
+            {
+                r.VersionId,
+                SeasonNumber = Bigarr.Domain.Tv.Episode.AlignmentSeasonNumber(r.Ordering, r.SeasonNumber, r.OrderSeasonNumber, r.OrderEpisodeNumber),
+                r.FileId,
+                r.ReleaseGroup,
+            })
+            .Where(r => r.SeasonNumber > 0)
+            .ToList();
+        var pins = (await KeptAndPinnedAsync(db, versionIds, ct))
+            .Where(s => s.SeasonNumber > 0 && !string.IsNullOrWhiteSpace(s.Pinned))
+            .ToDictionary(p => (p.VersionId, p.SeasonNumber), p => p.Pinned!);
         var result = new Dictionary<(int, int), (string?, int)>();
         foreach (var pin in pins)
         {
@@ -274,19 +329,51 @@ public static class SeasonGroupIndex
     }
 
     /// <summary>
+    /// The "Align season" settings of the versions, by the season they apply to: the TVDB seasons' of a series in the
+    /// TVDB order, the order seasons' of one in another order (the other kind is left out).
+    /// </summary>
+    public static async Task<List<(int VersionId, int SeasonNumber, bool Keep, string? Pinned)>> KeptAndPinnedAsync(BigarrDbContext db, IReadOnlyCollection<int>? versionIds, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(db);
+        var tvdb = await db.SeriesVersionSeasons.AsNoTracking()
+            .Where(s => (versionIds == null || versionIds.Contains(s.VersionId)) && s.Version.Series.Ordering == Bigarr.Domain.Tv.EpisodeOrder.Tvdb
+                && (s.KeepReleaseGroups || s.PinnedReleaseGroup != null))
+            .Select(s => new { s.VersionId, s.Season.SeasonNumber, s.KeepReleaseGroups, s.PinnedReleaseGroup })
+            .ToListAsync(ct);
+        var order = await db.SeriesVersionOrderSeasons.AsNoTracking()
+            .Where(s => (versionIds == null || versionIds.Contains(s.VersionId)) && s.Version.Series.Ordering != Bigarr.Domain.Tv.EpisodeOrder.Tvdb
+                && (s.KeepReleaseGroups || s.PinnedReleaseGroup != null))
+            .Select(s => new { s.VersionId, s.SeasonNumber, s.KeepReleaseGroups, s.PinnedReleaseGroup })
+            .ToListAsync(ct);
+        return tvdb.Select(s => (s.VersionId, s.SeasonNumber, s.KeepReleaseGroups, s.PinnedReleaseGroup))
+            .Concat(order.Select(s => (s.VersionId, s.SeasonNumber, s.KeepReleaseGroups, s.PinnedReleaseGroup)))
+            .ToList();
+    }
+
+    /// <summary>
     /// Seasons (per version) whose files come from several known release groups: there is a group to choose even when
     /// none has the most files, so the series page offers "Align season" there too.
     /// </summary>
     public static async Task<HashSet<(int VersionId, int SeasonNumber)>> MixedAsync(BigarrDbContext db, IReadOnlyCollection<int> versionIds, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(db);
-        var rows = await db.EpisodeFiles.AsNoTracking()
-            .Where(f => versionIds.Contains(f.VersionId) && f.SeasonNumber > 0 && f.ReleaseGroup != null && f.ReleaseGroup != "")
-            .Select(f => new { f.VersionId, f.SeasonNumber, f.ReleaseGroup })
-            .Distinct()
+        var rows = await db.EpisodeTargets.AsNoTracking()
+            .Where(t => versionIds.Contains(t.VersionId) && t.EpisodeFileId != null && t.EpisodeFile!.ReleaseGroup != null && t.EpisodeFile.ReleaseGroup != "")
+            .Select(t => new
+            {
+                t.VersionId,
+                t.Version.Series.Ordering,
+                t.Episode.SeasonNumber,
+                t.Episode.OrderSeasonNumber,
+                t.Episode.OrderEpisodeNumber,
+                t.EpisodeFile!.ReleaseGroup,
+            })
             .ToListAsync(ct);
-        return rows.GroupBy(r => (r.VersionId, r.SeasonNumber))
-            .Where(g => g.Select(r => r.ReleaseGroup!.Trim()).Distinct(SeasonGroups.Comparer).Count() > 1)
+        return rows
+            .Select(r => (r.VersionId, SeasonNumber: Bigarr.Domain.Tv.Episode.AlignmentSeasonNumber(r.Ordering, r.SeasonNumber, r.OrderSeasonNumber, r.OrderEpisodeNumber), Group: r.ReleaseGroup!.Trim()))
+            .Where(r => r.SeasonNumber > 0)
+            .GroupBy(r => (r.VersionId, r.SeasonNumber))
+            .Where(g => g.Select(r => r.Group).Distinct(SeasonGroups.Comparer).Count() > 1)
             .Select(g => g.Key)
             .ToHashSet();
     }

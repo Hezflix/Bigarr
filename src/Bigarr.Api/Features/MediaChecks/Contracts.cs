@@ -1,7 +1,8 @@
 namespace Bigarr.Api.Features.MediaChecks;
 
 /// <summary>The series version a line is about: each version has its own folder and files, so it is checked on its own.</summary>
-public sealed record MediaCheckSeries(int SeriesId, string Title, int? Year, string? PosterUrl, int VersionId, string VersionName)
+/// <param name="OrderSeasons">The seasons and episode numbers listed are those of the series' other order (it uses one), not TVDB's.</param>
+public sealed record MediaCheckSeries(int SeriesId, string Title, int? Year, string? PosterUrl, int VersionId, string VersionName, bool OrderSeasons = false)
 {
     /// <summary>Orders the lists; not sent.</summary>
     internal string SortTitle { get; init; } = string.Empty;

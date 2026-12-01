@@ -143,6 +143,7 @@ public sealed class SeriesQueries(BigarrDbContext db, TimeProvider time)
             .Include(s => s.Versions).ThenInclude(v => v.RootFolder)
             .Include(s => s.Versions).ThenInclude(v => v.Tags)
             .Include(s => s.Versions).ThenInclude(v => v.Seasons)
+            .Include(s => s.Versions).ThenInclude(v => v.OrderSeasons)
             .AsSplitQuery()
             .FirstOrDefaultAsync(s => s.Id == seriesId, ct);
         if (series is null)
@@ -159,8 +160,11 @@ public sealed class SeriesQueries(BigarrDbContext db, TimeProvider time)
             .Select(g => new { Season = g.Key, Total = g.Count(), Aired = g.Count(e => e.AirDateUtc != null && e.AirDateUtc <= now) })
             .ToDictionaryAsync(x => x.Season, ct);
 
-        var groups = await Search.SeasonGroupIndex.LoadAsync(db, versions.Select(v => v.Id).ToList(), ct);
-        var mixed = await Search.SeasonGroupIndex.MixedAsync(db, versions.Select(v => v.Id).ToList(), ct);
+        // Alignment works on the seasons on screen: in another order, its seasons and not TVDB's.
+        var alt = series.Ordering != EpisodeOrder.Tvdb;
+        var groups = alt ? [] : await Search.SeasonGroupIndex.LoadAsync(db, versions.Select(v => v.Id).ToList(), ct);
+        var mixed = alt ? [] : await Search.SeasonGroupIndex.MixedAsync(db, versions.Select(v => v.Id).ToList(), ct);
+        var orderAlignment = alt ? await OrderAlignmentAsync(versions, ct) : null;
         var seasons = series.Seasons.OrderBy(s => s.SeasonNumber).Select(season => new SeasonResponse(
             season.SeasonNumber,
             season.Title,
@@ -174,9 +178,9 @@ public sealed class SeriesQueries(BigarrDbContext db, TimeProvider time)
                 stats.GetValueOrDefault((v.Id, season.SeasonNumber)) ?? EpisodeStatistics.Empty,
                 groups.GetValueOrDefault((v.Id, season.SeasonNumber)).Group,
                 groups.GetValueOrDefault((v.Id, season.SeasonNumber)).OffGroup,
-                v.Seasons.FirstOrDefault(f => f.SeasonId == season.Id)?.KeepReleaseGroups ?? false,
+                !alt && (v.Seasons.FirstOrDefault(f => f.SeasonId == season.Id)?.KeepReleaseGroups ?? false),
                 mixed.Contains((v.Id, season.SeasonNumber)),
-                season.SeasonNumber > 0 ? v.Seasons.FirstOrDefault(f => f.SeasonId == season.Id)?.PinnedReleaseGroup : null)).ToList())).ToList();
+                !alt && season.SeasonNumber > 0 ? v.Seasons.FirstOrDefault(f => f.SeasonId == season.Id)?.PinnedReleaseGroup : null)).ToList())).ToList();
 
         return new SeriesResponse(
             series.Id,
@@ -211,7 +215,28 @@ public sealed class SeriesQueries(BigarrDbContext db, TimeProvider time)
             series.EpisodeGroupId,
             series.EpisodeGroupName,
             series.EpisodeGroupType,
-            series.OrderOnlyEpisodes);
+            series.OrderOnlyEpisodes,
+            orderAlignment);
+    }
+
+    /// <summary>"Align season" on the seasons of the series' other order, per version: those with a group, several groups or a setting.</summary>
+    private async Task<List<OrderSeasonAlignment>> OrderAlignmentAsync(List<SeriesVersion> versions, CancellationToken ct)
+    {
+        var ids = versions.Select(v => v.Id).ToList();
+        var groups = await Search.SeasonGroupIndex.LoadAsync(db, ids, ct);
+        var mixed = await Search.SeasonGroupIndex.MixedAsync(db, ids, ct);
+        var settings = versions.SelectMany(v => v.OrderSeasons).Where(s => s.SeasonNumber > 0).ToDictionary(s => (s.VersionId, s.SeasonNumber));
+        return groups.Keys.Concat(mixed).Concat(settings.Keys).Distinct()
+            .OrderBy(k => k.SeasonNumber).ThenBy(k => k.VersionId)
+            .Select(k => new OrderSeasonAlignment(
+                k.SeasonNumber,
+                k.VersionId,
+                groups.GetValueOrDefault(k).Group,
+                groups.GetValueOrDefault(k).OffGroup,
+                settings.GetValueOrDefault(k)?.KeepReleaseGroups ?? false,
+                mixed.Contains(k),
+                settings.GetValueOrDefault(k)?.PinnedReleaseGroup))
+            .ToList();
     }
 
     public async Task<List<EpisodeResponse>?> EpisodesAsync(int seriesId, int? seasonNumber, CancellationToken ct)

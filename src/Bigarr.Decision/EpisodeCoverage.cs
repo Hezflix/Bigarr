@@ -18,6 +18,13 @@ public sealed record EpisodeSlot(
     /// <summary>Shared ids of every episode the file in place holds (itself included); empty without a file.</summary>
     public IReadOnlyCollection<int> FileEpisodeIds { get; init; } = [];
 
+    /// <summary>
+    /// The season whose release group the slot follows: TVDB's <see cref="SeasonNumber"/>, or the season of the series'
+    /// other order when it uses one (negative outside it). <see cref="EpisodeCoverage.SeasonGroups"/> and
+    /// <see cref="EpisodeCoverage.AlignSeasons"/> are keyed by it.
+    /// </summary>
+    public int GroupSeason { get; init; } = SeasonNumber;
+
     public string Label => $"S{SeasonNumber:00}E{EpisodeNumber:00}";
 }
 
@@ -46,7 +53,7 @@ public sealed record EpisodeCoverage(
     /// <summary>Air date of that season's first episode (the pilot), when known.</summary>
     public DateTime? PilotAirDateUtc { get; init; }
 
-    /// <summary>The version's group of each season that has one (<see cref="Decision.SeasonGroups"/>), by season number.</summary>
+    /// <summary>The version's group of each season that has one (<see cref="Decision.SeasonGroups"/>), by <see cref="EpisodeSlot.GroupSeason"/>.</summary>
     public IReadOnlyDictionary<int, string> SeasonGroups { get; init; } = new Dictionary<int, string>();
 
     /// <summary>

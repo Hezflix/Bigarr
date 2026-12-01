@@ -105,6 +105,8 @@ public sealed class SeriesOrderService(
             return Failure.Invalid("Already in this order", "Pick another order.");
         }
 
+        // The old order's seasons are gone: their "Align season" settings with them (read before any file moves).
+        await DropOrderSeasonSettingsAsync(series.Id, ct);
         var now = time.GetUtcNow().UtcDateTime;
         var change = new SeriesOrderChange
         {
@@ -159,6 +161,13 @@ public sealed class SeriesOrderService(
     }
 
     /// <summary>Puts back the order, the numbers and every file the latest change moved (when it is still where the change put it).</summary>
+    /// <summary>
+    /// Marks the "Align season" settings of the order seasons for removal (<see cref="SeriesVersionOrderSeason"/>): an
+    /// order change (or its undo) numbers the seasons anew, so a pin or a "keep as is" would land on another season.
+    /// </summary>
+    private async Task DropOrderSeasonSettingsAsync(int seriesId, CancellationToken ct) =>
+        db.SeriesVersionOrderSeasons.RemoveRange(await db.SeriesVersionOrderSeasons.Where(s => s.Version.SeriesId == seriesId).ToListAsync(ct));
+
     public async Task<Result<OrderUndoResponse>> UndoAsync(int seriesId, CancellationToken ct)
     {
         using var turn = await SeriesFileGate.EnterAsync(seriesId, ct);
@@ -174,6 +183,7 @@ public sealed class SeriesOrderService(
             return Failure.NotFound("Series");
         }
 
+        await DropOrderSeasonSettingsAsync(series.Id, ct);
         var now = time.GetUtcNow().UtcDateTime;
         var files = series.Versions.SelectMany(v => v.Files.Select(f => (Version: v, File: f))).ToDictionary(x => x.File.Id);
         var results = new List<OrderFileResult>();

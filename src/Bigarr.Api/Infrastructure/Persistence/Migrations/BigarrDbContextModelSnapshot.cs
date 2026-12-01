@@ -4127,6 +4127,25 @@ namespace Bigarr.Api.Infrastructure.Persistence.Migrations
                     b.ToTable("SeriesVersions", (string)null);
                 });
 
+            modelBuilder.Entity("Bigarr.Domain.Tv.SeriesVersionOrderSeason", b =>
+                {
+                    b.Property<int>("VersionId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int>("SeasonNumber")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<bool>("KeepReleaseGroups")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("PinnedReleaseGroup")
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("VersionId", "SeasonNumber");
+
+                    b.ToTable("SeriesVersionOrderSeasons", (string)null);
+                });
+
             modelBuilder.Entity("Bigarr.Domain.Tv.SeriesVersionSeason", b =>
                 {
                     b.Property<int>("VersionId")
@@ -5070,6 +5089,17 @@ namespace Bigarr.Api.Infrastructure.Persistence.Migrations
                     b.Navigation("Series");
                 });
 
+            modelBuilder.Entity("Bigarr.Domain.Tv.SeriesVersionOrderSeason", b =>
+                {
+                    b.HasOne("Bigarr.Domain.Tv.SeriesVersion", "Version")
+                        .WithMany("OrderSeasons")
+                        .HasForeignKey("VersionId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Version");
+                });
+
             modelBuilder.Entity("Bigarr.Domain.Tv.SeriesVersionSeason", b =>
                 {
                     b.HasOne("Bigarr.Domain.Tv.Season", "Season")
@@ -5275,6 +5305,8 @@ namespace Bigarr.Api.Infrastructure.Persistence.Migrations
                     b.Navigation("Episodes");
 
                     b.Navigation("Files");
+
+                    b.Navigation("OrderSeasons");
 
                     b.Navigation("Seasons");
                 });

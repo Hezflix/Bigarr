@@ -61,6 +61,8 @@ public sealed class BigarrDbContext : DbContext
 
     public DbSet<SeriesVersionSeason> SeriesVersionSeasons => Set<SeriesVersionSeason>();
 
+    public DbSet<SeriesVersionOrderSeason> SeriesVersionOrderSeasons => Set<SeriesVersionOrderSeason>();
+
     public DbSet<Episode> Episodes => Set<Episode>();
 
     public DbSet<EpisodeTarget> EpisodeTargets => Set<EpisodeTarget>();
