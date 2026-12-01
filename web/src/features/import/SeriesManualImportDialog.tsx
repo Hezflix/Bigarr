@@ -120,10 +120,10 @@ export function SeriesManualImportDialog({ grabId, path: initialPath, seriesId, 
   const counter = useImportProgress()
   const run = useMutation({
     mutationFn: () => seriesFiles.import(items, mode === 'default' ? null : mode, counter.begin(items.length)),
-    onSettled: () => counter.end(),
     onSuccess: async (outcome) => {
       setResults(outcome)
       const ok = outcome.filter((r) => r.imported).length
+      counter.finish(ok)
       if (ok > 0) toast.success(t('seriesImport.importedCount', { count: ok }))
       for (const r of outcome.filter((r) => !r.imported)) toast.error(t('manualImport.failed', { reason: r.reason }))
       await queryClient.invalidateQueries({ queryKey: ['queue'] })
@@ -131,7 +131,10 @@ export function SeriesManualImportDialog({ grabId, path: initialPath, seriesId, 
       await queryClient.invalidateQueries({ queryKey: ['seriesFiles'] })
       await queryClient.invalidateQueries({ queryKey: ['episodes'] })
     },
-    onError: (e) => toast.error(e instanceof ApiError ? e.message : t('manualImport.importFailed')),
+    onError: (e) => {
+      counter.end()
+      toast.error(e instanceof ApiError ? e.message : t('manualImport.importFailed'))
+    },
   })
 
   const update = (filePath: string, patch: Partial<Selection>) => setSelections((s) => ({ ...s, [filePath]: { ...s[filePath], ...patch } }))

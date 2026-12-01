@@ -1,7 +1,7 @@
-import { type FormEvent, type ReactNode, useRef, useState } from 'react'
+import { type FormEvent, type ReactNode, useEffect, useRef, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { cn } from 'cn'
-import { Loader2Icon } from 'lucide-react'
+import { CheckIcon, Loader2Icon } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { PathPicker } from '@/components/PathPicker'
 import { QualitySelect } from '@/components/QualitySelect'
@@ -188,13 +188,14 @@ export function ImportFooter({
   defaultMode: TransferMode | undefined
   count: number
   running: boolean
-  /** While running: the files done out of those sent. */
-  progress?: { done: number; total: number } | null
+  /** From the click until a moment after the response: the files done out of those sent, then how many went in. */
+  progress?: ImportProgress | null
   onRun: () => void
   onClose: () => void
   runTestId: string
 }) {
   const { t } = useTranslation()
+  const busy = running || !!progress
   return (
     <DialogFooter className="items-center gap-2 sm:justify-between">
       <div className="flex items-center gap-2">
@@ -219,9 +220,15 @@ export function ImportFooter({
         <Button type="button" variant="ghost" onClick={onClose}>
           {t('common.close')}
         </Button>
-        <Button type="button" onClick={onRun} disabled={count === 0 || running} data-testid={runTestId} aria-busy={running}>
-          {running && <Loader2Icon className="animate-spin" />}
-          {!running ? t('manualImport.importCount', { count }) : progress ? t('manualImport.importingProgress', progress) : t('manualImport.importing')}
+        <Button type="button" onClick={onRun} disabled={count === 0 || busy} data-testid={runTestId} aria-busy={busy && progress?.stage !== 'done'}>
+          {progress?.stage === 'done' ? <CheckIcon /> : busy && <Loader2Icon className="animate-spin" />}
+          {progress?.stage === 'done'
+            ? t('manualImport.importedProgress', { done: progress.imported, total: progress.total })
+            : progress
+              ? t('manualImport.importingProgress', { done: progress.done, total: progress.total })
+              : running
+                ? t('manualImport.importing')
+                : t('manualImport.importCount', { count })}
         </Button>
       </div>
     </DialogFooter>
@@ -237,16 +244,26 @@ const newProgressId = () => {
   return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`
 }
 
+/** Where the button is: counting files, holding n/n a moment once the response is in, then saying how many went in. */
+export type ImportStage = 'running' | 'complete' | 'done'
+
+export type ImportProgress = { stage: ImportStage; done: number; total: number; imported: number }
+
+/** How long the button holds n/n, then "Imported", before it offers the import again. */
+const completeMs = 700
+const doneMs = 2500
+
 /**
  * The counter on the import button: `begin` names the import about to be sent, the server counts its files under
- * that id, and this polls the count until `end`. The total is the number sent, so the button reads 0/n at once.
+ * that id, and this polls the count until `finish` (or `end` on an error). The total is the number sent, so the
+ * button reads 0/n at once; after the response it shows n/n, then how many files were imported.
  */
 export function useImportProgress() {
-  const [run, setRun] = useState<{ id: string; total: number } | null>(null)
+  const [run, setRun] = useState<{ id: string; total: number; stage: ImportStage; imported: number } | null>(null)
   const poll = useQuery({
     queryKey: ['manualImportProgress', run?.id],
     queryFn: () => manualImport.progress(run?.id ?? ''),
-    enabled: run !== null,
+    enabled: run?.stage === 'running',
     refetchInterval: 500,
     refetchIntervalInBackground: true,
     retry: false,
@@ -255,14 +272,24 @@ export function useImportProgress() {
   // The server forgets the import once its last file is through, a moment before the response arrives: keep the last count.
   const last = useRef(0)
   if (poll.data) last.current = Math.max(last.current, poll.data.done)
+
+  const stage = run?.stage
+  useEffect(() => {
+    if (stage === 'running' || stage === undefined) return
+    const timer = setTimeout(() => setRun((r) => (r === null ? null : r.stage === 'complete' ? { ...r, stage: 'done' } : null)), stage === 'complete' ? completeMs : doneMs)
+    return () => clearTimeout(timer)
+  }, [stage])
+
   return {
     begin: (total: number) => {
       const id = newProgressId()
       last.current = 0
-      setRun({ id, total })
+      setRun({ id, total, stage: 'running', imported: 0 })
       return id
     },
+    /** The response is in: every file went through, `imported` of them into the library. */
+    finish: (imported: number) => setRun((r) => (r === null ? null : { ...r, stage: 'complete', imported })),
     end: () => setRun(null),
-    progress: run ? { done: Math.min(last.current, run.total), total: run.total } : null,
+    progress: run ? ({ stage: run.stage, done: run.stage === 'running' ? Math.min(last.current, run.total) : run.total, total: run.total, imported: run.imported } satisfies ImportProgress) : null,
   }
 }

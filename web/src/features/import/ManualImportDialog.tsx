@@ -79,10 +79,10 @@ export function ManualImportDialog({ grabId, path: initialPath, movieId: forMovi
   const counter = useImportProgress()
   const run = useMutation({
     mutationFn: () => manualImport.import(items, mode === 'default' ? null : mode, counter.begin(items.length)),
-    onSettled: () => counter.end(),
     onSuccess: async (outcome) => {
       setResults(outcome)
       const ok = outcome.filter((r) => r.imported).length
+      counter.finish(ok)
       if (ok > 0) toast.success(t('manualImport.importCount', { count: ok }))
       for (const r of outcome.filter((r) => !r.imported)) toast.error(t('manualImport.failed', { reason: r.reason }))
       await queryClient.invalidateQueries({ queryKey: ['queue'] })
@@ -91,7 +91,10 @@ export function ManualImportDialog({ grabId, path: initialPath, movieId: forMovi
       await queryClient.invalidateQueries({ queryKey: ['unmapped'] })
       await queryClient.invalidateQueries({ queryKey: ['rootFolders'] })
     },
-    onError: (e) => toast.error(e instanceof ApiError ? e.message : t('manualImport.importFailed')),
+    onError: (e) => {
+      counter.end()
+      toast.error(e instanceof ApiError ? e.message : t('manualImport.importFailed'))
+    },
   })
 
   const update = (filePath: string, patch: Partial<Selection>) => setSelections((s) => ({ ...s, [filePath]: { ...s[filePath], ...patch } }))

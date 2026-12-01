@@ -1429,6 +1429,7 @@
     "importCount_other": "Import {{count}} files",
     "importing": "Importing…",
     "importingProgress": "Importing {{done}}/{{total}}",
+    "importedProgress": "Imported {{done}}/{{total}}",
     "imported": "Imported → {{path}}",
     "failed": "Failed: {{reason}}",
     "importFailed": "The import request failed.",
