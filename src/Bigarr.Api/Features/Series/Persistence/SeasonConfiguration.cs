@@ -37,3 +37,17 @@ public sealed class SeriesVersionSeasonConfiguration : IEntityTypeConfiguration<
             .OnDelete(DeleteBehavior.Cascade);
     }
 }
+
+public sealed class SeriesVersionOrderSeasonConfiguration : IEntityTypeConfiguration<SeriesVersionOrderSeason>
+{
+    public void Configure(EntityTypeBuilder<SeriesVersionOrderSeason> builder)
+    {
+        builder.ToTable("SeriesVersionOrderSeasons");
+        builder.HasKey(s => new { s.VersionId, s.SeasonNumber });
+
+        builder.HasOne(s => s.Version)
+            .WithMany(v => v.OrderSeasons)
+            .HasForeignKey(s => s.VersionId)
+            .OnDelete(DeleteBehavior.Cascade);
+    }
+}

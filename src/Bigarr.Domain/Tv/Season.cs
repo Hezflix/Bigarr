@@ -47,3 +47,24 @@ public sealed class SeriesVersionSeason
     /// </summary>
     public string? PinnedReleaseGroup { get; set; }
 }
+
+/// <summary>
+/// "Align season" settings of a season of the series' other order (<see cref="Series.Ordering"/> other than TVDB), for
+/// one version: the order's seasons have no <see cref="Season"/> row, so <see cref="SeriesVersionSeason"/> cannot hold
+/// them. Kept for the order in use only: switching the order (or undoing a switch) drops them.
+/// </summary>
+public sealed class SeriesVersionOrderSeason
+{
+    public int VersionId { get; set; }
+
+    public SeriesVersion Version { get; set; } = null!;
+
+    /// <summary>The season's number in the order (<see cref="Episode.OrderSeasonNumber"/>).</summary>
+    public int SeasonNumber { get; set; }
+
+    /// <inheritdoc cref="SeriesVersionSeason.KeepReleaseGroups"/>
+    public bool KeepReleaseGroups { get; set; }
+
+    /// <inheritdoc cref="SeriesVersionSeason.PinnedReleaseGroup"/>
+    public string? PinnedReleaseGroup { get; set; }
+}

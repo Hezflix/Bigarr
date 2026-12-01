@@ -328,7 +328,10 @@ switch, holding the previous numbers and every file move.
 
 Invariants: only the latest change can be undone, once; a journaled move is a move that happened; an apply and its
 journal are saved together with the new paths. Apply and undo switch the order even when no file could be moved (the
-mount is offline): by design.
+mount is offline): by design. Apply and undo also drop the "Align season" settings of the order's seasons
+(`SeriesVersionOrderSeason`: pin, "keep as is"), saved with the rest: the seasons are numbered anew. In another order
+than TVDB's, alignment works on the order's seasons (`Episode.AlignmentSeasonNumber`); an episode the order lacks
+belongs to no season and is never aligned.
 
 The preview's `OrderFileStatus` (`Move`, `Unchanged`, `Unmatched`, `Conflict`) is computed, never stored.
 

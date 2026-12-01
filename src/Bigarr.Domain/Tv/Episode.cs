@@ -113,6 +113,16 @@ public sealed class Episode
 
     public int? DisplayAbsoluteNumber(EpisodeOrder ordering) => ordering != EpisodeOrder.Tvdb && InOrder ? OrderAbsoluteNumber ?? AbsoluteEpisodeNumber : AbsoluteEpisodeNumber;
 
+    /// <summary>
+    /// The season whose release group this episode's file follows ("Align season"): the season on screen. In another
+    /// order an episode it has no counterpart for belongs to none (-1), like a special it never takes a group.
+    /// </summary>
+    public int AlignmentSeasonNumber(EpisodeOrder ordering) => AlignmentSeasonNumber(ordering, SeasonNumber, OrderSeasonNumber, OrderEpisodeNumber);
+
+    /// <inheritdoc cref="AlignmentSeasonNumber(EpisodeOrder)"/>
+    public static int AlignmentSeasonNumber(EpisodeOrder ordering, int seasonNumber, int? orderSeasonNumber, int? orderEpisodeNumber) =>
+        ordering == EpisodeOrder.Tvdb ? seasonNumber : orderSeasonNumber is { } season && orderEpisodeNumber is not null ? season : -1;
+
     public bool IsSpecial => SeasonNumber == 0;
 
     /// <summary>Aired (or airing) at <paramref name="now"/>. Without a date an episode is not considered aired.</summary>

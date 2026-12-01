@@ -74,7 +74,7 @@ public static class ReleaseRanking
             return null;
         }
 
-        var group = covered.SeasonGroups[covered.Slots[0].SeasonNumber];
+        var group = covered.SeasonGroups[covered.Slots[0].GroupSeason];
         if (Bigarr.Decision.SeasonGroups.Realigns(releaseGroup(chosen), covered))
         {
             return new Downloads.SeasonGroupChoice(group, true);

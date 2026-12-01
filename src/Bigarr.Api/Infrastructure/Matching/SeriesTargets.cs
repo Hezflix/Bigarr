@@ -57,9 +57,9 @@ public sealed class SeriesTargets
             .ToDictionary(v => v.Key, v => GroupsOf(v));
         _pinnedGroups = series.Versions.ToDictionary(
             v => v.Id,
-            v => (IReadOnlyDictionary<int, string>)v.Seasons
-                .Where(s => s.Season is { SeasonNumber: > 0 } && !string.IsNullOrWhiteSpace(s.PinnedReleaseGroup))
-                .ToDictionary(s => s.Season.SeasonNumber, s => s.PinnedReleaseGroup!.Trim()));
+            v => (IReadOnlyDictionary<int, string>)AlignmentSettings(v)
+                .Where(s => s.SeasonNumber > 0 && !string.IsNullOrWhiteSpace(s.Pinned))
+                .ToDictionary(s => s.SeasonNumber, s => s.Pinned!.Trim()));
         _seasonGroups = series.Versions.ToDictionary(
             v => v.Id,
             v => (IReadOnlyDictionary<int, string>)MajorityGroupsOf(v.Id)
@@ -88,9 +88,22 @@ public sealed class SeriesTargets
     public IReadOnlyDictionary<int, string> PinnedGroupsOf(int versionId) =>
         _pinnedGroups.GetValueOrDefault(versionId) ?? new Dictionary<int, string>();
 
-    /// <summary>The slots of one season of a version, in episode order (film-owned specials have none).</summary>
+    /// <summary>
+    /// The slots of one season of a version (<see cref="EpisodeSlot.GroupSeason"/>: the series' other order's when it uses
+    /// one), in episode order (film-owned specials have none).
+    /// </summary>
     public List<EpisodeSlot> SeasonSlots(int versionId, int seasonNumber) =>
-        _slots.Values.Where(s => ((EpisodeTarget)s.Target).VersionId == versionId && s.SeasonNumber == seasonNumber).OrderBy(s => s.EpisodeNumber).ToList();
+        _slots.Values.Where(s => ((EpisodeTarget)s.Target).VersionId == versionId && s.GroupSeason == seasonNumber)
+            .OrderBy(s => s.SeasonNumber).ThenBy(s => s.EpisodeNumber).ToList();
+
+    /// <summary>
+    /// The "Align season" settings of a version, by the season they apply to: TVDB's seasons, or the seasons of the
+    /// series' other order when it uses one.
+    /// </summary>
+    private IEnumerable<(int SeasonNumber, bool Keep, string? Pinned)> AlignmentSettings(SeriesVersion version) =>
+        Series.Ordering == EpisodeOrder.Tvdb
+            ? version.Seasons.Where(s => s.Season is not null).Select(s => (s.Season.SeasonNumber, s.KeepReleaseGroups, s.PinnedReleaseGroup))
+            : version.OrderSeasons.Select(s => (s.SeasonNumber, s.KeepReleaseGroups, s.PinnedReleaseGroup));
 
     /// <summary>The release group of each file of the slots, as <see cref="SeasonGroups.Of"/> counts them.</summary>
     public static IEnumerable<string?> FileGroups(IEnumerable<EpisodeSlot> slots) =>
@@ -101,7 +114,7 @@ public sealed class SeriesTargets
     private static IReadOnlyDictionary<int, string> GroupsOf(IEnumerable<EpisodeSlot> slots)
     {
         var groups = new Dictionary<int, string>();
-        foreach (var season in slots.Where(s => s.File is not null && s.SeasonNumber > 0).GroupBy(s => s.SeasonNumber))
+        foreach (var season in slots.Where(s => s.File is not null && s.GroupSeason > 0).GroupBy(s => s.GroupSeason))
         {
             if (SeasonGroups.Of(season.Key, FileGroups(season)) is { } group)
             {
@@ -160,7 +173,7 @@ public sealed class SeriesTargets
             return new HashSet<int>();
         }
 
-        var kept = version.Seasons.Where(s => s.KeepReleaseGroups && s.Season is not null).Select(s => s.Season.SeasonNumber).ToHashSet();
+        var kept = AlignmentSettings(version).Where(s => s.Keep).Select(s => s.SeasonNumber).ToHashSet();
         return SeasonGroupsOf(versionId).Keys.Where(n => !kept.Contains(n)).ToHashSet();
     }
 
@@ -169,7 +182,7 @@ public sealed class SeriesTargets
 
     /// <summary>"Keep as is" on that season of the version.</summary>
     public bool KeepsReleaseGroups(int versionId, int seasonNumber) =>
-        Series.Versions.FirstOrDefault(v => v.Id == versionId)?.Seasons.Any(s => s.KeepReleaseGroups && s.Season?.SeasonNumber == seasonNumber) ?? false;
+        Series.Versions.FirstOrDefault(v => v.Id == versionId) is { } version && AlignmentSettings(version).Any(s => s.Keep && s.SeasonNumber == seasonNumber);
 
     /// <summary>The automatic alignment gave up on this off-group file (<see cref="SeasonGroups.GaveUp"/>).</summary>
     public bool AlignmentGaveUp(EpisodeSlot slot)
@@ -222,7 +235,7 @@ public sealed class SeriesTargets
             var auto = AutoAlignSeasons(version.Id);
             var alignSeasons = manual.Union(auto).ToHashSet();
             var givenUp = present
-                .Where(s => auto.Contains(s.SeasonNumber) && !manual.Contains(s.SeasonNumber) && AlignmentGaveUp(s))
+                .Where(s => auto.Contains(s.GroupSeason) && !manual.Contains(s.GroupSeason) && AlignmentGaveUp(s))
                 .Select(s => s.EpisodeId)
                 .ToHashSet();
             contexts.Add(new TargetContext(
@@ -266,6 +279,7 @@ public sealed class SeriesTargetsFactory(BigarrDbContext db, CustomFormatScorer 
             .Include(s => s.Versions).ThenInclude(v => v.QualityProfile).ThenInclude(p => p.FormatScores)
             .Include(s => s.Versions).ThenInclude(v => v.Episodes).ThenInclude(t => t.EpisodeFile!).ThenInclude(f => f.Quality)
             .Include(s => s.Versions).ThenInclude(v => v.Seasons).ThenInclude(vs => vs.Season)
+            .Include(s => s.Versions).ThenInclude(v => v.OrderSeasons)
             .AsSplitQuery();
 
     public async Task<SeriesTargets?> LoadAsync(int seriesId, CancellationToken ct)
@@ -404,6 +418,7 @@ public sealed class SeriesTargetsFactory(BigarrDbContext db, CustomFormatScorer 
                         active.Contains(target.Id))
                     {
                         FileEpisodeIds = existing is { IsPick: false } && target.EpisodeFileId is { } fileId ? fileEpisodes[fileId].ToList() : [],
+                        GroupSeason = episode.AlignmentSeasonNumber(show.Ordering),
                     };
                 }
             }

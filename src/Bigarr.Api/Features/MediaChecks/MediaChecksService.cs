@@ -1,5 +1,6 @@
 using Bigarr.Api.Infrastructure.Persistence;
 using Bigarr.Domain.Movies;
+using Bigarr.Domain.Tv;
 using Microsoft.EntityFrameworkCore;
 
 namespace Bigarr.Api.Features.MediaChecks;
@@ -37,7 +38,7 @@ public sealed class MediaChecksService(BigarrDbContext db, TimeProvider time)
             .Where(s => s.Buckets.Count > 1)
             .ToList();
 
-        var series = await SeriesAsync(mixed.Select(s => s.Key.VersionId), ct);
+        var series = await SeriesAsync(mixed.Select(s => s.Key.VersionId), orderNumbers: true, ct);
         var items = mixed
             .Select(s => new SeasonMixResponse(series[s.Key.VersionId], s.Key.SeasonNumber, s.Buckets))
             .OrderBy(i => i.Series, SeriesOrder.Instance).ThenBy(i => i.SeasonNumber)
@@ -55,7 +56,7 @@ public sealed class MediaChecksService(BigarrDbContext db, TimeProvider time)
             .Where(s => s.Buckets.Count(b => b.Value is not null) > 1)
             .ToList();
 
-        var series = await SeriesAsync(mixed.Select(s => s.Key.VersionId), ct);
+        var series = await SeriesAsync(mixed.Select(s => s.Key.VersionId), orderNumbers: true, ct);
         var items = mixed
             .Select(s => new SeasonMixResponse(series[s.Key.VersionId], s.Key.SeasonNumber, s.Buckets))
             .OrderBy(i => i.Series, SeriesOrder.Instance).ThenBy(i => i.SeasonNumber)
@@ -78,7 +79,7 @@ public sealed class MediaChecksService(BigarrDbContext db, TimeProvider time)
             .Where(v => v.Seasons.Select(s => s.Codecs[0].Value).Distinct(StringComparer.Ordinal).Count() > 1)
             .ToList();
 
-        var series = await SeriesAsync(mixed.Select(v => v.VersionId), ct);
+        var series = await SeriesAsync(mixed.Select(v => v.VersionId), orderNumbers: true, ct);
         var items = mixed
             .Select(v => new SeriesCodecMixResponse(series[v.VersionId], v.Seasons))
             .OrderBy(i => i.Series, SeriesOrder.Instance)
@@ -119,7 +120,7 @@ public sealed class MediaChecksService(BigarrDbContext db, TimeProvider time)
             .Where(s => s.Missing.Count > 0)
             .ToList();
 
-        var series = await SeriesAsync(gaps.Select(g => g.Key.VersionId), ct);
+        var series = await SeriesAsync(gaps.Select(g => g.Key.VersionId), orderNumbers: false, ct);
         var items = gaps
             .Select(g => new SeasonGapResponse(series[g.Key.VersionId], g.Key.SeasonNumber, g.Missing, g.Present))
             .OrderBy(i => i.Series, SeriesOrder.Instance).ThenBy(i => i.SeasonNumber)
@@ -193,24 +194,48 @@ public sealed class MediaChecksService(BigarrDbContext db, TimeProvider time)
             .OrderByDescending(b => b.Files).ThenBy(b => b.Value is null).ThenBy(b => b.Value, StringComparer.OrdinalIgnoreCase)
             .ToList();
 
-    /// <summary>Every episode file outside the specials, with its codec family and the episodes it holds.</summary>
+    /// <summary>
+    /// Every episode file outside the specials, with its codec family and the episodes it holds, by the season and
+    /// numbers on screen: those of the series' other order when it uses one ("Align season" works on them), where a
+    /// file of an episode the order lacks is left out.
+    /// </summary>
     private async Task<List<FileRow>> FilesAsync(CancellationToken ct)
     {
         var rows = await db.EpisodeFiles.AsNoTracking()
-            .Where(f => f.SeasonNumber > 0)
+            .Where(f => f.SeasonNumber > 0 || f.Version.Series.Ordering != EpisodeOrder.Tvdb)
             .Select(f => new
             {
                 f.VersionId,
                 f.SeasonNumber,
+                f.Version.Series.Ordering,
                 f.MediaInfo,
                 f.ReleaseGroup,
-                Episodes = f.Episodes.Select(t => new FileEpisode(t.EpisodeId, t.Episode.EpisodeNumber)).ToList(),
+                Episodes = f.Episodes.Select(t => new { t.EpisodeId, t.Episode.SeasonNumber, t.Episode.EpisodeNumber, t.Episode.OrderSeasonNumber, t.Episode.OrderEpisodeNumber }).ToList(),
             })
             .ToListAsync(ct);
-        return rows.Select(r => new FileRow(r.VersionId, r.SeasonNumber, CodecFamily(r.MediaInfo?.VideoCodec), r.ReleaseGroup?.Trim(), r.Episodes)).ToList();
+        return rows
+            .Select(r =>
+            {
+                if (r.Ordering == EpisodeOrder.Tvdb)
+                {
+                    return new FileRow(r.VersionId, r.SeasonNumber, CodecFamily(r.MediaInfo?.VideoCodec), r.ReleaseGroup?.Trim(), r.Episodes.Select(e => new FileEpisode(e.EpisodeId, e.EpisodeNumber)).ToList());
+                }
+
+                var episodes = r.Episodes.Where(e => e.OrderSeasonNumber is not null && e.OrderEpisodeNumber is not null).OrderBy(e => e.OrderSeasonNumber).ThenBy(e => e.OrderEpisodeNumber).ToList();
+                var season = episodes.Count == 0 ? -1 : episodes[0].OrderSeasonNumber!.Value;
+                return new FileRow(
+                    r.VersionId,
+                    season,
+                    CodecFamily(r.MediaInfo?.VideoCodec),
+                    r.ReleaseGroup?.Trim(),
+                    episodes.Where(e => e.OrderSeasonNumber == season).Select(e => new FileEpisode(e.EpisodeId, e.OrderEpisodeNumber!.Value)).ToList());
+            })
+            .Where(f => f.SeasonNumber > 0)
+            .ToList();
     }
 
-    private async Task<Dictionary<int, MediaCheckSeries>> SeriesAsync(IEnumerable<int> versionIds, CancellationToken ct)
+    /// <param name="orderNumbers">The check lists seasons by the series' order (<see cref="FilesAsync"/>), not always by TVDB's.</param>
+    private async Task<Dictionary<int, MediaCheckSeries>> SeriesAsync(IEnumerable<int> versionIds, bool orderNumbers, CancellationToken ct)
     {
         var ids = versionIds.Distinct().ToList();
         if (ids.Count == 0)
@@ -220,11 +245,11 @@ public sealed class MediaChecksService(BigarrDbContext db, TimeProvider time)
 
         var rows = await db.SeriesVersions.AsNoTracking()
             .Where(v => ids.Contains(v.Id))
-            .Select(v => new { v.Id, v.SeriesId, v.Series.Title, v.Series.SortTitle, v.Series.Year, v.Series.Images, v.Name })
+            .Select(v => new { v.Id, v.SeriesId, v.Series.Title, v.Series.SortTitle, v.Series.Year, v.Series.Images, v.Name, v.Series.Ordering })
             .ToListAsync(ct);
         return rows.ToDictionary(
             r => r.Id,
-            r => new MediaCheckSeries(r.SeriesId, r.Title, r.Year, r.Images.FirstOrDefault(i => i.Type == ImageType.Poster)?.RemoteUrl, r.Id, r.Name) { SortTitle = r.SortTitle });
+            r => new MediaCheckSeries(r.SeriesId, r.Title, r.Year, r.Images.FirstOrDefault(i => i.Type == ImageType.Poster)?.RemoteUrl, r.Id, r.Name, orderNumbers && r.Ordering != EpisodeOrder.Tvdb) { SortTitle = r.SortTitle });
     }
 
     private sealed record FileRow(int VersionId, int SeasonNumber, string? Codec, string? ReleaseGroup, List<FileEpisode> Episodes);

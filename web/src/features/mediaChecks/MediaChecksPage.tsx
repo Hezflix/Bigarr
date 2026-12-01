@@ -203,7 +203,7 @@ function SeasonGapRow({ item, onSearch }: { item: SeasonGap; onSearch: (ask: Ser
           <InteractiveSearchButton
             iconOnly
             target={`${item.series.title} · ${season}`}
-            onClick={() => onSearch({ seriesId: item.series.seriesId, scope: { kind: 'season', season: item.seasonNumber, label: season } })}
+            onClick={() => onSearch({ seriesId: item.series.seriesId, scope: { kind: 'season', season: item.seasonNumber, label: season, orderSeason: item.series.orderSeasons } })}
             data-testid="media-checks-interactive"
           />
         </div>
@@ -224,7 +224,7 @@ function SeriesCodecRow({ item, onSearch }: { item: SeriesCodecMix; onSearch: (a
   const main = [...counts.entries()].sort((a, b) => b[1] - a[1])[0][0]
   const searchSeason = (seasonNumber: number) => {
     const label = t('mediaChecks.seasonLong', { number: seasonNumber })
-    onSearch({ seriesId: item.series.seriesId, scope: { kind: 'season', season: seasonNumber, label } })
+    onSearch({ seriesId: item.series.seriesId, scope: { kind: 'season', season: seasonNumber, label, orderSeason: item.series.orderSeasons } })
   }
   return (
     <>
@@ -365,7 +365,7 @@ function SeasonMixRow({ item, mode, onSearch }: { item: SeasonMix; mode: 'codec'
                   size="sm"
                   label={t('mediaChecks.searchSeason')}
                   hint={t('mediaChecks.searchSeasonHint')}
-                  onClick={() => onSearch({ seriesId: item.series.seriesId, scope: { kind: 'season', season: item.seasonNumber, label: season } })}
+                  onClick={() => onSearch({ seriesId: item.series.seriesId, scope: { kind: 'season', season: item.seasonNumber, label: season, orderSeason: item.series.orderSeasons } })}
                   data-testid="media-checks-interactive"
                 />
                 <ExpandButton open={open} onToggle={() => setOpen((o) => !o)} />

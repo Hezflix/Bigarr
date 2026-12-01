@@ -7,6 +7,7 @@ using Bigarr.Domain.Acquisition;
 using Bigarr.Domain.Library;
 using Bigarr.Domain.Movies;
 using Bigarr.Domain.Quality;
+using Bigarr.Domain.Tv;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 
@@ -133,6 +134,7 @@ public sealed class SeriesWantedService(BigarrDbContext db, CustomFormatScorer s
                 t.Version.SeriesId,
                 t.EpisodeId,
                 t.Episode.SeasonNumber,
+                Episode.AlignmentSeasonNumber(t.Version.Series.Ordering, t.Episode.SeasonNumber, t.Episode.OrderSeasonNumber, t.Episode.OrderEpisodeNumber),
                 t.Episode.EpisodeNumber,
                 t.Episode.AirDateUtc,
                 t.Version.QualityProfileId,
@@ -247,6 +249,8 @@ public sealed class SeriesWantedService(BigarrDbContext db, CustomFormatScorer s
         int SeriesId,
         int EpisodeId,
         int SeasonNumber,
+        /// <summary>The season its file's release group follows (<see cref="Episode.AlignmentSeasonNumber(EpisodeOrder)"/>).</summary>
+        int AlignSeason,
         int EpisodeNumber,
         DateTime? AirDateUtc,
         int QualityProfileId,
@@ -271,17 +275,15 @@ public sealed class SeriesWantedService(BigarrDbContext db, CustomFormatScorer s
 
         var versionIds = rows.Where(r => r.File is not null).Select(r => r.VersionId).Distinct().ToList();
         var groups = await SeasonGroupIndex.LoadAsync(db, versionIds, ct);
-        var kept = (await db.SeriesVersionSeasons.AsNoTracking()
-                .Where(s => versionIds.Contains(s.VersionId) && s.KeepReleaseGroups)
-                .Select(s => new { s.VersionId, s.Season.SeasonNumber })
-                .ToListAsync(ct))
+        var kept = (await SeasonGroupIndex.KeptAndPinnedAsync(db, versionIds, ct))
+            .Where(k => k.Keep)
             .Select(k => (k.VersionId, k.SeasonNumber))
             .ToHashSet();
         return row =>
             row.File is { } file
-            && groups.GetValueOrDefault((row.VersionId, row.SeasonNumber)).Group is { } group
+            && groups.GetValueOrDefault((row.VersionId, row.AlignSeason)).Group is { } group
             && !SeasonGroups.Same(file.ReleaseGroup, group)
-            && !kept.Contains((row.VersionId, row.SeasonNumber))
+            && !kept.Contains((row.VersionId, row.AlignSeason))
             && !SeasonGroups.GaveUp(row.FileAdded, media.AlignSeasonGroupsSince, MediaManagementConfig.SeasonAlignmentGiveUp, now)
                 ? group
                 : null;

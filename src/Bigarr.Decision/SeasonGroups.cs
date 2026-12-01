@@ -2,7 +2,7 @@ namespace Bigarr.Decision;
 
 /// <summary>
 /// One release group per season, as Sonarr users keep it by hand. A season's group is the release group with the most
-/// files in that season of a version, and only when it has at least <see cref="MinimumFiles"/> of them and no other group
+/// files in that season of a version (the season on screen: TVDB's, or the series' other order's), and only when it has at least <see cref="MinimumFiles"/> of them and no other group
 /// has as many. Specials (season 0) never have one. The group only breaks ties: quality and custom format score still
 /// decide first.
 /// </summary>
@@ -87,7 +87,7 @@ public static class SeasonGroups
             return false;
         }
 
-        return episodes.Slots.Select(s => s.SeasonNumber).Distinct()
+        return episodes.Slots.Select(s => s.GroupSeason).Distinct()
             .All(season => episodes.SeasonGroups.TryGetValue(season, out var group) && Same(group, releaseGroup));
     }
 
@@ -97,7 +97,7 @@ public static class SeasonGroups
         ArgumentNullException.ThrowIfNull(slot);
         ArgumentNullException.ThrowIfNull(episodes);
         return slot.File is { } file
-            && episodes.SeasonGroups.TryGetValue(slot.SeasonNumber, out var group)
+            && episodes.SeasonGroups.TryGetValue(slot.GroupSeason, out var group)
             && !Same(file.ReleaseGroup, group);
     }
 
@@ -124,7 +124,7 @@ public static class SeasonGroups
     {
         ArgumentNullException.ThrowIfNull(slot);
         ArgumentNullException.ThrowIfNull(episodes);
-        return episodes.AlignSeasons.Contains(slot.SeasonNumber) && !episodes.AlignGivenUp.Contains(slot.EpisodeId);
+        return episodes.AlignSeasons.Contains(slot.GroupSeason) && !episodes.AlignGivenUp.Contains(slot.EpisodeId);
     }
 
     /// <summary>An off-group file the alignment replaces: its season is being aligned and it was not given up on.</summary>
