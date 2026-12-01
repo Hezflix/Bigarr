@@ -13810,6 +13810,7 @@ export interface components {
             format?: components["schemas"]["WebhookFormat"];
             view?: null | string;
             discord?: null | components["schemas"]["DiscordSettings"];
+            media?: components["schemas"]["NotificationMedia"];
         };
         NotificationEndpointResponse: {
             /** Format: int32 */
@@ -13823,6 +13824,7 @@ export interface components {
             format: components["schemas"]["WebhookFormat"];
             view: string;
             discord: null | components["schemas"]["DiscordSettings"];
+            media: components["schemas"]["NotificationMedia"];
             /** Format: int32 */
             pendingDeliveries: number;
             /** Format: int32 */
@@ -13840,7 +13842,10 @@ export interface components {
             ignoresTags: boolean;
             sentToDiscord: boolean;
             sonarrEventType: null | string;
+            media: null | components["schemas"]["NotificationMedia"];
         };
+        /** @enum {unknown} */
+        NotificationMedia: "all" | "films" | "series";
         NowPlayingResponse: {
             servers: components["schemas"]["PlaybackServerStatus"][];
             sessions: components["schemas"]["PlaybackSessionResponse"][];

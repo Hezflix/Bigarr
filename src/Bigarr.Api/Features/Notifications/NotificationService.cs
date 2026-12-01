@@ -255,6 +255,18 @@ public sealed class NotificationService(
             return Failure.Invalid("Not sent in Sonarr's format", $"Sonarr's webhook has no counterpart for: {string.Join(", ", unsentSonarr)}.");
         }
 
+        if (!Enum.IsDefined(request.Media))
+        {
+            return Failure.Invalid("Unknown media", "The media must be all, films or series.");
+        }
+
+        var media = Media(request);
+        var unheard = media == NotificationMedia.All ? [] : (request.Events ?? []).Where(e => WebhookRouting.MediaOf(e) is { } side && side != media).ToList();
+        if (unheard.Count > 0)
+        {
+            return Failure.Invalid(media == NotificationMedia.Films ? "Not about films" : "Not about series", $"This endpoint only hears about {(media == NotificationMedia.Films ? "films" : "series")}: {string.Join(", ", unheard)}.");
+        }
+
         var unposted = request.Format == WebhookFormat.Discord ? (request.Events ?? []).Where(e => !WebhookRouting.SentToDiscord(e)).ToList() : [];
         if (unposted.Count > 0)
         {
@@ -294,7 +306,12 @@ public sealed class NotificationService(
         endpoint.Format = request.Format;
         endpoint.View = CompatView.Parse(string.IsNullOrWhiteSpace(request.View) ? "default" : request.View);
         endpoint.Discord = request.Format == WebhookFormat.Discord ? (request.Discord ?? new DiscordSettings()).Normalized() : null;
+        endpoint.Media = Media(request);
     }
+
+    /// <summary>Radarr's format only has films and Sonarr's only series: their endpoints keep hearing about both, which the format then narrows.</summary>
+    private static NotificationMedia Media(NotificationEndpointRequest request) =>
+        request.Format is WebhookFormat.Radarr or WebhookFormat.Sonarr ? NotificationMedia.All : request.Media;
 
     private async Task<Dictionary<int, DeliveryStats>> StatsAsync(List<int> endpointIds, CancellationToken ct)
     {
@@ -346,6 +363,7 @@ public sealed class NotificationService(
         endpoint.Format,
         endpoint.View.ToString(),
         endpoint.Discord,
+        endpoint.Media,
         stats?.Pending ?? 0,
         stats?.Failed ?? 0,
         stats?.LastDeliveredAt,

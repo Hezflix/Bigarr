@@ -13,6 +13,31 @@ namespace Bigarr.Api.Tests.Notifications;
 public sealed class WebhookTests
 {
     [Fact]
+    public async Task An_endpoint_keeps_films_or_series_and_refuses_events_of_the_other_side()
+    {
+        using var factory = new ConfiguredBigarrApiFactory(null, new Dictionary<string, string>());
+        var client = await ClientAsync(factory);
+
+        var types = (await client.GetFromJsonAsync<List<NotificationEventTypeResponse>>("/api/v1/notifications/events", Json))!;
+        Assert.Equal(NotificationMedia.Films, types.Single(t => t.Type == "grabbed").Media);
+        Assert.Equal(NotificationMedia.Series, types.Single(t => t.Type == "episodeGrabbed").Media);
+        Assert.Null(types.Single(t => t.Type == "requestApproved").Media);
+
+        var refused = await client.PostAsJsonAsync("/api/v1/notifications", new NotificationEndpointRequest("Films", "https://example.org/films", Events: ["grabbed", "episodeGrabbed"], Media: NotificationMedia.Films), Json);
+        Assert.Equal(HttpStatusCode.BadRequest, refused.StatusCode);
+        Assert.Contains("episodeGrabbed", await refused.Content.ReadAsStringAsync(), StringComparison.Ordinal);
+
+        var films = await client.PostAsJsonAsync("/api/v1/notifications", new NotificationEndpointRequest("Films", "https://example.org/films", Events: ["grabbed", "requestApproved"], Media: NotificationMedia.Films), Json);
+        Assert.Equal(HttpStatusCode.Created, films.StatusCode);
+        Assert.Equal(NotificationMedia.Films, (await films.Content.ReadFromJsonAsync<NotificationEndpointResponse>(Json))!.Media);
+
+        // Sonarr's format is series already: the choice is not kept.
+        var sonarr = await client.PostAsJsonAsync("/api/v1/notifications", new NotificationEndpointRequest("Sonarr", "https://example.org/sonarr", Format: WebhookFormat.Sonarr, Media: NotificationMedia.Films), Json);
+        Assert.Equal(HttpStatusCode.Created, sonarr.StatusCode);
+        Assert.Equal(NotificationMedia.All, (await sonarr.Content.ReadFromJsonAsync<NotificationEndpointResponse>(Json))!.Media);
+    }
+
+    [Fact]
     public async Task Endpoints_are_managed_tested_and_receive_the_events_they_subscribe_to()
     {
         await using var sink = await WebhookSink.StartAsync();
