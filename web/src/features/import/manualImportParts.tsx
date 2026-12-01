@@ -17,6 +17,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Skeleton } from '@/components/ui/skeleton'
 import { TableCell } from '@/components/ui/table'
 import { extraSummary } from '@/features/import/extraFiles'
+import { isPathShortcut } from '@/features/palette/keys'
 import { formatBytes } from '@/i18n'
 
 /** What the film and series manual imports share: everything about the file itself, nothing about what it is matched to. */
@@ -33,6 +34,18 @@ export function ImportPathForm({ id, path, onPath, placeholder, loading, onLoad 
     if (document.activeElement instanceof HTMLElement) document.activeElement.blur()
     if (path.trim()) onLoad(path.trim())
   }
+  // Cmd/Ctrl+L, which would go to the browser's address bar, goes to this path instead, its text selected to retype.
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      const input = document.getElementById(id)
+      if (!isPathShortcut(event) || !(input instanceof HTMLInputElement)) return
+      event.preventDefault()
+      input.focus()
+      input.select()
+    }
+    window.addEventListener('keydown', onKeyDown, true)
+    return () => window.removeEventListener('keydown', onKeyDown, true)
+  }, [id])
   return (
     <form className="flex flex-wrap items-end gap-2" onSubmit={load}>
       <div className="grid min-w-64 flex-1 gap-2">
