@@ -2,7 +2,7 @@ import { describe, expect, test } from 'bun:test'
 import type { TFunction } from 'i18next'
 import type { Episode } from '../src/api/client'
 import { canonicalEpisodeQuery, contentScore, contentTier, paletteFilter } from '../src/features/palette/filter'
-import { isPaletteShortcut, isPathShortcut, isSearchShortcut } from '../src/features/palette/keys'
+import { isImportShortcut, isPaletteShortcut, isPathShortcut, isSearchShortcut } from '../src/features/palette/keys'
 import { parseRecent, pushRecent, type RecentItem } from '../src/features/palette/recent'
 import { parseSeriesScope, seriesScopeOptions } from '../src/features/palette/seriesScopes'
 
@@ -75,6 +75,14 @@ describe('shortcuts', () => {
     expect(isPathShortcut(key('l'))).toBe(false)
     expect(isPathShortcut(key('l', { ctrlKey: true, shiftKey: true }))).toBe(false)
     expect(isPathShortcut(key('l', { metaKey: true, altKey: true }))).toBe(false)
+  })
+
+  test('Cmd+I and Ctrl+I run the import; I alone or with another modifier does not', () => {
+    expect(isImportShortcut(key('i', { metaKey: true }))).toBe(true)
+    expect(isImportShortcut(key('I', { ctrlKey: true }))).toBe(true)
+    expect(isImportShortcut(key('i'))).toBe(false)
+    expect(isImportShortcut(key('i', { ctrlKey: true, shiftKey: true }))).toBe(false)
+    expect(isImportShortcut(key('i', { metaKey: true, altKey: true }))).toBe(false)
   })
 
   test('"/" outside a field is the search shortcut', () => {
