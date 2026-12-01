@@ -2,7 +2,7 @@ import { describe, expect, test } from 'bun:test'
 import type { TFunction } from 'i18next'
 import type { Episode } from '../src/api/client'
 import { canonicalEpisodeQuery, contentScore, contentTier, paletteFilter } from '../src/features/palette/filter'
-import { isPaletteShortcut, isSearchShortcut } from '../src/features/palette/keys'
+import { isPaletteShortcut, isPathShortcut, isSearchShortcut } from '../src/features/palette/keys'
 import { parseRecent, pushRecent, type RecentItem } from '../src/features/palette/recent'
 import { parseSeriesScope, seriesScopeOptions } from '../src/features/palette/seriesScopes'
 
@@ -67,6 +67,14 @@ describe('shortcuts', () => {
     expect(isPaletteShortcut(key('k'))).toBe(false)
     expect(isPaletteShortcut(key('k', { metaKey: true, shiftKey: true }))).toBe(false)
     expect(isPaletteShortcut(key('k', { ctrlKey: true, altKey: true }))).toBe(false)
+  })
+
+  test('Cmd+L and Ctrl+L go to the path field; L alone or with another modifier does not', () => {
+    expect(isPathShortcut(key('l', { metaKey: true }))).toBe(true)
+    expect(isPathShortcut(key('L', { ctrlKey: true }))).toBe(true)
+    expect(isPathShortcut(key('l'))).toBe(false)
+    expect(isPathShortcut(key('l', { ctrlKey: true, shiftKey: true }))).toBe(false)
+    expect(isPathShortcut(key('l', { metaKey: true, altKey: true }))).toBe(false)
   })
 
   test('"/" outside a field is the search shortcut', () => {

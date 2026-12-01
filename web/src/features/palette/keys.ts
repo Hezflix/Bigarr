@@ -10,6 +10,11 @@ export function isPaletteShortcut(event: Pick<KeyboardEvent, 'key' | 'metaKey' |
   return event.key.toLowerCase() === 'k' && (event.metaKey || event.ctrlKey) && !event.altKey && !event.shiftKey
 }
 
+/** Cmd+L or Ctrl+L, the browser's "go to the address bar": a dialog with a path field takes it for that field. */
+export function isPathShortcut(event: Pick<KeyboardEvent, 'key' | 'metaKey' | 'ctrlKey' | 'altKey' | 'shiftKey'>): boolean {
+  return event.key.toLowerCase() === 'l' && (event.metaKey || event.ctrlKey) && !event.altKey && !event.shiftKey
+}
+
 /** "/" jumps to the page's search box, unless the user is already typing somewhere. */
 export function isSearchShortcut(event: Pick<KeyboardEvent, 'key' | 'metaKey' | 'ctrlKey' | 'altKey'>, target: EventTarget | null): boolean {
   return event.key === '/' && !event.metaKey && !event.ctrlKey && !event.altKey && !isEditable(target)
