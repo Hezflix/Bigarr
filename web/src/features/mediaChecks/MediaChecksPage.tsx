@@ -23,13 +23,24 @@ import {
   codecLabel,
   episodeRanges,
   isSeriesMediaCheck,
+  mainCodec,
   MIN_VOTES_CHOICES,
   nextPopularSort,
+  nextSeasonGapSort,
+  nextSeasonMixSort,
+  nextSeriesCodecSort,
   POPULAR_DEFAULT_SORT,
   type PopularSort,
   type PopularSortKey,
+  type SeasonGapSortKey,
+  type SeasonMixSortKey,
+  type SeriesCodecSortKey,
   SERIES_MEDIA_CHECKS,
+  type Sort,
   sortPopular,
+  sortSeasonGaps,
+  sortSeasonMixes,
+  sortSeriesCodecs,
   YEARS_CHOICES,
   type SeriesMediaCheck,
 } from './mediaChecksModel'
@@ -116,22 +127,28 @@ function SeasonGroups() {
   )
 }
 
+const SERIES_CODEC_COLUMNS: readonly SortColumn<SeriesCodecSortKey>[] = [
+  { key: 'series', label: 'mediaChecks.series' },
+  { key: 'seasons', label: 'mediaChecks.seasons' },
+]
+
 function SeriesCodecs() {
   const { t } = useTranslation()
   const query = useQuery({ queryKey: ['mediaChecks', 'seriesCodecs'], queryFn: mediaChecks.seriesCodecs })
   const [dialog, ask] = useSeriesSearchAsk()
+  const [sort, setSort] = useState<Sort<SeriesCodecSortKey> | null>(null)
+  const sorted = useMemo(() => sortSeriesCodecs(query.data?.items ?? [], sort), [query.data, sort])
   return (
     <CheckTable loading={query.isPending} count={query.data?.items.length} unprobed={query.data?.filesWithoutMediaInfo}>
       <Table data-testid="media-checks-table">
         <TableHeader>
           <TableRow>
-            <TableHead>{t('mediaChecks.series')}</TableHead>
-            <TableHead>{t('mediaChecks.seasons')}</TableHead>
+            <SortHeads columns={SERIES_CODEC_COLUMNS} sort={sort} onSort={(k) => setSort((s) => nextSeriesCodecSort(s, k))} />
             <TableHead className="w-0 text-right">{t('mediaChecks.actions')}</TableHead>
           </TableRow>
         </TableHeader>
         <TableBody>
-          {query.data?.items.map((item) => (
+          {sorted.map((item) => (
             <SeriesCodecRow key={item.series.versionId} item={item} onSearch={ask} />
           ))}
         </TableBody>
@@ -141,24 +158,30 @@ function SeriesCodecs() {
   )
 }
 
+const SEASON_GAP_COLUMNS: readonly SortColumn<SeasonGapSortKey>[] = [
+  { key: 'series', label: 'mediaChecks.series' },
+  { key: 'season', label: 'mediaChecks.season' },
+  { key: 'missing', label: 'mediaChecks.missing' },
+  { key: 'present', label: 'mediaChecks.present' },
+]
+
 function SeasonGaps() {
   const { t } = useTranslation()
   const query = useQuery({ queryKey: ['mediaChecks', 'seasonGaps'], queryFn: mediaChecks.seasonGaps })
   const [dialog, ask] = useSeriesSearchAsk()
+  const [sort, setSort] = useState<Sort<SeasonGapSortKey> | null>(null)
+  const sorted = useMemo(() => sortSeasonGaps(query.data?.items ?? [], sort), [query.data, sort])
   return (
     <CheckTable loading={query.isPending} count={query.data?.items.length}>
       <Table data-testid="media-checks-table">
         <TableHeader>
           <TableRow>
-            <TableHead>{t('mediaChecks.series')}</TableHead>
-            <TableHead>{t('mediaChecks.season')}</TableHead>
-            <TableHead>{t('mediaChecks.missing')}</TableHead>
-            <TableHead>{t('mediaChecks.present')}</TableHead>
+            <SortHeads columns={SEASON_GAP_COLUMNS} sort={sort} onSort={(k) => setSort((s) => nextSeasonGapSort(s, k))} />
             <TableHead className="w-0 text-right">{t('mediaChecks.actions')}</TableHead>
           </TableRow>
         </TableHeader>
         <TableBody>
-          {query.data?.items.map((item) => (
+          {sorted.map((item) => (
             <SeasonGapRow key={`${item.series.versionId}-${item.seasonNumber}`} item={item} onSearch={ask} />
           ))}
         </TableBody>
@@ -234,9 +257,7 @@ function SeasonGapRow({ item, onSearch }: { item: SeasonGap; onSearch: (ask: Ser
 function SeriesCodecRow({ item, onSearch }: { item: SeriesCodecMix; onSearch: (ask: SeriesSearchAsk) => void }) {
   const { t } = useTranslation()
   const [open, setOpen] = useState(false)
-  const counts = new Map<string, number>()
-  for (const season of item.seasons) counts.set(season.codecs[0].value ?? '', (counts.get(season.codecs[0].value ?? '') ?? 0) + 1)
-  const main = [...counts.entries()].sort((a, b) => b[1] - a[1])[0][0]
+  const main = mainCodec(item.seasons)
   const searchSeason = (seasonNumber: number) => {
     const label = t('mediaChecks.seasonLong', { number: seasonNumber })
     onSearch({ seriesId: item.series.seriesId, scope: { kind: 'season', season: seasonNumber, label, orderSeason: item.series.orderSeasons } })
@@ -315,22 +336,28 @@ function SeriesCodecRow({ item, onSearch }: { item: SeriesCodecMix; onSearch: (a
  * Codecs or groups of a season, the main one first. The codec rows open the season's interactive search, and unfold to
  * every episode with its codec and its own interactive search; the group rows open "Align season".
  */
+const SEASON_MIX_COLUMNS: readonly SortColumn<SeasonMixSortKey>[] = [
+  { key: 'series', label: 'mediaChecks.series' },
+  { key: 'season', label: 'mediaChecks.season' },
+  { key: 'split', label: 'mediaChecks.split' },
+]
+
 function SeasonMixTable({ items, mode }: { items: SeasonMix[]; mode: 'codec' | 'group' }) {
   const { t } = useTranslation()
   const [dialog, ask] = useSeriesSearchAsk()
+  const [sort, setSort] = useState<Sort<SeasonMixSortKey> | null>(null)
+  const sorted = useMemo(() => sortSeasonMixes(items, sort), [items, sort])
   return (
     <>
       <Table data-testid="media-checks-table">
         <TableHeader>
           <TableRow>
-            <TableHead>{t('mediaChecks.series')}</TableHead>
-            <TableHead>{t('mediaChecks.season')}</TableHead>
-            <TableHead>{t('mediaChecks.split')}</TableHead>
+            <SortHeads columns={SEASON_MIX_COLUMNS} sort={sort} onSort={(k) => setSort((s) => nextSeasonMixSort(s, k))} />
             <TableHead className="w-0 text-right">{t('mediaChecks.actions')}</TableHead>
           </TableRow>
         </TableHeader>
         <TableBody>
-          {items.map((item) => (
+          {sorted.map((item) => (
             <SeasonMixRow key={`${item.series.versionId}-${item.seasonNumber}`} item={item} mode={mode} onSearch={ask} />
           ))}
         </TableBody>
@@ -470,8 +497,21 @@ function ExpandButton({ open, onToggle }: { open: boolean; onToggle: () => void 
   )
 }
 
-/** The popular films table's sortable columns, in order; the numbers sit against the right edge. */
-const POPULAR_COLUMNS: { key: PopularSortKey; label: ParseKeys; right?: boolean }[] = [
+/** A sortable column: its sort key, its header, and whether it holds numbers (against the right edge). */
+type SortColumn<K extends string> = { key: K; label: ParseKeys; right?: boolean }
+
+/** A table's sortable headers, in order. */
+function SortHeads<K extends string>({ columns, sort, onSort }: { columns: readonly SortColumn<K>[]; sort: Sort<K> | null; onSort: (key: K) => void }) {
+  const { t } = useTranslation()
+  return columns.map(({ key, label, right }) => (
+    <SortableHead key={key} column={key} sort={sort} onSort={onSort} className={right ? 'text-right' : undefined} title={t('mediaChecks.sortBy', { column: t(label) })} testIdPrefix="media-checks-sort">
+      {t(label)}
+    </SortableHead>
+  ))
+}
+
+/** The popular films table's sortable columns, in order. */
+const POPULAR_COLUMNS: readonly SortColumn<PopularSortKey>[] = [
   { key: 'title', label: 'mediaChecks.film' },
   { key: 'version', label: 'mediaChecks.version' },
   { key: 'codec', label: 'mediaChecks.codec' },
@@ -499,11 +539,7 @@ function PopularFilms() {
         <Table data-testid="media-checks-table">
           <TableHeader>
             <TableRow>
-              {POPULAR_COLUMNS.map(({ key, label, right }) => (
-                <SortableHead key={key} column={key} sort={sort} onSort={(k) => setSort((s) => nextPopularSort(s, k))} className={right ? 'text-right' : undefined} title={t('mediaChecks.sortBy', { column: t(label) })} testIdPrefix="media-checks-sort">
-                  {t(label)}
-                </SortableHead>
-              ))}
+              <SortHeads columns={POPULAR_COLUMNS} sort={sort} onSort={(k) => setSort((s) => nextPopularSort(s, k))} />
               <TableHead className="w-0 text-right">{t('mediaChecks.actions')}</TableHead>
             </TableRow>
           </TableHeader>

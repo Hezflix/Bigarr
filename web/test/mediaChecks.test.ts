@@ -1,5 +1,21 @@
 import { describe, expect, test } from 'bun:test'
-import { codecLabel, episodeRanges, isSeriesMediaCheck, nextPopularSort, POPULAR_DEFAULT_SORT, type PopularSortable, sortPopular } from '../src/features/mediaChecks/mediaChecksModel'
+import {
+  codecLabel,
+  episodeRanges,
+  isSeriesMediaCheck,
+  mainCodec,
+  nextPopularSort,
+  nextSeasonGapSort,
+  nextSeasonMixSort,
+  oddFiles,
+  oddSeasons,
+  POPULAR_DEFAULT_SORT,
+  type PopularSortable,
+  sortPopular,
+  sortSeasonGaps,
+  sortSeasonMixes,
+  sortSeriesCodecs,
+} from '../src/features/mediaChecks/mediaChecksModel'
 
 describe('media checks', () => {
   test('folds following episodes into ranges', () => {
@@ -66,5 +82,48 @@ describe('popular films sort', () => {
     expect(nextPopularSort(POPULAR_DEFAULT_SORT, 'title')).toEqual({ key: 'title', direction: 'asc' })
     expect(nextPopularSort(POPULAR_DEFAULT_SORT, 'size')).toEqual({ key: 'size', direction: 'desc' })
     expect(nextPopularSort(POPULAR_DEFAULT_SORT, 'quality')).toEqual({ key: 'quality', direction: 'desc' })
+  })
+})
+
+describe('series media checks sort', () => {
+  const series = (title: string, year = 2010) => ({ title, year, versionName: '1080p' })
+  const bucket = (value: string, files: number) => ({ value, files })
+
+  test('keeps the API order until a header is clicked', () => {
+    const items = [{ series: series('B'), seasonNumber: 1, buckets: [] }, { series: series('A'), seasonNumber: 1, buckets: [] }]
+    expect(sortSeasonMixes(items, null).map((i) => i.series.title)).toEqual(['B', 'A'])
+    expect(nextSeasonMixSort(null, 'split')).toEqual({ key: 'split', direction: 'desc' })
+    expect(nextSeasonMixSort(null, 'series')).toEqual({ key: 'series', direction: 'asc' })
+  })
+
+  test('sorts mixed seasons on the files outside the main value, then by series and season', () => {
+    const items = [
+      { series: series('B'), seasonNumber: 2, buckets: [bucket('h265', 8), bucket('h264', 2)] },
+      { series: series('A'), seasonNumber: 1, buckets: [bucket('h265', 5), bucket('h264', 3), bucket('AV1', 2)] },
+      { series: series('A'), seasonNumber: 3, buckets: [bucket('h264', 9), bucket('h265', 2)] },
+    ]
+    const key = (i: (typeof items)[number]) => `${i.series.title}${i.seasonNumber}`
+    expect(sortSeasonMixes(items, { key: 'split', direction: 'desc' }).map(key)).toEqual(['A1', 'A3', 'B2'])
+    expect(sortSeasonMixes(items, { key: 'split', direction: 'asc' }).map(key)).toEqual(['A3', 'B2', 'A1'])
+    expect(sortSeasonMixes(items, { key: 'season', direction: 'desc' }).map(key)).toEqual(['A3', 'B2', 'A1'])
+    expect(oddFiles(items[1].buckets)).toBe(5)
+  })
+
+  test('counts the seasons outside the series main codec', () => {
+    const season = (codec: string) => ({ codecs: [{ value: codec }] })
+    const mostlyHevc = { series: series('Mostly HEVC'), seasons: [season('h265'), season('h265'), season('h264')] }
+    const half = { series: series('Half'), seasons: [season('h264'), season('h264'), season('h265'), season('h265'), season('AV1')] }
+    expect(mainCodec(mostlyHevc.seasons)).toBe('h265')
+    expect(oddSeasons(mostlyHevc.seasons)).toBe(1)
+    expect(oddSeasons(half.seasons)).toBe(3)
+    expect(sortSeriesCodecs([mostlyHevc, half], { key: 'seasons', direction: 'desc' }).map((i) => i.series.title)).toEqual(['Half', 'Mostly HEVC'])
+    expect(sortSeriesCodecs([mostlyHevc, half], { key: 'series', direction: 'asc' }).map((i) => i.series.title)).toEqual(['Half', 'Mostly HEVC'])
+  })
+
+  test('sorts season gaps on the missing and present counts', () => {
+    const gap = (title: string, missing: number, present: number) => ({ series: series(title), seasonNumber: 1, missing: Array(missing).fill(0), present: Array.from({ length: present }, (_, i) => i + 1) })
+    const items = [gap('A', 1, 10), gap('B', 4, 2), gap('C', 2, 6)]
+    expect(sortSeasonGaps(items, nextSeasonGapSort(null, 'missing')).map((i) => i.series.title)).toEqual(['B', 'C', 'A'])
+    expect(sortSeasonGaps(items, nextSeasonGapSort(null, 'present')).map((i) => i.series.title)).toEqual(['A', 'C', 'B'])
   })
 })
