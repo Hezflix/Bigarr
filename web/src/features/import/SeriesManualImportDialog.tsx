@@ -51,6 +51,12 @@ export function SeriesManualImportDialog({ grabId, path: initialPath, seriesId, 
   const queryClient = useQueryClient()
   const [path, setPath] = useState(initialPath ?? '')
   const [loadedPath, setLoadedPath] = useState<string | null>(initialPath ?? null)
+  // Each Load lists the folder again, the same path included: after an import its files have moved or been replaced.
+  const [loads, setLoads] = useState(0)
+  const load = (p: string) => {
+    setLoadedPath(p)
+    setLoads((n) => n + 1)
+  }
   const [selections, setSelections] = useState<Record<string, Selection>>({})
   const [batch, setBatch] = useState<Batch>({ seriesId: null, versionId: null })
   // Rows whose series or version the user opened ("other…") while still equal to the bar's.
@@ -60,7 +66,7 @@ export function SeriesManualImportDialog({ grabId, path: initialPath, seriesId, 
   const lastTicked = useRef<string | null>(null)
 
   const listing = useQuery({
-    queryKey: ['seriesManualImport', grabId ?? null, grabId ? null : loadedPath, seriesId ?? null],
+    queryKey: ['seriesManualImport', grabId ?? null, grabId ? null : loadedPath, seriesId ?? null, loads],
     queryFn: () => seriesFiles.list(grabId ? { grabId } : { path: loadedPath ?? '', seriesId }),
     enabled: !!grabId || !!loadedPath,
     retry: false,
@@ -226,7 +232,7 @@ export function SeriesManualImportDialog({ grabId, path: initialPath, seriesId, 
           <DialogDescription>{t('seriesImport.hint')}</DialogDescription>
         </DialogHeader>
 
-        {!grabId && <ImportPathForm id="smi-path" path={path} onPath={setPath} placeholder={t('seriesImport.pathPlaceholder')} loading={listing.isFetching} onLoad={setLoadedPath} />}
+        {!grabId && <ImportPathForm id="smi-path" path={path} onPath={setPath} placeholder={t('seriesImport.pathPlaceholder')} loading={listing.isFetching} onLoad={load} />}
 
         <ImportListingState fetching={listing.isFetching} error={listing.error} empty={!!listing.data && files.length === 0} />
 
