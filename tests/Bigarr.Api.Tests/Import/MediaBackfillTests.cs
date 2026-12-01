@@ -213,6 +213,74 @@ public sealed class MediaBackfillTests : IDisposable
         Assert.Equal(HttpStatusCode.NotFound, (await client.PostAsJsonAsync("/api/v1/series/999999/mediainfo", new ReadSeriesMediaInfoRequest(null))).StatusCode);
     }
 
+    [Fact]
+    public async Task A_film_file_read_again_gets_its_tracks_languages_when_its_name_says_multi_or_gives_none()
+    {
+        var clock = new MutableTimeProvider(Start);
+        var reader = new FakeMediaInfoReader();
+        reader.AudioLanguages.AddRange(["French", "English"]);
+        using var factory = new BackfillApiFactory(clock, reader);
+        var files = await SeedAsync(factory, 3);
+        using (var scope = factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<BigarrDbContext>();
+            var seeded = await db.MediaFiles.OrderBy(f => f.Id).ToListAsync();
+            (seeded[0].OriginalReleaseTitle, seeded[0].Languages) = ("Backfill.Film.2026.MULTI.VFF.1080p.BluRay.x264-GRP", ["French"]);
+            (seeded[1].OriginalReleaseTitle, seeded[1].Languages) = ("Backfill.Film.2026.FRENCH.1080p.BluRay.x264-GRP", ["French"]);
+            await db.SaveChangesAsync();
+        }
+
+        await BackfillAsync(factory, batchSize: 10);
+
+        using (var scope = factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<BigarrDbContext>();
+            var read = await db.MediaFiles.AsNoTracking().OrderBy(f => f.Id).Select(f => f.Languages).ToListAsync();
+            Assert.Equal(["French", "English"], read[0]); // MULTI: completed by the tracks
+            Assert.Equal(["French"], read[1]); // the name's language: the tracks do not add to it
+            Assert.Equal(["French", "English"], read[2]); // no language at all: the tracks'
+        }
+
+        // Read again on demand, with the tracks now untagged: nothing is removed.
+        reader.AudioLanguages.Clear();
+        using var client = await Bigarr.Api.Tests.Quality.QualityTestClient.LoginAsync(factory);
+        (await client.PostAsync($"/api/v1/movies/{await MovieIdOfAsync(factory, files[0].Id)}/mediainfo", null)).EnsureSuccessStatusCode();
+        using (var scope = factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<BigarrDbContext>();
+            Assert.Equal(["French", "English"], (await db.MediaFiles.AsNoTracking().SingleAsync(f => f.Id == files[0].Id)).Languages);
+        }
+    }
+
+    [Fact]
+    public async Task An_episode_file_read_again_gets_its_tracks_languages_when_its_name_says_multi()
+    {
+        var clock = new MutableTimeProvider(Start);
+        var reader = new FakeMediaInfoReader();
+        reader.AudioLanguages.AddRange(["French", "English"]);
+        using var factory = new BackfillApiFactory(clock, reader);
+        var (seriesId, _) = await SeedSeriesAsync(factory, 2);
+        using (var scope = factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<BigarrDbContext>();
+            var seeded = await db.EpisodeFiles.OrderBy(f => f.Id).ToListAsync();
+            (seeded[0].OriginalReleaseTitle, seeded[0].Languages) = ("Read.Show.S01E01.MULTi.1080p.WEB.H264-GRP", ["French"]);
+            (seeded[1].OriginalReleaseTitle, seeded[1].Languages) = ("Read.Show.S01E02.1080p.WEB.H264-GRP", ["Japanese"]);
+            await db.SaveChangesAsync();
+        }
+
+        using var client = await Bigarr.Api.Tests.Quality.QualityTestClient.LoginAsync(factory);
+        (await client.PostAsJsonAsync($"/api/v1/series/{seriesId}/mediainfo", new ReadSeriesMediaInfoRequest(null))).EnsureSuccessStatusCode();
+
+        using (var scope = factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<BigarrDbContext>();
+            var read = await db.EpisodeFiles.AsNoTracking().OrderBy(f => f.Id).Select(f => f.Languages).ToListAsync();
+            Assert.Equal(["French", "English"], read[0]);
+            Assert.Equal(["Japanese"], read[1]); // languages already there and no MULTI: left as they are
+        }
+    }
+
     private static async Task<int> MovieIdOfAsync(BigarrApiFactory factory, int fileId)
     {
         using var scope = factory.Services.CreateScope();
@@ -369,12 +437,15 @@ public sealed class MediaBackfillTests : IDisposable
 
         public List<string> Calls { get; } = [];
 
+        /// <summary>The tagged audio tracks every readable file answers with.</summary>
+        public List<string> AudioLanguages { get; } = [];
+
         public bool IsAvailable => true;
 
         public Task<MediaInfo?> ReadAsync(string path, string? releaseTitle, CancellationToken ct)
         {
             Calls.Add(path);
-            return Task.FromResult<MediaInfo?>(Broken.Contains(path) ? null : new MediaInfo { VideoCodec = "h264", Width = 1920, Height = 1080 });
+            return Task.FromResult<MediaInfo?>(Broken.Contains(path) ? null : new MediaInfo { VideoCodec = "h264", Width = 1920, Height = 1080, AudioLanguages = [.. AudioLanguages] });
         }
 
         public Task<RawProbe> ProbeAsync(string path, CancellationToken ct) => Task.FromResult(RawProbe.Ok("{}"));
