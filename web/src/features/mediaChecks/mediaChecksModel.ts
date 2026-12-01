@@ -28,3 +28,80 @@ export function episodeRanges(episodes: readonly number[]): string {
   }
   return parts.join(', ')
 }
+
+/** The columns the popular films table sorts on. */
+export const POPULAR_SORT_KEYS = ['title', 'version', 'codec', 'quality', 'group', 'size', 'votes', 'rating'] as const
+
+export type PopularSortKey = (typeof POPULAR_SORT_KEYS)[number]
+
+export type PopularSort = { key: PopularSortKey; direction: 'asc' | 'desc' }
+
+/** The API's order: the most voted first. */
+export const POPULAR_DEFAULT_SORT: PopularSort = { key: 'votes', direction: 'desc' }
+
+/** What the popular films sort reads from a row. */
+export type PopularSortable = {
+  title: string
+  year?: number | null
+  versionName: string
+  codec: string
+  quality?: string | null
+  releaseGroup?: string | null
+  size: number
+  tmdbVotes: number
+  tmdbRating: number
+}
+
+const descendingFirst: ReadonlySet<PopularSortKey> = new Set(['quality', 'size', 'votes', 'rating'])
+
+/** A click on a header: the sorted column flips, another starts on its natural way (the biggest first for numbers and quality, A to Z for text). */
+export function nextPopularSort(sort: PopularSort, key: PopularSortKey): PopularSort {
+  if (sort.key === key) return { key, direction: sort.direction === 'asc' ? 'desc' : 'asc' }
+  return { key, direction: descendingFirst.has(key) ? 'desc' : 'asc' }
+}
+
+/** A quality's resolution, from its name ("Bluray-1080p" gives 1080); 0 when the name has none. */
+function resolution(quality: string): number {
+  const match = /(\d{3,4})p\b/i.exec(quality)
+  return match ? Number(match[1]) : 0
+}
+
+const text = (a: string, b: string) => a.localeCompare(b, undefined, { sensitivity: 'base', numeric: true })
+
+/**
+ * The popular films in the given order. A row without the sorted value (no quality, no release group) goes last
+ * either way; ties keep the API's order. Quality sorts on the resolution, then on the name from A to Z either way.
+ */
+export function sortPopular<T extends PopularSortable>(items: readonly T[], sort: PopularSort): T[] {
+  const value = (item: T): string | number | null => {
+    switch (sort.key) {
+      case 'title':
+        return item.title
+      case 'version':
+        return item.versionName
+      case 'codec':
+        return item.codec
+      case 'quality':
+        return item.quality ?? null
+      case 'group':
+        return item.releaseGroup ?? null
+      case 'size':
+        return item.size
+      case 'votes':
+        return item.tmdbVotes
+      case 'rating':
+        return item.tmdbRating
+    }
+  }
+  const sign = sort.direction === 'asc' ? 1 : -1
+  const compare = (a: T, b: T): number => {
+    const x = value(a)
+    const y = value(b)
+    if (x === null || y === null) return x === y ? 0 : x === null ? 1 : -1
+    if (typeof x === 'number' && typeof y === 'number') return sign * (x - y)
+    if (sort.key === 'quality') return sign * (resolution(String(x)) - resolution(String(y))) || text(String(x), String(y))
+    if (sort.key === 'title') return sign * (text(String(x), String(y)) || (a.year ?? 0) - (b.year ?? 0))
+    return sign * text(String(x), String(y))
+  }
+  return [...items].sort(compare)
+}
