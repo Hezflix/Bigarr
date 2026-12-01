@@ -10,7 +10,7 @@ namespace Bigarr.Api.Features.Import;
 
 /// <summary>
 /// Fills media info on files that were scanned or imported without it, replaces the one Radarr/Sonarr gave at import with
-/// Bigarr's own reading, and empties the recycle bin. A file that could not be read is recorded as tried and comes back
+/// Bigarr's own reading, and empties the recycle bin. A reading also completes the file's languages, as an import does. A file that could not be read is recorded as tried and comes back
 /// after <see cref="MediaOptions.BackfillRetryHours"/>, behind the files never tried; whatever media info it had stays.
 /// </summary>
 public sealed class MediaMaintenance(BigarrDbContext db, MediaManagementService settings, IMediaInfoReader probe, RecycleBin recycleBin, IOptions<MediaOptions> options, IOptions<NotificationsOptions> notifications, TimeProvider time, ILogger<MediaMaintenance> logger)
@@ -59,9 +59,7 @@ public sealed class MediaMaintenance(BigarrDbContext db, MediaManagementService 
                 continue;
             }
 
-            file.MediaInfo = info;
-            file.MediaInfoFromArr = false;
-            file.MediaInfoTriedAt = null;
+            Read(file, info);
             probed++;
         }
 
@@ -76,9 +74,7 @@ public sealed class MediaMaintenance(BigarrDbContext db, MediaManagementService 
                 continue;
             }
 
-            file.MediaInfo = info;
-            file.MediaInfoFromArr = false;
-            file.MediaInfoTriedAt = null;
+            Read(file, info);
             probed++;
         }
 
@@ -128,9 +124,7 @@ public sealed class MediaMaintenance(BigarrDbContext db, MediaManagementService 
                 continue;
             }
 
-            file.MediaInfo = info;
-            file.MediaInfoFromArr = false;
-            file.MediaInfoTriedAt = null;
+            Read(file, info);
             read++;
         }
 
@@ -176,15 +170,43 @@ public sealed class MediaMaintenance(BigarrDbContext db, MediaManagementService 
                 continue;
             }
 
-            file.MediaInfo = info;
-            file.MediaInfoFromArr = false;
-            file.MediaInfoTriedAt = null;
+            Read(file, info);
             read++;
         }
 
         await db.SaveChangesAsync(ct);
         logger.LogInformation("Media info read on demand for series {SeriesId}: {Read} of {Count} file(s)", seriesId, read, files.Count);
         return new ReadMediaInfoResponse(true, files.Count, read);
+    }
+
+    /// <summary>
+    /// A film file's media info, freshly read. Its languages follow the import's rule
+    /// (<see cref="ImportService.WithAudioLanguages"/>): the tagged audio tracks fill a file with no language and
+    /// complete one whose name says MULTI; a language already on the file is never removed.
+    /// </summary>
+    private static void Read(Domain.Movies.MediaFile file, Domain.Movies.MediaInfo info)
+    {
+        file.MediaInfo = info;
+        file.MediaInfoFromArr = false;
+        file.MediaInfoTriedAt = null;
+        file.Languages = ImportService.WithAudioLanguages(
+            file.Languages,
+            info,
+            userChose: false,
+            multi: Parsing.Parser.HasMultipleLanguages(file.OriginalReleaseTitle ?? string.Empty) || Parsing.Parser.HasMultipleLanguages(Path.GetFileName(file.RelativePath)));
+    }
+
+    /// <summary>The episode file twin of <see cref="Read(Domain.Movies.MediaFile, Domain.Movies.MediaInfo)"/>.</summary>
+    private static void Read(Domain.Tv.EpisodeFile file, Domain.Movies.MediaInfo info)
+    {
+        file.MediaInfo = info;
+        file.MediaInfoFromArr = false;
+        file.MediaInfoTriedAt = null;
+        file.Languages = ImportService.WithAudioLanguages(
+            file.Languages,
+            info,
+            userChose: false,
+            multi: Parsing.Episodes.Parser.HasMultipleLanguages(file.OriginalReleaseTitle ?? string.Empty) || Parsing.Episodes.Parser.HasMultipleLanguages(Path.GetFileName(file.RelativePath)));
     }
 
     private async Task<Domain.Movies.MediaInfo?> ProbeAsync(string path, string? releaseTitle, CancellationToken ct) =>
