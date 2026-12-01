@@ -108,6 +108,14 @@ export function ManualImportDialog({ grabId, path: initialPath, movieId: forMovi
   const update = (filePath: string, patch: Partial<Selection>) => setSelections((s) => ({ ...s, [filePath]: { ...s[filePath], ...patch } }))
 
   const files = listing.data?.files ?? []
+  // The header box ticks every row that can be imported; a row with no version stays out, as its own box is disabled.
+  const tickable = files.filter((f) => selections[f.path] && selections[f.path].versionId !== null)
+  const tickedCount = tickable.filter((f) => selections[f.path].selected).length
+  const allTicked = tickable.length > 0 && tickedCount === tickable.length
+  const tickAll = (on: boolean) => {
+    const paths = new Set(tickable.map((f) => f.path))
+    setSelections((all) => Object.fromEntries(Object.entries(all).map(([p, s]) => [p, paths.has(p) ? { ...s, selected: on } : s])))
+  }
 
   return (
     <Dialog open onOpenChange={(open) => !open && onClose()}>
@@ -126,7 +134,15 @@ export function ManualImportDialog({ grabId, path: initialPath, movieId: forMovi
             <Table data-testid="manual-import-files">
               <TableHeader>
                 <TableRow>
-                  <TableHead className="w-8" />
+                  <TableHead className="w-8">
+                    <Checkbox
+                      checked={allTicked ? true : tickedCount > 0 ? 'indeterminate' : false}
+                      onCheckedChange={(v) => tickAll(v === true)}
+                      disabled={tickable.length === 0}
+                      aria-label={t('manualImport.selectAll')}
+                      data-testid="manual-import-select-all"
+                    />
+                  </TableHead>
                   <TableHead>{t('manualImport.file')}</TableHead>
                   <TableHead>{t('manualImport.quality')}</TableHead>
                   <TableHead>{t('manualImport.releaseGroup')}</TableHead>
