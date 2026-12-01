@@ -53,6 +53,31 @@ public static partial class DiscordWebhook
         return payload is null ? null : Serialize(payload);
     }
 
+    /// <summary>
+    /// The body of a delivery that gathered several events (<see cref="WebhookRouting.GroupKey"/>): a season pack's
+    /// episode imports as one message. Null when none of them is one the Discord format posts.
+    /// </summary>
+    public static string? Body(IReadOnlyList<(string Type, string Payload)> events, DiscordSettings? settings, DiscordContext? context = null)
+    {
+        ArgumentNullException.ThrowIfNull(events);
+        var payload = Payload(events.Select(e => EventJson.Deserialize(e.Type, e.Payload)).OfType<DomainEvent>().ToList(), settings, context);
+        return payload is null ? null : Serialize(payload);
+    }
+
+    /// <summary>The message for gathered events: one of them alone looks as it always does, several episode imports make one embed.</summary>
+    public static DiscordPayload? Payload(IReadOnlyList<DomainEvent> events, DiscordSettings? settings, DiscordContext? context = null)
+    {
+        ArgumentNullException.ThrowIfNull(events);
+        var imports = events.OfType<EpisodeFileImported>().ToList();
+        if (events.Count == 1 || imports.Count <= 1)
+        {
+            return events.Count == 0 ? null : Payload(imports.Count == 1 ? imports[0] : events[0], settings, context);
+        }
+
+        var s = (settings ?? DiscordSettings.Default).Normalized();
+        return Fit(new DiscordPayload(null, s.Username, s.Avatar, [EpisodesImport(s, imports)]));
+    }
+
     public static string Serialize(DiscordPayload payload)
     {
         ArgumentNullException.ThrowIfNull(payload);

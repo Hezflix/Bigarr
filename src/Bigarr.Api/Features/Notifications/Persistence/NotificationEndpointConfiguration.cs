@@ -41,6 +41,8 @@ public sealed class WebhookDeliveryConfiguration : IEntityTypeConfiguration<Webh
         builder.ToTable("WebhookDeliveries");
         builder.Property(d => d.EventType).HasMaxLength(64);
         builder.Property(d => d.LastError).HasMaxLength(2048);
+        builder.Property(d => d.GroupKey).HasMaxLength(160);
+        builder.Property(d => d.GroupedEventIds).HasJsonConversion();
         builder.Ignore(d => d.State);
 
         builder.HasOne(d => d.Event).WithMany().HasForeignKey(d => d.EventId).OnDelete(DeleteBehavior.Cascade);
@@ -49,5 +51,8 @@ public sealed class WebhookDeliveryConfiguration : IEntityTypeConfiguration<Webh
         // What the sender polls: pending deliveries that are due.
         builder.HasIndex(d => new { d.DeliveredAt, d.NextAttemptAt });
         builder.HasIndex(d => new { d.EndpointId, d.CreatedAt });
+
+        // What the dispatcher looks for: a delivery still gathering the events of its group.
+        builder.HasIndex(d => new { d.EndpointId, d.GroupKey });
     }
 }

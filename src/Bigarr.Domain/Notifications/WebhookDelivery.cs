@@ -36,6 +36,18 @@ public sealed class WebhookDelivery
     /// </summary>
     public int? VersionId { get; set; }
 
+    /// <summary>
+    /// What gathers several events into this one delivery: a Discord message about a season pack's episodes rather
+    /// than one per file (<see cref="WebhookRouting.GroupKey"/>). Null for a delivery that stays about one event.
+    /// </summary>
+    public string? GroupKey { get; set; }
+
+    /// <summary>
+    /// The events gathered after <see cref="EventId"/>, in the order they came. Null while the delivery is about one
+    /// event. No foreign key: they are purged with the first, being younger, never before it.
+    /// </summary>
+    public List<long>? GroupedEventIds { get; set; }
+
     public int Attempts { get; set; }
 
     /// <summary>Null once delivered or given up.</summary>

@@ -17,6 +17,7 @@ using Bigarr.Domain.Movies;
 using Bigarr.Domain.Notifications;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.TestHost;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using static Bigarr.Api.Tests.Import.ImportTestHelpers;
@@ -180,6 +181,75 @@ public sealed class DiscordDeliveryTests
         Assert.DoesNotContain(Token, await client.GetStringAsync($"/api/v1/notifications/{endpoint.Id}/deliveries"), StringComparison.Ordinal);
 
         AssertTokenNeverLogged(factory);
+    }
+
+    [Fact]
+    public async Task A_season_packs_episode_imports_post_one_message_once_the_imports_stop_or_by_the_deadline()
+    {
+        await using var discord = await FakeHttpServer.StartAsync();
+        discord.Responder = r => r.Path == WebhookPath ? new FakeHttpServer.Answer(204) : null;
+        var time = new MutableTimeProvider(DateTimeOffset.UtcNow);
+        using var factory = new DiscordFactory(discord, new Dictionary<string, string>(Settings) { ["Bigarr:Notifications:GroupMaxSeconds"] = "60" }, time);
+        var client = await ClientAsync(factory);
+        var created = await client.PostAsJsonAsync("/api/v1/notifications", Discord("Discord", WebhookUrl), Json);
+        var endpoint = (await created.Content.ReadFromJsonAsync<NotificationEndpointResponse>(Json))!;
+
+        // Three files of one grab, ten seconds apart, and a lone episode of another grab: nothing goes while they keep coming.
+        await PublishImportAsync(factory, grabId: 9, episode: 1);
+        time.Advance(TimeSpan.FromSeconds(10));
+        await PublishImportAsync(factory, grabId: 9, episode: 2);
+        await PublishImportAsync(factory, grabId: 10, episode: 7);
+        time.Advance(TimeSpan.FromSeconds(10));
+        await PublishImportAsync(factory, grabId: 9, episode: 3);
+        await Task.Delay(TimeSpan.FromSeconds(2.5));
+        Assert.Empty(discord.Requests);
+
+        // Thirty quiet seconds after the last file: one message for the three, one for the lone episode.
+        time.Advance(TimeSpan.FromSeconds(31));
+        var pack = await discord.WaitForAsync(r => r.Body.Contains("3 Episodes Imported", StringComparison.Ordinal));
+        Assert.Contains("Breaking Bad - Season 1 (1x01\\u20131x03)", pack.Body, StringComparison.Ordinal);
+        await discord.WaitForAsync(r => r.Body.Contains("Breaking Bad - 1x07 - Episode 7", StringComparison.Ordinal));
+        var deliveries = (await client.GetFromJsonAsync<List<WebhookDeliveryResponse>>($"/api/v1/notifications/{endpoint.Id}/deliveries", Json))!;
+        Assert.Equal(2, deliveries.Count);
+        Assert.Equal(2, discord.Requests.Count);
+
+        // A file every twenty seconds never lets it go quiet: the deadline (60 s here) sends what came, the next file starts anew.
+        await PublishImportAsync(factory, grabId: 11, episode: 1);
+        foreach (var episode in new[] { 2, 3 })
+        {
+            time.Advance(TimeSpan.FromSeconds(20));
+            await PublishImportAsync(factory, grabId: 11, episode: episode);
+        }
+
+        time.Advance(TimeSpan.FromSeconds(20));
+        await WaitUntilAsync(() => Task.FromResult(discord.Requests.Count(r => r.Body.Contains("3 Episodes Imported", StringComparison.Ordinal)) == 2 ? (object)true : null), "the deadline to send the second pack");
+        await PublishImportAsync(factory, grabId: 11, episode: 4);
+        time.Advance(TimeSpan.FromSeconds(31));
+        await discord.WaitForAsync(r => r.Body.Contains("Breaking Bad - 1x04 - Episode 4", StringComparison.Ordinal));
+        Assert.Equal(4, discord.Requests.Count);
+    }
+
+    /// <summary>Publishes one episode import and waits until the dispatcher has made it a delivery, so the clock moves after.</summary>
+    private static async Task PublishImportAsync(BigarrApiFactory factory, int grabId, int episode)
+    {
+        long id;
+        using (var scope = factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<BigarrDbContext>();
+            var show = new SeriesRef(3, 81189, 1396, null, "Breaking Bad", 2008, Bigarr.Domain.Tv.SeriesType.Standard);
+            var version = new SeriesVersionRef(12, "1080p", true, true, "HD", "/tv/Breaking Bad (2008)");
+            var file = new FileRef(100 + episode, $"/tv/Breaking Bad (2008)/Season 1/E{episode:00}.mkv", "Bluray-1080p", 1_000_000_000);
+            scope.ServiceProvider.GetRequiredService<OutboxWriter>().Publish(new EpisodeFileImported(show, version, [new EpisodeRef(episode, 1, episode, $"Episode {episode}")], file, null, null, grabId, false, "hardlink"));
+            await db.SaveChangesAsync();
+            id = db.Outbox.OrderByDescending(e => e.Id).Select(e => e.Id).First();
+        }
+
+        await WaitUntilAsync(async () =>
+        {
+            using var scope = factory.Services.CreateScope();
+            var db = scope.ServiceProvider.GetRequiredService<BigarrDbContext>();
+            return await db.Outbox.AnyAsync(e => e.Id == id && e.DispatchedAt != null) ? (object)true : null;
+        }, "the import to be dispatched");
     }
 
     private static NotificationEndpointRequest Discord(string name, string url) => new(name, url, Format: WebhookFormat.Discord);

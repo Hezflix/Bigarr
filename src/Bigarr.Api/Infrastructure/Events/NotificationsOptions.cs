@@ -26,6 +26,21 @@ public sealed class NotificationsOptions
     /// <summary>The <c>applicationUrl</c> of Radarr-format payloads (Radarr's Settings → General → Application URL); empty like Radarr's default.</summary>
     public string? ApplicationUrl { get; set; } = string.Empty;
 
+    /// <summary>
+    /// A Discord message gathering a season pack's episodes waits this long after the last one imported, in case
+    /// another follows. 0 sends each import on its own.
+    /// </summary>
+    public int GroupQuietSeconds { get; set; } = 30;
+
+    /// <summary>However many imports keep coming, the gathered message goes this long after the first one.</summary>
+    public int GroupMaxSeconds { get; set; } = 300;
+
+    /// <summary>
+    /// A gathering delivery due sooner than this takes no more events: the sender may already hold it, and an event
+    /// added then would be marked sent without having been.
+    /// </summary>
+    public static readonly TimeSpan GroupJoinMargin = TimeSpan.FromSeconds(5);
+
     public TimeSpan RetryDelay(int attempts)
     {
         var delays = RetryDelaysMinutes is { Length: > 0 } ? RetryDelaysMinutes : DefaultRetryDelaysMinutes;

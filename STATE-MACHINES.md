@@ -172,6 +172,8 @@ and `NextAttemptAt` is null, `Pending` otherwise.
 | From | To | Trigger | Performed by |
 |---|---|---|---|
 | none | `Pending` | dispatch | `OutboxDispatcher` |
+| none | `Pending`, gathering, due in `GroupQuietSeconds` | dispatch of an episode import to a Discord endpoint (`WebhookRouting.GroupKey`: same grab, else same season) | `OutboxDispatcher` |
+| `Pending`, gathering | `Pending`, one more event in `GroupedEventIds`, due `GroupQuietSeconds` from now but never later than `GroupMaxSeconds` after its creation | another import of the same group, while the delivery was never tried and is due more than `GroupJoinMargin` from now | `OutboxDispatcher` |
 | `Pending` | `Delivered` | 2xx | `WebhookSender` |
 | `Pending` | `Pending`, attempts + 1, later | failure below `MaxAttempts` | `WebhookSender` |
 | `Pending` | `Pending`, attempt given back | 429; the endpoint's other due deliveries wait too | `WebhookSender` |
@@ -181,6 +183,9 @@ and `NextAttemptAt` is null, `Pending` otherwise.
 
 Invariants: `NextAttemptAt` is null once delivered or given up; a delivery the receiver accepted is never sent again
 (guarded since [F4](#f4-an-interrupted-webhook-batch-re-sent-deliveries-already-accepted)); delivery is at least once.
+An event joins a gathering delivery only before its first attempt and while it is not about to be due, so the sender
+never sends a delivery an event is being added to; a gathering delivery left waiting by a restart is sent with what it
+has.
 
 ### Media-server refresh
 
