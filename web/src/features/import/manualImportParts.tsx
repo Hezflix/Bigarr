@@ -269,7 +269,7 @@ const completeMs = 700
  * The counter on the import button: `begin` names the import about to be sent, the server counts its files under
  * that id, and this polls the count until `finish` (or `end` on an error). The total is the number sent, so the
  * button reads 0/n at once; after the response it shows n/n, then how many files were imported until `dismiss`,
- * the user's next click or key in the dialog.
+ * the user's next click in the dialog. Keys do not count: Cmd alone (Cmd+Tab, a shortcut) would clear it unseen.
  */
 export function useImportProgress() {
   const [run, setRun] = useState<{ id: string; total: number; stage: ImportStage; imported: number } | null>(null)
