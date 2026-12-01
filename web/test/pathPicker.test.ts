@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { acceptedPath, matchesExtension, pathEntries } from '../src/components/pathPickerModel'
+import { acceptedPath, matchesExtension, pathEntries, tabCompletes } from '../src/components/pathPickerModel'
 
 const item = (name: string, path: string) => ({ name, path, size: 0, lastModified: null })
 
@@ -43,5 +43,24 @@ describe('matchesExtension', () => {
   test('ignores case and the leading dot', () => {
     expect(matchesExtension('tautulli.DB', ['db'])).toBe(true)
     expect(matchesExtension('tautulli.db-wal', ['.db'])).toBe(false)
+  })
+})
+
+describe('tabCompletes', () => {
+  test('Tab completes a name being typed', () => {
+    expect(tabCompletes('fol', 'folder', false)).toBe(true)
+  })
+
+  test('with nothing typed after the separator, Tab moves on', () => {
+    expect(tabCompletes('', 'folder', false)).toBe(false)
+  })
+
+  test('with the name typed in full, Tab moves on', () => {
+    expect(tabCompletes('Folder', 'folder', false)).toBe(false)
+  })
+
+  test('a suggestion picked with the arrows is completed', () => {
+    expect(tabCompletes('', 'folder', true)).toBe(true)
+    expect(tabCompletes('folder', 'folder', true)).toBe(true)
   })
 })

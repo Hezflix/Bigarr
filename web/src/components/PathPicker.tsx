@@ -9,7 +9,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Input } from '@/components/ui/input'
 import { Popover, PopoverAnchor, PopoverContent } from '@/components/ui/popover'
 import { Skeleton } from '@/components/ui/skeleton'
-import { acceptedPath, type PathEntry, pathEntries } from './pathPickerModel'
+import { acceptedPath, type PathEntry, pathEntries, tabCompletes } from './pathPickerModel'
 
 /** Split what was typed into the folder to list and the name being written inside it. */
 function splitPath(value: string): { dir: string; leaf: string } {
@@ -40,6 +40,8 @@ export function PathPicker({ value, onChange, id, placeholder, className, disabl
   const [open, setOpen] = useState(false)
   const [browsing, setBrowsing] = useState(false)
   const [highlight, setHighlight] = useState(0)
+  // The arrows moved the highlight since the last keystroke: Tab then takes that suggestion, typed or not.
+  const picked = useRef(false)
   const { dir, leaf } = splitPath(value)
   const includeFiles = (fileExtensions?.length ?? 0) > 0
 
@@ -57,6 +59,7 @@ export function PathPicker({ value, onChange, id, placeholder, className, disabl
   const accept = (item: PathEntry) => {
     onChange(acceptedPath(item))
     setHighlight(0)
+    picked.current = false
     // A folder keeps the suggestions open for the next level; a file is the end of the path.
     if (item.kind === 'file') setOpen(false)
     inputRef.current?.focus()
@@ -76,6 +79,7 @@ export function PathPicker({ value, onChange, id, placeholder, className, disabl
       }
       const next = event.key === 'ArrowDown' ? Math.min(highlight + 1, suggestions.length - 1) : Math.max(highlight - 1, 0)
       setHighlight(next)
+      picked.current = true
       // The panel scrolls on its own: keep the highlighted suggestion in it, or the arrows walk off its edge.
       panelRef.current?.querySelectorAll('[role="option"]')[next]?.scrollIntoView({ block: 'nearest' })
       return
@@ -84,6 +88,11 @@ export function PathPicker({ value, onChange, id, placeholder, className, disabl
     if (!suggestion) return
     // Enter on the folder already typed in full belongs to the form, not to the completion.
     if (event.key === 'Enter' && suggestion.name.toLowerCase() === leaf.toLowerCase()) return
+    // Tab with nothing left to complete leaves the field, as it does anywhere else; the suggestions close behind it.
+    if (event.key === 'Tab' && !tabCompletes(leaf, suggestion.name, picked.current)) {
+      setOpen(false)
+      return
+    }
     if (event.key === 'Enter' || event.key === 'Tab') {
       event.preventDefault()
       accept(suggestion)
@@ -120,6 +129,7 @@ export function PathPicker({ value, onChange, id, placeholder, className, disabl
               onChange={(e) => {
                 onChange(e.target.value)
                 setHighlight(0)
+                picked.current = false
                 setOpen(true)
               }}
               onFocus={() => setOpen(true)}
