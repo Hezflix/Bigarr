@@ -249,14 +249,14 @@ export type ImportStage = 'running' | 'complete' | 'done'
 
 export type ImportProgress = { stage: ImportStage; done: number; total: number; imported: number }
 
-/** How long the button holds n/n, then "Imported", before it offers the import again. */
+/** How long the button holds n/n before it says how many went in. */
 const completeMs = 700
-const doneMs = 2500
 
 /**
  * The counter on the import button: `begin` names the import about to be sent, the server counts its files under
  * that id, and this polls the count until `finish` (or `end` on an error). The total is the number sent, so the
- * button reads 0/n at once; after the response it shows n/n, then how many files were imported.
+ * button reads 0/n at once; after the response it shows n/n, then how many files were imported until `dismiss`,
+ * the user's next click or key in the dialog.
  */
 export function useImportProgress() {
   const [run, setRun] = useState<{ id: string; total: number; stage: ImportStage; imported: number } | null>(null)
@@ -275,8 +275,8 @@ export function useImportProgress() {
 
   const stage = run?.stage
   useEffect(() => {
-    if (stage === 'running' || stage === undefined) return
-    const timer = setTimeout(() => setRun((r) => (r === null ? null : r.stage === 'complete' ? { ...r, stage: 'done' } : null)), stage === 'complete' ? completeMs : doneMs)
+    if (stage !== 'complete') return
+    const timer = setTimeout(() => setRun((r) => (r?.stage === 'complete' ? { ...r, stage: 'done' } : r)), completeMs)
     return () => clearTimeout(timer)
   }, [stage])
 
@@ -290,6 +290,8 @@ export function useImportProgress() {
     /** The response is in: every file went through, `imported` of them into the library. */
     finish: (imported: number) => setRun((r) => (r === null ? null : { ...r, stage: 'complete', imported })),
     end: () => setRun(null),
+    /** The user moved on: "Imported" gives way to the import button. Earlier stages ignore it. */
+    dismiss: () => setRun((r) => (r?.stage === 'done' ? null : r)),
     progress: run ? ({ stage: run.stage, done: run.stage === 'running' ? Math.min(last.current, run.total) : run.total, total: run.total, imported: run.imported } satisfies ImportProgress) : null,
   }
 }

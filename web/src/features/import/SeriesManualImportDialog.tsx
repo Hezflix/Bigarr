@@ -218,7 +218,7 @@ export function SeriesManualImportDialog({ grabId, path: initialPath, seriesId, 
 
   return (
     <Dialog open onOpenChange={(next) => !next && onClose()}>
-      <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-6xl" data-testid="series-manual-import">
+      <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-6xl" data-testid="series-manual-import" onPointerDownCapture={counter.dismiss} onKeyDownCapture={counter.dismiss}>
         <DialogHeader>
           <DialogTitle>{title ? t('manualImport.titleFor', { title }) : t('seriesImport.title')}</DialogTitle>
           <DialogDescription>{t('seriesImport.hint')}</DialogDescription>
