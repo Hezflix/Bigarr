@@ -1428,6 +1428,7 @@
     "importCount_one": "Import {{count}} file",
     "importCount_other": "Import {{count}} files",
     "importShortcut": "Import the selected files ({{keys}})",
+    "selectAll": "Select every file that has a version",
     "importing": "Importing…",
     "importingProgress": "Importing {{done}}/{{total}}",
     "importedProgress": "Imported {{done}}/{{total}}",
