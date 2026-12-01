@@ -10,13 +10,18 @@ namespace Bigarr.Domain.Notifications;
 /// <param name="GrabFields">On a grab, and on a failed download (the grabbed release that failed).</param>
 /// <param name="ImportFields">On an import and an upgrade; its poster and fanart choices also apply to added and deleted films.</param>
 /// <param name="ManualInteractionFields">On an import failure, Radarr's "manual interaction required".</param>
+/// <param name="Templates">
+/// The messages the user rewrote, one per <see cref="DiscordMessageKind"/> at most. A kind with no template posts
+/// today's message, which the field lists above shape.
+/// </param>
 public sealed record DiscordSettings(
     string? Username = null,
     string? Avatar = null,
     string? Author = null,
     List<DiscordGrabField>? GrabFields = null,
     List<DiscordImportField>? ImportFields = null,
-    List<DiscordManualInteractionField>? ManualInteractionFields = null)
+    List<DiscordManualInteractionField>? ManualInteractionFields = null,
+    List<DiscordTemplate>? Templates = null)
 {
     /// <summary>Radarr's defaults: every grab field.</summary>
     public static IReadOnlyList<DiscordGrabField> DefaultGrabFields { get; } = Enum.GetValues<DiscordGrabField>();
@@ -37,7 +42,11 @@ public sealed record DiscordSettings(
         Blank(Author),
         [.. (GrabFields ?? DefaultGrabFields).Distinct().Order()],
         [.. (ImportFields ?? DefaultImportFields).Distinct().Order()],
-        [.. (ManualInteractionFields ?? DefaultManualInteractionFields).Distinct().Order()]);
+        [.. (ManualInteractionFields ?? DefaultManualInteractionFields).Distinct().Order()],
+        Templates is { Count: > 0 } templates ? [.. templates.DistinctBy(t => t.Kind).OrderBy(t => t.Kind)] : null);
+
+    /// <summary>The user's template for that kind of message, or null when it posts today's message.</summary>
+    public DiscordTemplate? Template(DiscordMessageKind kind) => Templates?.FirstOrDefault(t => t.Kind == kind);
 
     private static string? Blank(string? value) => string.IsNullOrWhiteSpace(value) ? null : value.Trim();
 }

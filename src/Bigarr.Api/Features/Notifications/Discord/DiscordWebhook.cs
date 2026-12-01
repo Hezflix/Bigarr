@@ -75,7 +75,8 @@ public static partial class DiscordWebhook
         }
 
         var s = (settings ?? DiscordSettings.Default).Normalized();
-        return Fit(new DiscordPayload(null, s.Username, s.Avatar, [EpisodesImport(s, imports)]));
+        var embed = s.Template(DiscordMessageKind.SeasonImport) is { } template ? Render(template, SeasonValues(s, imports)).Embed : EpisodesImport(s, imports);
+        return Fit(new DiscordPayload(null, s.Username, s.Avatar, [embed]));
     }
 
     public static string Serialize(DiscordPayload payload)
@@ -95,6 +96,13 @@ public static partial class DiscordWebhook
         if (!WebhookRouting.SentToDiscord(domainEvent))
         {
             return null;
+        }
+
+        // A message the user rewrote; the others are built as Radarr, Sonarr and Seerr build them.
+        if (s.Templates is { Count: > 0 } && TemplateValues(domainEvent, s, context) is { } values && s.Template(values.Kind) is { } template)
+        {
+            var rendered = new DiscordPayload(null, s.Username, s.Avatar, [Render(template, values).Embed]);
+            return Fit(IsSeerr(values.Kind) ? Mention(rendered, context.Mentions) : rendered);
         }
 
         if (RequestEmbed(domainEvent, at, context) is { } seerr)

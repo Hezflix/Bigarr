@@ -57,6 +57,9 @@ public static class NotificationsEndpoints
         group.MapPost("/discord/preview", async Task<Ok<List<DiscordPreviewResponse>>> (DiscordPreviewRequest request, DiscordPreviewService preview, CancellationToken ct) =>
             TypedResults.Ok(await preview.PreviewAsync(request, ct)));
 
+        // What the template editor offers for each kind of Discord message: the default with the form's field choices, the placeholders, the presets.
+        group.MapPost("/discord/templates", Ok<List<DiscordTemplateKindResponse>> (DiscordPreviewRequest request) => TypedResults.Ok(DiscordPreviewService.Templates(request.Discord)));
+
         group.MapPost("/{id:int}/test", async Task<Results<Ok<WebhookTestResponse>, ProblemHttpResult>> (int id, NotificationService notifications, CancellationToken ct) =>
         {
             var result = await notifications.TestAsync(null, id, ct);
