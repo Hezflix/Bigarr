@@ -37,3 +37,13 @@ export function acceptedPath(entry: PathEntry): string {
   const separator = entry.path.includes('\\') && !entry.path.includes('/') ? '\\' : '/'
   return entry.path.endsWith(separator) ? entry.path : entry.path + separator
 }
+
+/**
+ * Whether Tab completes the highlighted suggestion or moves the focus on, as Tab does everywhere else.
+ * It completes a name being typed, or a suggestion the arrows picked. With nothing typed after the last
+ * separator, or the name typed in full, there is nothing left to complete: Tab goes to the next control.
+ */
+export function tabCompletes(leaf: string, suggestion: string, picked: boolean): boolean {
+  if (picked) return true
+  return leaf !== '' && suggestion.toLowerCase() !== leaf.toLowerCase()
+}
