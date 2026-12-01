@@ -26,7 +26,7 @@ import { mostCommon, moveToSeason, range, sharedSeries } from '@/features/import
 import { TitlePicker } from '@/features/import/TitlePicker'
 import { titleFromFileName } from '@/features/import/titleGuess'
 import { VersionSelect } from '@/features/import/VersionSelect'
-import { ImportFileCell, ImportFooter, ImportListingState, ImportPathForm, ImportQualityCell, ImportReleaseGroupCell, type TransferChoice, useImportProgress } from '@/features/import/manualImportParts'
+import { ImportFileCell, ImportFooter, ImportListingState, ImportPathForm, ImportQualityCell, ImportReleaseGroupCell, type TransferChoice, useBottomHold, useImportProgress } from '@/features/import/manualImportParts'
 import { ReasonList } from '@/features/search/ReasonsDisplay'
 
 /** `selected`: the row is ticked; it is imported once it also has a version and episodes. */
@@ -118,9 +118,11 @@ export function SeriesManualImportDialog({ grabId, path: initialPath, seriesId, 
   )
 
   const counter = useImportProgress()
+  const bottom = useBottomHold(results)
   const run = useMutation({
     mutationFn: () => seriesFiles.import(items, mode === 'default' ? null : mode, counter.begin(items.length)),
     onSuccess: async (outcome) => {
+      bottom.hold()
       setResults(outcome)
       const ok = outcome.filter((r) => r.imported).length
       counter.finish(ok)
@@ -218,7 +220,7 @@ export function SeriesManualImportDialog({ grabId, path: initialPath, seriesId, 
 
   return (
     <Dialog open onOpenChange={(next) => !next && onClose()}>
-      <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-6xl" data-testid="series-manual-import" onPointerDownCapture={counter.dismiss}>
+      <DialogContent ref={bottom.ref} className="max-h-[90dvh] overflow-y-auto sm:max-w-6xl" data-testid="series-manual-import" onPointerDownCapture={counter.dismiss}>
         <DialogHeader>
           <DialogTitle>{title ? t('manualImport.titleFor', { title }) : t('seriesImport.title')}</DialogTitle>
           <DialogDescription>{t('seriesImport.hint')}</DialogDescription>

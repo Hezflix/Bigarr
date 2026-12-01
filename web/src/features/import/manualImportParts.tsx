@@ -1,4 +1,4 @@
-import { type FormEvent, type ReactNode, useEffect, useRef, useState } from 'react'
+import { type FormEvent, type ReactNode, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { cn } from 'cn'
 import { CheckIcon, Loader2Icon } from 'lucide-react'
@@ -261,6 +261,28 @@ const newProgressId = () => {
 export type ImportStage = 'running' | 'complete' | 'done'
 
 export type ImportProgress = { stage: ImportStage; done: number; total: number; imported: number }
+
+/**
+ * The dialog's scroller, kept at its bottom when the results land. They add a line under each file, above the footer:
+ * without this, a user scrolled down to watch the import button sees it pushed out of view. `hold` notes, just
+ * before the results are set, whether the scroller is at its bottom; once they render, it goes back there.
+ */
+export function useBottomHold(results: unknown) {
+  const ref = useRef<HTMLDivElement>(null)
+  const atBottom = useRef(false)
+  useLayoutEffect(() => {
+    const el = ref.current
+    if (results && atBottom.current && el) el.scrollTop = el.scrollHeight
+    atBottom.current = false
+  }, [results])
+  return {
+    ref,
+    hold: () => {
+      const el = ref.current
+      atBottom.current = !!el && el.scrollHeight - el.scrollTop - el.clientHeight < 2
+    },
+  }
+}
 
 /** How long the button holds n/n before it says how many went in. */
 const completeMs = 700
