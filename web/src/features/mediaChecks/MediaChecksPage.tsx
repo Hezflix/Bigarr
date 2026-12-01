@@ -1,11 +1,13 @@
-import { useState, type ReactNode } from 'react'
+import { useMemo, useState, type ReactNode } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link, useNavigate, useSearch } from '@tanstack/react-router'
 import { cn } from 'cn'
 import { ChevronDownIcon, LayersIcon } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
+import type { ParseKeys } from 'i18next'
 import { toast } from 'sonner'
 import { ApiError, mediaChecks, series as seriesApi, type MediaCheckBucket, type MediaCheckSeries, type PopularH264, type SeasonGap, type SeasonMix, type SeriesCodecMix } from '@/api/client'
+import { SortableHead } from '@/components/SortableHead'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
@@ -17,7 +19,20 @@ import { toastEpisodeSearch } from '@/features/series/useEpisodeAutomaticSearch'
 import { WantedTitle } from '@/features/wanted/wantedTable'
 import { episodeCode } from '@/lib/episodeCode'
 import { formatBytes } from '@/i18n'
-import { codecLabel, episodeRanges, isSeriesMediaCheck, MIN_VOTES_CHOICES, SERIES_MEDIA_CHECKS, YEARS_CHOICES, type SeriesMediaCheck } from './mediaChecksModel'
+import {
+  codecLabel,
+  episodeRanges,
+  isSeriesMediaCheck,
+  MIN_VOTES_CHOICES,
+  nextPopularSort,
+  POPULAR_DEFAULT_SORT,
+  type PopularSort,
+  type PopularSortKey,
+  SERIES_MEDIA_CHECKS,
+  sortPopular,
+  YEARS_CHOICES,
+  type SeriesMediaCheck,
+} from './mediaChecksModel'
 import { FilmSearchDialog, SeriesSearchLoader, type SeriesSearchAsk } from './mediaChecksSearch'
 
 const oddStyle = 'border-amber-600/30 bg-amber-500/15 text-amber-700 dark:border-amber-400/30 dark:text-amber-300'
@@ -455,11 +470,25 @@ function ExpandButton({ open, onToggle }: { open: boolean; onToggle: () => void 
   )
 }
 
+/** The popular films table's sortable columns, in order; the numbers sit against the right edge. */
+const POPULAR_COLUMNS: { key: PopularSortKey; label: ParseKeys; right?: boolean }[] = [
+  { key: 'title', label: 'mediaChecks.film' },
+  { key: 'version', label: 'mediaChecks.version' },
+  { key: 'codec', label: 'mediaChecks.codec' },
+  { key: 'quality', label: 'mediaChecks.quality' },
+  { key: 'group', label: 'mediaChecks.group' },
+  { key: 'size', label: 'mediaChecks.size', right: true },
+  { key: 'votes', label: 'mediaChecks.votes', right: true },
+  { key: 'rating', label: 'mediaChecks.tmdbRating', right: true },
+]
+
 function PopularFilms() {
   const { t } = useTranslation()
   const [minVotes, setMinVotes] = useState<number>(1000)
   const [years, setYears] = useState<number>(10)
   const query = useQuery({ queryKey: ['mediaChecks', 'popularH264', minVotes, years], queryFn: () => mediaChecks.popularH264(minVotes, years) })
+  const [sort, setSort] = useState<PopularSort>(POPULAR_DEFAULT_SORT)
+  const sorted = useMemo(() => sortPopular(query.data?.items ?? [], sort), [query.data, sort])
   return (
     <>
       <div className="flex flex-wrap items-center gap-2" data-testid="media-checks-popular-options">
@@ -470,15 +499,16 @@ function PopularFilms() {
         <Table data-testid="media-checks-table">
           <TableHeader>
             <TableRow>
-              <TableHead>{t('mediaChecks.film')}</TableHead>
-              <TableHead>{t('mediaChecks.version')}</TableHead>
-              <TableHead>{t('mediaChecks.file')}</TableHead>
-              <TableHead className="text-right">{t('mediaChecks.votes')}</TableHead>
+              {POPULAR_COLUMNS.map(({ key, label, right }) => (
+                <SortableHead key={key} column={key} sort={sort} onSort={(k) => setSort((s) => nextPopularSort(s, k))} className={right ? 'text-right' : undefined} title={t('mediaChecks.sortBy', { column: t(label) })} testIdPrefix="media-checks-sort">
+                  {t(label)}
+                </SortableHead>
+              ))}
               <TableHead className="w-0 text-right">{t('mediaChecks.actions')}</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
-            {query.data?.items.map((item) => (
+            {sorted.map((item) => (
               <PopularRow key={item.versionId} item={item} />
             ))}
           </TableBody>
@@ -489,7 +519,6 @@ function PopularFilms() {
 }
 
 function PopularRow({ item }: { item: PopularH264 }) {
-  const { t } = useTranslation()
   const [searching, setSearching] = useState(false)
   return (
     <TableRow data-testid={`media-checks-film-${item.versionId}`}>
@@ -500,19 +529,15 @@ function PopularRow({ item }: { item: PopularH264 }) {
       </TableCell>
       <TableCell className="align-top">{item.versionName}</TableCell>
       <TableCell className="align-top">
-        <div className="flex flex-wrap items-center gap-1.5">
-          <Badge variant="outline" className={oddStyle}>
-            {item.codec}
-          </Badge>
-          {item.quality && <Badge variant="outline">{item.quality}</Badge>}
-          {item.releaseGroup && <span className="text-sm text-muted-foreground">{item.releaseGroup}</span>}
-        </div>
-        <span className="mt-1 block text-xs text-muted-foreground tabular-nums">{formatBytes(item.size)}</span>
+        <Badge variant="outline" className={oddStyle}>
+          {item.codec}
+        </Badge>
       </TableCell>
-      <TableCell className="align-top text-right tabular-nums whitespace-nowrap">
-        {item.tmdbVotes.toLocaleString()}
-        <span className="block text-xs text-muted-foreground">{t('mediaChecks.rating', { rating: item.tmdbRating.toFixed(1) })}</span>
-      </TableCell>
+      <TableCell className="align-top">{item.quality && <Badge variant="outline">{item.quality}</Badge>}</TableCell>
+      <TableCell className="align-top text-muted-foreground">{item.releaseGroup}</TableCell>
+      <TableCell className="align-top text-right tabular-nums whitespace-nowrap">{formatBytes(item.size)}</TableCell>
+      <TableCell className="align-top text-right tabular-nums whitespace-nowrap">{item.tmdbVotes.toLocaleString()}</TableCell>
+      <TableCell className="align-top text-right tabular-nums">{item.tmdbRating.toFixed(1)}</TableCell>
       <TableCell className="align-top">
         <div className="flex justify-end">
           <InteractiveSearchButton iconOnly target={item.title} onClick={() => setSearching(true)} data-testid="media-checks-film-interactive" />

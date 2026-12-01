@@ -30,7 +30,7 @@ export function SortableHead<K extends string>({
     <TableHead className={className} aria-sort={active ? (sort.direction === 'asc' ? 'ascending' : 'descending') : 'none'}>
       <button
         type="button"
-        className={cn('flex items-center gap-1 text-left hover:text-foreground', className?.includes('text-right') && 'flex-row-reverse')}
+        className={cn('flex items-center gap-1 text-left hover:text-foreground', className?.includes('text-right') && 'ml-auto flex-row-reverse')}
         onClick={() => onSort(column)}
         title={title}
         data-testid={`${testIdPrefix}-${column}`}
