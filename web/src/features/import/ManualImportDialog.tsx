@@ -10,7 +10,7 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { TitlePicker } from '@/features/import/TitlePicker'
 import { VersionSelect } from '@/features/import/VersionSelect'
-import { ImportFileCell, ImportFooter, ImportListingState, ImportPathForm, ImportQualityCell, ImportReleaseGroupCell, type TransferChoice, useImportProgress } from '@/features/import/manualImportParts'
+import { ImportFileCell, ImportFooter, ImportListingState, ImportPathForm, ImportQualityCell, ImportReleaseGroupCell, type TransferChoice, useBottomHold, useImportProgress } from '@/features/import/manualImportParts'
 import { ReasonList } from '@/features/search/ReasonsDisplay'
 import { approvedStyle } from '@/features/search/releaseTable'
 
@@ -77,9 +77,11 @@ export function ManualImportDialog({ grabId, path: initialPath, movieId: forMovi
     !s.selected || s.versionId === null ? [] : [{ path: filePath, versionId: s.versionId, qualityId: s.qualityId, grabId: grabId ?? null, extraPaths: s.extras, releaseGroup: s.releaseGroup }])
 
   const counter = useImportProgress()
+  const bottom = useBottomHold(results)
   const run = useMutation({
     mutationFn: () => manualImport.import(items, mode === 'default' ? null : mode, counter.begin(items.length)),
     onSuccess: async (outcome) => {
+      bottom.hold()
       setResults(outcome)
       const ok = outcome.filter((r) => r.imported).length
       counter.finish(ok)
@@ -103,7 +105,7 @@ export function ManualImportDialog({ grabId, path: initialPath, movieId: forMovi
 
   return (
     <Dialog open onOpenChange={(open) => !open && onClose()}>
-      <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-5xl" data-testid="manual-import" onPointerDownCapture={counter.dismiss}>
+      <DialogContent ref={bottom.ref} className="max-h-[90dvh] overflow-y-auto sm:max-w-5xl" data-testid="manual-import" onPointerDownCapture={counter.dismiss}>
         <DialogHeader>
           <DialogTitle>{title ? t('manualImport.titleFor', { title }) : t('manualImport.title')}</DialogTitle>
           <DialogDescription>{t('manualImport.hint')}</DialogDescription>
