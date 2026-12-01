@@ -40,7 +40,11 @@ export function ImportPathForm({ id, path, onPath, placeholder, loading, onLoad 
       const input = document.getElementById(id)
       if (!isPathShortcut(event) || !(input instanceof HTMLInputElement)) return
       event.preventDefault()
-      input.focus()
+      // Scrolled to on purpose: Safari's focus() does not scroll a dialog that has been scrolled down to its listing.
+      // The whole form comes into view, its label with it.
+      input.focus({ preventScroll: true })
+      const form = input.closest('form') ?? input
+      form.scrollIntoView({ block: 'nearest' })
       input.select()
     }
     window.addEventListener('keydown', onKeyDown, true)
