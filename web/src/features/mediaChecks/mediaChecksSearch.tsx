@@ -43,7 +43,7 @@ export function FilmSearchDialog({ movieId, title, onClose }: { movieId: number;
   }, [loaded.data, run])
   return (
     <Dialog open onOpenChange={(open) => !open && onClose()}>
-      <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-6xl" data-testid="media-checks-film-search">
+      <DialogContent className="max-h-[90dvh] grid-cols-[minmax(0,1fr)] overflow-y-auto sm:max-w-6xl" data-testid="media-checks-film-search">
         <DialogHeader>
           <DialogTitle>
             {t('mediaChecks.filmSearchTitle', { title })}
