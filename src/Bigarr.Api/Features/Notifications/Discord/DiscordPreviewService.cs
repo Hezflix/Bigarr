@@ -9,7 +9,23 @@ namespace Bigarr.Api.Features.Notifications.Discord;
 
 /// <param name="EventType">The event the message is for.</param>
 /// <param name="Payload">The body a delivery would post to Discord, cut to Discord's limits.</param>
-public sealed record DiscordPreviewResponse(string EventType, DiscordPayload Payload);
+/// <param name="Kind">The kind of message a template can rewrite; null for one with fixed wording (renames, versions, health, test).</param>
+/// <param name="FieldSources">For each field of the payload, the index of the template field it comes from (the default template's when not rewritten).</param>
+/// <param name="Values">The sample's placeholder values; null where the sample has none.</param>
+/// <param name="Gathered">A season pack's episode imports gathered into one message, rather than one episode import.</param>
+public sealed record DiscordPreviewResponse(
+    string EventType,
+    DiscordPayload Payload,
+    DiscordMessageKind? Kind = null,
+    List<int>? FieldSources = null,
+    Dictionary<string, string?>? Values = null,
+    bool Gathered = false);
+
+/// <summary>What the template editor needs for one kind of message.</summary>
+/// <param name="Default">Today's message as a template, with the form's field choices: what an untouched kind posts, and where the first edit starts.</param>
+/// <param name="Placeholders">What the kind's templates may use, in the order the editor offers them.</param>
+/// <param name="Presets">Starting points: standard (today's), compact and rich.</param>
+public sealed record DiscordTemplateKindResponse(DiscordMessageKind Kind, DiscordTemplate Default, List<DiscordPlaceholder> Placeholders, List<DiscordTemplatePreset> Presets);
 
 /// <param name="Discord">The form's settings, saved or not; Radarr's defaults for what is left out.</param>
 public sealed record DiscordPreviewRequest(DiscordSettings? Discord = null);
@@ -26,9 +42,15 @@ public sealed class DiscordPreviewService(BigarrDbContext db, IOptions<Notificat
         var film = await FilmAsync(ct);
         var series = await SeriesAsync(ct);
         return DiscordPreview.All(film, series, request.Discord, now, options.Value.ApplicationUrl)
-            .Select(p => new DiscordPreviewResponse(p.EventType, p.Payload))
+            .Select(p => new DiscordPreviewResponse(p.EventType, p.Payload, p.Kind, p.FieldSources, p.Values, p.Gathered))
             .ToList();
     }
+
+    /// <summary>Every kind of message a template can rewrite: its default with these settings' field choices, its placeholders and its presets.</summary>
+    public static List<DiscordTemplateKindResponse> Templates(DiscordSettings? settings) =>
+        Enum.GetValues<DiscordMessageKind>()
+            .Select(k => new DiscordTemplateKindResponse(k, DiscordWebhook.DefaultTemplate(k, settings), DiscordWebhook.Placeholders(k), DiscordWebhook.Presets(k, settings)))
+            .ToList();
 
     private async Task<PreviewFilm?> FilmAsync(CancellationToken ct)
     {

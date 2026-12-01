@@ -16,6 +16,7 @@ import {
   type DiscordImportField,
   type DiscordManualInteractionField,
   type DiscordSettings,
+  type DiscordTemplate,
   type NotificationEndpoint,
   type NotificationEndpointRequest,
   type NotificationEventType,
@@ -64,6 +65,8 @@ type DiscordForm = {
   grabFields: DiscordGrabField[]
   importFields: DiscordImportField[]
   manualInteractionFields: DiscordManualInteractionField[]
+  /** The messages the user rewrote; a kind with none posts today's message. */
+  templates: DiscordTemplate[]
 }
 
 type Form = {
@@ -88,6 +91,7 @@ const defaultDiscord = (): DiscordForm => ({
   grabFields: [...discordGrabFields],
   importFields: discordImportFields.filter((f) => f !== 'customFormats' && f !== 'customFormatScore'),
   manualInteractionFields: [...discordManualInteractionFields],
+  templates: [],
 })
 
 const emptyForm = (): Form => ({
@@ -138,6 +142,7 @@ const toForm = (endpoint: NotificationEndpoint): Form => {
           grabFields: endpoint.discord.grabFields ?? defaultDiscord().grabFields,
           importFields: endpoint.discord.importFields ?? defaultDiscord().importFields,
           manualInteractionFields: endpoint.discord.manualInteractionFields ?? defaultDiscord().manualInteractionFields,
+          templates: endpoint.discord.templates ?? [],
         }
       : defaultDiscord(),
   }
@@ -392,6 +397,7 @@ function NotificationDialog({ endpoint, onClose, onSaved }: { endpoint: Notifica
     grabFields: form.discord.grabFields,
     importFields: form.discord.importFields,
     manualInteractionFields: form.discord.manualInteractionFields,
+    templates: form.discord.templates.length === 0 ? null : form.discord.templates,
   })
 
   // An empty secret on an edit keeps the endpoint unsigned: the API stores what it is sent, and the secret is never read back.
@@ -590,6 +596,7 @@ function NotificationDialog({ endpoint, onClose, onSaved }: { endpoint: Notifica
                 </div>
                 <DiscordPreviewPanel
                   settings={discordSettings()}
+                  onTemplates={(templates) => setDiscord('templates', templates)}
                   events={form.events}
                   hears={hearsType}
                   types={types.data}

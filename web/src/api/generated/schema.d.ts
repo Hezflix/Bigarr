@@ -8641,6 +8641,45 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/notifications/discord/templates": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["DiscordPreviewRequest"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["DiscordTemplateKindResponse"][];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/notifications/{id}/test": {
         parameters: {
             query?: never;
@@ -12174,10 +12213,17 @@ export interface components {
         DiscordImage: {
             url: string;
         };
+        /**
+         * @default none
+         * @enum {unknown}
+         */
+        DiscordImageSlot: "none" | "poster" | "fanart";
         /** @enum {unknown} */
         DiscordImportField: "overview" | "rating" | "genres" | "quality" | "codecs" | "group" | "size" | "languages" | "subtitles" | "links" | "release" | "poster" | "fanart" | "tags" | "customFormats" | "customFormatScore" | "version";
         /** @enum {unknown} */
         DiscordManualInteractionField: "overview" | "rating" | "genres" | "quality" | "group" | "size" | "links" | "downloadTitle" | "poster" | "fanart" | "tags" | "version";
+        /** @enum {unknown} */
+        DiscordMessageKind: "movieGrab" | "movieImport" | "movieImportFailed" | "movieDownloadFailed" | "movieAdded" | "movieDeleted" | "episodeGrab" | "episodeImport" | "seasonImport" | "episodeImportFailed" | "episodeDownloadFailed" | "seriesAdded" | "seriesDeleted" | "request" | "issue" | "issueComment";
         DiscordPayload: {
             content: null | string;
             username: null | string;
@@ -12185,12 +12231,23 @@ export interface components {
             embeds: null | components["schemas"]["DiscordEmbed"][];
             allowed_mentions: null | components["schemas"]["DiscordAllowedMentions"];
         };
+        DiscordPlaceholder: {
+            name: string;
+            description: string;
+        };
         DiscordPreviewRequest: {
             discord?: null | components["schemas"]["DiscordSettings"];
         };
         DiscordPreviewResponse: {
             eventType: string;
             payload: components["schemas"]["DiscordPayload"];
+            kind: null | components["schemas"]["DiscordMessageKind"];
+            fieldSources: null | number[];
+            values: null | {
+                [key: string]: string;
+            };
+            /** @default false */
+            gathered: boolean;
         };
         DiscordSettings: {
             username: null | string;
@@ -12199,6 +12256,34 @@ export interface components {
             grabFields: null | components["schemas"]["DiscordGrabField"][];
             importFields: null | components["schemas"]["DiscordImportField"][];
             manualInteractionFields: null | components["schemas"]["DiscordManualInteractionField"][];
+            templates: null | components["schemas"]["DiscordTemplate"][];
+        };
+        DiscordTemplate: {
+            kind: components["schemas"]["DiscordMessageKind"];
+            title: null | string;
+            description: null | string;
+            author: null | string;
+            /** Format: int32 */
+            color: null | number;
+            thumbnail: components["schemas"]["DiscordImageSlot"];
+            image: components["schemas"]["DiscordImageSlot"];
+            fields: null | components["schemas"]["DiscordTemplateField"][];
+        };
+        DiscordTemplateField: {
+            name: string;
+            value: string;
+            /** @default false */
+            inline: boolean;
+        };
+        DiscordTemplateKindResponse: {
+            kind: components["schemas"]["DiscordMessageKind"];
+            default: components["schemas"]["DiscordTemplate"];
+            placeholders: components["schemas"]["DiscordPlaceholder"][];
+            presets: components["schemas"]["DiscordTemplatePreset"][];
+        };
+        DiscordTemplatePreset: {
+            name: string;
+            template: components["schemas"]["DiscordTemplate"];
         };
         DiscoverCastMember: {
             /** Format: int32 */

@@ -1091,6 +1091,17 @@ export type DiscordEmbed = Schemas['DiscordEmbed']
 
 export type DiscordPreview = Schemas['DiscordPreviewResponse']
 
+/** The Discord messages a template can rewrite; the others keep their fixed wording. */
+export type DiscordMessageKind = Schemas['DiscordMessageKind']
+export type DiscordImageSlot = Schemas['DiscordImageSlot']
+/** A rewritten Discord message: texts with `{placeholder}` tokens, fields, image slots, color. */
+export type DiscordTemplate = Schemas['DiscordTemplate']
+export type DiscordTemplateField = Schemas['DiscordTemplateField']
+export type DiscordPlaceholder = Schemas['DiscordPlaceholder']
+export type DiscordTemplatePreset = Schemas['DiscordTemplatePreset']
+/** One kind of message as the editor sees it: today's message as a template (with the form's field choices), its placeholders, its presets. */
+export type DiscordTemplateKind = Schemas['DiscordTemplateKindResponse']
+
 export const notifications = {
   list: () => api<NotificationEndpoint[]>('/api/v1/notifications'),
   get: (id: number) => api<NotificationEndpoint>(`/api/v1/notifications/${id}`),
@@ -1106,6 +1117,8 @@ export const notifications = {
   eventTypes: () => api<NotificationEventType[]>('/api/v1/notifications/events'),
   /** The Discord message of every event the format posts, with these settings, around a film and a show of the library. Nothing is posted. */
   discordPreview: (discord: DiscordSettings | null) => post<DiscordPreview[]>('/api/v1/notifications/discord/preview', { discord }),
+  /** For each kind of Discord message a template can rewrite: its default with these field choices, its placeholders and presets. */
+  discordTemplates: (discord: DiscordSettings | null) => post<DiscordTemplateKind[]>('/api/v1/notifications/discord/templates', { discord }),
 }
 
 // ---- tasks & health --------------------------------------------------------

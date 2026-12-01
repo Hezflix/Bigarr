@@ -292,7 +292,12 @@ public sealed class NotificationService(
         var known = (settings.GrabFields ?? []).All(Enum.IsDefined)
             && (settings.ImportFields ?? []).All(Enum.IsDefined)
             && (settings.ManualInteractionFields ?? []).All(Enum.IsDefined);
-        return known ? null : Failure.Invalid("Unknown Discord field", "A grab, import or import failure field is not one Discord messages have.");
+        if (!known)
+        {
+            return Failure.Invalid("Unknown Discord field", "A grab, import or import failure field is not one Discord messages have.");
+        }
+
+        return DiscordWebhook.TemplateError(settings.Templates) is { } template ? Failure.Invalid("Invalid Discord template", template) : null;
     }
 
     private static void Apply(NotificationEndpoint endpoint, NotificationEndpointRequest request)

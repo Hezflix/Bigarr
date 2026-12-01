@@ -15,6 +15,13 @@ public sealed record PreviewFilm(MovieRef Movie, VersionRef Version, FileRef Fil
 /// <summary>A show from the library, as its events would describe it: a version, one episode file, its episodes and its release.</summary>
 public sealed record PreviewSeries(SeriesRef Series, SeriesVersionRef Version, List<EpisodeRef> Episodes, FileRef File, ReleaseRef Release);
 
+/// <summary>One message of the preview.</summary>
+/// <param name="Kind">The kind a template can rewrite; null for a message with fixed wording.</param>
+/// <param name="FieldSources">For each field of the message, the index of the template field it comes from.</param>
+/// <param name="Values">The sample's placeholder values, null where it has none.</param>
+/// <param name="Gathered">A season pack's episode imports, gathered into one message.</param>
+public sealed record DiscordPreviewItem(string EventType, DiscordPayload Payload, DiscordMessageKind? Kind, List<int>? FieldSources, Dictionary<string, string?>? Values, bool Gathered);
+
 /// <summary>
 /// What the Discord form shows before anything is posted: one sample event per message the Discord format sends, built
 /// around a film and a show of the library, run through <see cref="DiscordWebhook.Payload"/> as a delivery would be.
@@ -28,19 +35,68 @@ public static class DiscordPreview
     private const string Requester = "requester";
     private const string Approver = "admin";
 
-    /// <summary>The Discord message for every event type the Discord format posts, in the catalog's order.</summary>
-    public static List<(string EventType, DiscordPayload Payload)> All(PreviewFilm? film, PreviewSeries? series, DiscordSettings? settings, DateTime now, string? applicationUrl)
+    /// <summary>
+    /// The Discord message for every event type the Discord format posts, in the catalog's order, and a season pack's
+    /// gathered episode imports right after the single episode import.
+    /// </summary>
+    public static List<DiscordPreviewItem> All(PreviewFilm? film, PreviewSeries? series, DiscordSettings? settings, DateTime now, string? applicationUrl)
     {
         film ??= SampleFilm(now);
         series ??= SampleSeries(now);
         var context = new DiscordContext(applicationUrl);
-        return DomainEventCatalog.Entries
-            .Where(e => WebhookRouting.SentToDiscord(e.Type))
-            .Select(e => (e.Type, Event: Event(e.Type, film, series, now)))
-            .Select(e => (e.Type, Payload: e.Event is null ? null : DiscordWebhook.Payload(e.Event, settings, context)))
-            .Where(e => e.Payload is not null)
-            .Select(e => (e.Type, e.Payload!))
+        var items = new List<DiscordPreviewItem>();
+        foreach (var type in DomainEventCatalog.Entries.Where(e => WebhookRouting.SentToDiscord(e.Type)).Select(e => e.Type))
+        {
+            if (Event(type, film, series, now) is { } sample && DiscordWebhook.Payload(sample, settings, context) is { } payload)
+            {
+                items.Add(Item(type, payload, DiscordWebhook.TemplateValues(sample, settings, context), settings, gathered: false));
+            }
+
+            if (type == DomainEventCatalog.NameOf(typeof(EpisodeFileImported)))
+            {
+                var pack = SeasonPack(series, now);
+                items.Add(Item(type, DiscordWebhook.Payload(pack, settings, context)!, DiscordWebhook.SeasonValues(settings, pack), settings, gathered: true));
+            }
+        }
+
+        return items;
+    }
+
+    /// <summary>Three episodes of the show, imported one file at a time, as a season pack is.</summary>
+    public static List<EpisodeFileImported> SeasonPack(PreviewSeries series, DateTime now)
+    {
+        ArgumentNullException.ThrowIfNull(series);
+        var first = series.Episodes.Count > 0 ? series.Episodes[0] : new EpisodeRef(0, 1, 1, "Pilot");
+        return Enumerable.Range(0, 3)
+            .Select(i => new EpisodeFileImported(
+                series.Series,
+                series.Version,
+                [first with { Id = first.Id + i, EpisodeNumber = first.EpisodeNumber + i, Title = i == 0 ? first.Title : $"Episode {first.EpisodeNumber + i}", Overview = i == 0 ? first.Overview : null }],
+                series.File with { Id = series.File.Id + i },
+                null,
+                series.Release,
+                2,
+                false,
+                "hardlink",
+                Client,
+                ClientType,
+                DownloadId)
+            { OccurredAt = now })
             .ToList();
+    }
+
+    /// <summary>The message, and what the editor needs to map it back to its template: which template field each field comes from.</summary>
+    private static DiscordPreviewItem Item(string type, DiscordPayload payload, DiscordTemplateValues? values, DiscordSettings? settings, bool gathered)
+    {
+        if (values is null)
+        {
+            return new DiscordPreviewItem(type, payload, null, null, null, gathered);
+        }
+
+        var template = settings?.Template(values.Kind) ?? DiscordWebhook.DefaultTemplate(values.Kind, settings);
+        var shown = payload.Embeds?.FirstOrDefault()?.Fields?.Count ?? 0;
+        var sources = DiscordWebhook.Render(template, values).FieldSources.Take(shown).ToList();
+        return new DiscordPreviewItem(type, payload, values.Kind, sources, values.Values.ToDictionary(), gathered);
     }
 
     /// <summary>A sample of one event type around the film and the show; null for a type Discord is not sent.</summary>
