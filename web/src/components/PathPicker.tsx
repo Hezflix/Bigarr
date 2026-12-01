@@ -36,6 +36,7 @@ type PathPickerProps = {
 export function PathPicker({ value, onChange, id, placeholder, className, disabled, testId, fileExtensions }: PathPickerProps) {
   const { t } = useTranslation()
   const inputRef = useRef<HTMLInputElement>(null)
+  const panelRef = useRef<HTMLDivElement>(null)
   const [open, setOpen] = useState(false)
   const [browsing, setBrowsing] = useState(false)
   const [highlight, setHighlight] = useState(0)
@@ -73,8 +74,10 @@ export function PathPicker({ value, onChange, id, placeholder, className, disabl
         setOpen(true)
         return
       }
-      const last = suggestions.length - 1
-      setHighlight((current) => (event.key === 'ArrowDown' ? Math.min(current + 1, last) : Math.max(current - 1, 0)))
+      const next = event.key === 'ArrowDown' ? Math.min(highlight + 1, suggestions.length - 1) : Math.max(highlight - 1, 0)
+      setHighlight(next)
+      // The panel scrolls on its own: keep the highlighted suggestion in it, or the arrows walk off its edge.
+      panelRef.current?.querySelectorAll('[role="option"]')[next]?.scrollIntoView({ block: 'nearest' })
       return
     }
     const suggestion = open ? suggestions[highlight] : undefined
@@ -90,7 +93,6 @@ export function PathPicker({ value, onChange, id, placeholder, className, disabl
   // The panel closes when focus leaves the input. It is portaled out of the input's box (a dialog that scrolls would clip
   // it otherwise), and a press on a suggestion keeps the focus in the input (see `onMouseDown` below), so the input's
   // blur is the only one to watch.
-  const panelRef = useRef<HTMLDivElement>(null)
   const onBlur = (event: FocusEvent<HTMLElement>) => {
     if (!panelRef.current?.contains(event.relatedTarget)) setOpen(false)
   }
