@@ -28,12 +28,18 @@ export function ManualImportDialog({ grabId, path: initialPath, movieId: forMovi
   const queryClient = useQueryClient()
   const [path, setPath] = useState(initialPath ?? '')
   const [loadedPath, setLoadedPath] = useState<string | null>(initialPath ?? null)
+  // Each Load lists the folder again, the same path included: after an import its files have moved or been replaced.
+  const [loads, setLoads] = useState(0)
+  const load = (p: string) => {
+    setLoadedPath(p)
+    setLoads((n) => n + 1)
+  }
   const [selections, setSelections] = useState<Record<string, Selection>>({})
   const [mode, setMode] = useState<TransferChoice>('default')
   const [results, setResults] = useState<ManualImportResult[] | null>(null)
 
   const listing = useQuery({
-    queryKey: ['manualImport', grabId ?? null, grabId ? null : loadedPath],
+    queryKey: ['manualImport', grabId ?? null, grabId ? null : loadedPath, loads],
     queryFn: () => manualImport.list(grabId ? { grabId } : { path: loadedPath ?? '' }),
     enabled: !!grabId || !!loadedPath,
     retry: false,
@@ -111,7 +117,7 @@ export function ManualImportDialog({ grabId, path: initialPath, movieId: forMovi
           <DialogDescription>{t('manualImport.hint')}</DialogDescription>
         </DialogHeader>
 
-        {!grabId && <ImportPathForm id="mi-path" path={path} onPath={setPath} placeholder={t('manualImport.pathPlaceholder')} loading={listing.isFetching} onLoad={setLoadedPath} />}
+        {!grabId && <ImportPathForm id="mi-path" path={path} onPath={setPath} placeholder={t('manualImport.pathPlaceholder')} loading={listing.isFetching} onLoad={load} />}
 
         <ImportListingState fetching={listing.isFetching} error={listing.error} empty={!!listing.data && files.length === 0} />
 
