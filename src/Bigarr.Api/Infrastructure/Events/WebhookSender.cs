@@ -12,7 +12,8 @@ namespace Bigarr.Api.Infrastructure.Events;
 /// Sends due <see cref="WebhookDelivery"/> rows and writes the outcome back on the row. A failure
 /// schedules the next attempt with an escalating delay; after <see cref="NotificationsOptions.MaxAttempts"/> the
 /// delivery is given up until a manual retry. A 429 is no failure: the delivery, and every other one due for the same
-/// endpoint, waits what the receiver asked (Discord's <c>Retry-After</c>), without spending an attempt. On startup
+/// endpoint, waits what the receiver asked (Discord's <c>Retry-After</c>), without spending an attempt. A Discord
+/// delivery that gathered several events (a season pack's episodes) posts them as one message. On startup
 /// every pending delivery is due at once: whatever was waiting when the process stopped is replayed.
 /// </summary>
 public sealed class WebhookSender(IServiceScopeFactory scopeFactory, WebhookSignal signal, IOptions<NotificationsOptions> options, TimeProvider time, ILogger<WebhookSender> logger) : BackgroundService
@@ -21,6 +22,9 @@ public sealed class WebhookSender(IServiceScopeFactory scopeFactory, WebhookSign
 
     /// <summary>When the earliest rate limit of the last pass ends: the sender looks again then rather than at the next sweep.</summary>
     private DateTime? _rateLimitedUntil;
+
+    /// <summary>When the earliest delivery left waiting is due: a gathered Discord message waits seconds, not a sweep.</summary>
+    private DateTime? _nextDue;
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
@@ -64,13 +68,15 @@ public sealed class WebhookSender(IServiceScopeFactory scopeFactory, WebhookSign
     private TimeSpan NextLook(NotificationsOptions settings)
     {
         var sweep = TimeSpan.FromSeconds(Math.Max(1, settings.SweepSeconds));
-        if (_rateLimitedUntil is not { } until)
+        DateTime? until = _rateLimitedUntil is { } limited && (_nextDue is not { } due || limited < due) ? limited : _nextDue;
+        _rateLimitedUntil = null;
+        _nextDue = null;
+        if (until is null)
         {
             return sweep;
         }
 
-        _rateLimitedUntil = null;
-        var left = until - time.GetUtcNow().UtcDateTime;
+        var left = until.Value - time.GetUtcNow().UtcDateTime;
         return left < TimeSpan.FromSeconds(1) ? TimeSpan.FromSeconds(1) : left < sweep ? left : sweep;
     }
 
@@ -125,7 +131,19 @@ public sealed class WebhookSender(IServiceScopeFactory scopeFactory, WebhookSign
             }
         }
 
+        // Seen after the batch, so a delivery the batch pushed back (a rate limit) counts with its new time.
+        _nextDue = await db.WebhookDeliveries.AsNoTracking()
+            .Where(d => d.DeliveredAt == null && d.NextAttemptAt != null && d.NextAttemptAt > now)
+            .MinAsync(d => d.NextAttemptAt, ct);
         return due.Count;
+
+        // The events a gathered delivery carries, its first one included, in order; those purged meanwhile are left out.
+        async Task<List<(string Type, string Payload)>> GatheredAsync(WebhookDelivery delivery)
+        {
+            var ids = delivery.GroupedEventIds ?? [];
+            var rest = ids.Count == 0 ? [] : await db.Outbox.AsNoTracking().Where(e => ids.Contains(e.Id)).ToDictionaryAsync(e => e.Id, ct);
+            return [(delivery.EventType, delivery.Event.Payload), .. ids.Where(rest.ContainsKey).Select(id => (rest[id].Type, rest[id].Payload))];
+        }
 
         // Read when sent, not when the event happened: a user who sets their Discord id or changes their opt-ins counts
         // from the next message on, and a disabled one is never mentioned. Loaded once per batch, only for messages that mention.
@@ -170,6 +188,7 @@ public sealed class WebhookSender(IServiceScopeFactory scopeFactory, WebhookSign
             var body = delivery.Endpoint.Format switch
             {
                 WebhookFormat.Radarr => RadarrWebhook.Body(delivery.EventType, delivery.Event.Payload, delivery.VersionId, settings.ApplicationUrl),
+                WebhookFormat.Discord when delivery.GroupedEventIds is { Count: > 0 } => DiscordWebhook.Body(await GatheredAsync(delivery), delivery.Endpoint.Discord, await DiscordContextAsync(delivery)),
                 WebhookFormat.Discord => DiscordWebhook.Body(delivery.EventType, delivery.Event.Payload, delivery.Endpoint.Discord, await DiscordContextAsync(delivery)),
                 WebhookFormat.Sonarr => Features.Notifications.Sonarr.SonarrWebhook.Body(delivery.EventType, delivery.Event.Payload, delivery.VersionId, settings.ApplicationUrl),
                 _ => WebhookClient.Body(delivery.EventType, delivery.EventId, delivery.Event.Payload, delivery.Event.CreatedAt, settings.ApplicationUrl),

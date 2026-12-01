@@ -1,3 +1,4 @@
+using System.Globalization;
 using Bigarr.Domain.Events;
 
 namespace Bigarr.Domain.Notifications;
@@ -132,6 +133,26 @@ public static class WebhookRouting
     {
         ArgumentNullException.ThrowIfNull(domainEvent);
         return IgnoresTags(domainEvent.Type);
+    }
+
+    /// <summary>
+    /// What gathers this event with others into one delivery for this endpoint, or null when it goes alone. Only the
+    /// Discord format gathers, and only episode imports: a season pack imports one file at a time and would post one
+    /// message per episode. The imports of one grab gather; without a grab (a manual import, a scan) those of one
+    /// season. Sonarr's and Bigarr's formats keep one delivery per file, as Sonarr sends them and machines expect.
+    /// </summary>
+    public static string? GroupKey(NotificationEndpoint endpoint, DomainEvent? domainEvent)
+    {
+        ArgumentNullException.ThrowIfNull(endpoint);
+        if (endpoint.Format != WebhookFormat.Discord || domainEvent is not EpisodeFileImported imported)
+        {
+            return null;
+        }
+
+        var batch = imported.GrabId is { } grab
+            ? $"grab:{grab.ToString(CultureInfo.InvariantCulture)}"
+            : $"season:{(imported.Episodes.Count == 0 ? -1 : imported.Episodes[0].SeasonNumber).ToString(CultureInfo.InvariantCulture)}";
+        return $"{imported.Type}:{imported.Version.Id.ToString(CultureInfo.InvariantCulture)}:{batch}";
     }
 
     /// <summary>

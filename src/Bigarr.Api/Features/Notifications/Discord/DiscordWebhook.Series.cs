@@ -114,6 +114,127 @@ public static partial class DiscordWebhook
             fields);
     }
 
+    /// <summary>
+    /// A season pack's episodes, imported one file at a time and gathered: one embed titled by the season, the
+    /// episodes listed, the size summed, and each other field shown when every file agrees on it, "Mixed" when not.
+    /// </summary>
+    private static DiscordEmbed EpisodesImport(DiscordSettings s, List<EpisodeFileImported> imports)
+    {
+        var ordered = imports.OrderBy(i => i.Episodes.Count == 0 ? int.MaxValue : i.Episodes[0].SeasonNumber)
+            .ThenBy(i => i.Episodes.Count == 0 ? int.MaxValue : i.Episodes[0].EpisodeNumber)
+            .ToList();
+        var series = ordered[^1].Series;
+        var version = ordered[^1].Version;
+        var episodes = ordered.SelectMany(i => i.Episodes).DistinctBy(e => e.Id).ToList();
+        var upgrades = ordered.Count(i => i.IsUpgrade);
+        var count = episodes.Count.ToString(CultureInfo.InvariantCulture);
+        var description = upgrades == 0 ? $"{count} Episodes Imported"
+            : upgrades == ordered.Count ? $"{count} Episodes Upgraded"
+            : $"{count} Episodes Imported ({upgrades.ToString(CultureInfo.InvariantCulture)} upgraded)";
+
+        var chosen = s.ImportFields ?? DiscordSettings.DefaultImportFields;
+        var fields = new FieldList<DiscordImportField>(chosen)
+            .Add(DiscordImportField.Overview, "Overview", Cut(series.Overview, OverviewLimit + Ellipsis.Length))
+            .Add(DiscordImportField.Genres, "Genres", series.Genres is { Count: > 0 } genres ? string.Join(", ", genres.Take(5)) : null)
+            .Add(DiscordImportField.Version, "Version", version.Name, inline: true)
+            .Add(DiscordImportField.Quality, "Quality", Same(ordered, i => i.File.Quality), inline: true)
+            .Add(DiscordImportField.Size, "Size", Bytes(ordered.Sum(i => i.File.Size)), inline: true)
+            .Add(DiscordImportField.Codecs, "Codecs", Same(ordered, i => Codecs(i.File.MediaInfo)), inline: true)
+            .Add("Episodes", EpisodeLines(series, ordered))
+            .Add(DiscordImportField.Group, "Group", Same(ordered, i => i.File.ReleaseGroup))
+            .Add(DiscordImportField.Languages, "Languages", Same(ordered, i => Streams(i.File.MediaInfo?.AudioLanguages)))
+            .Add(DiscordImportField.Subtitles, "Subtitles", Same(ordered, i => Streams(i.File.MediaInfo?.Subtitles)))
+            .Add(DiscordImportField.Links, "Links", ShowLinks(series))
+            .Add(DiscordImportField.Release, "Release", Code(Same(ordered, i => i.Release?.Title)))
+            .Add(DiscordImportField.Tags, "Tags", ShowTags(version))
+            .Add(DiscordImportField.CustomFormats, "Custom Formats", Same(ordered, i => Formats(i.File.CustomFormats)))
+            .Add(DiscordImportField.CustomFormatScore, "Custom Format Score", Same(ordered, i => i.File.CustomFormatScore?.ToString(CultureInfo.InvariantCulture)))
+            .Fields;
+        return ShowEmbed(
+            s,
+            series,
+            SeasonTitle(series, episodes),
+            description,
+            upgrades == ordered.Count ? DiscordColor.Upgrade : DiscordColor.Success,
+            ordered.Max(i => i.OccurredAt).ToString("O", CultureInfo.InvariantCulture),
+            ShowImage(series, ImageType.Poster, chosen.Contains(DiscordImportField.Poster)),
+            ShowImage(series, ImageType.Fanart, chosen.Contains(DiscordImportField.Fanart)),
+            fields);
+    }
+
+    /// <summary>
+    /// <c>Show - Season 2 (2x01–2x10)</c>, <c>Show - Seasons 1, 2</c> for a pack across seasons, <c>Show - 2026-11-02 to
+    /// 2026-11-06</c> for a daily show.
+    /// </summary>
+    public static string? SeasonTitle(SeriesRef series, IReadOnlyList<EpisodeRef> episodes)
+    {
+        ArgumentNullException.ThrowIfNull(series);
+        ArgumentNullException.ThrowIfNull(episodes);
+        if (episodes.Count == 0)
+        {
+            return Cut(series.Title, TitleLimit);
+        }
+
+        if (series.Type == SeriesType.Daily && episodes.Where(e => e.AirDate is not null).Select(e => e.AirDate!.Value).Order().ToList() is { Count: > 0 } dates)
+        {
+            return Cut($"{series.Title} - {dates[0]:yyyy-MM-dd} to {dates[^1]:yyyy-MM-dd}", TitleLimit);
+        }
+
+        var seasons = episodes.Select(e => e.SeasonNumber).Distinct().Order().ToList();
+        if (seasons.Count > 1)
+        {
+            return Cut($"{series.Title} - Seasons {string.Join(", ", seasons)}", TitleLimit);
+        }
+
+        var numbers = episodes.Select(e => e.EpisodeNumber).Order().ToList();
+        var season = seasons[0];
+        var name = season == 0 ? "Specials" : $"Season {season}";
+        return Cut($"{series.Title} - {name} ({season}x{numbers[0]:00}\u2013{season}x{numbers[^1]:00})", TitleLimit);
+    }
+
+    /// <summary>One line per file, as <see cref="EpisodeTitle"/> numbers them; the lines that do not fit become "... and N more".</summary>
+    private static string EpisodeLines(SeriesRef series, List<EpisodeFileImported> ordered)
+    {
+        var lines = ordered.Where(i => i.Episodes.Count > 0).Select(i => series.Type == SeriesType.Daily
+                ? $"{i.Episodes[0].AirDate?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)} {i.Episodes[0].Title}"
+                : $"{i.Episodes[0].SeasonNumber}{string.Concat(i.Episodes.Select(e => $"x{e.EpisodeNumber:00}"))} {string.Join(" + ", i.Episodes.Select(e => e.Title))}")
+            .ToList();
+        var text = string.Join('\n', lines);
+        if (text.Length <= FieldValueLimit)
+        {
+            return text;
+        }
+
+        // Room for the most lines that leave space for the marker, each line cut to a sensible width first.
+        var kept = new List<string>();
+        var used = 0;
+        foreach (var line in lines.Select(l => Cut(l, 120)!))
+        {
+            var more = $"... and {(lines.Count - kept.Count - 1).ToString(CultureInfo.InvariantCulture)} more";
+            if (used + line.Length + 1 + more.Length > FieldValueLimit)
+            {
+                break;
+            }
+
+            kept.Add(line);
+            used += line.Length + 1;
+        }
+
+        return $"{string.Join('\n', kept)}\n... and {(lines.Count - kept.Count).ToString(CultureInfo.InvariantCulture)} more";
+    }
+
+    /// <summary>The value the files that have one share; "Mixed" when they differ; null when none has one.</summary>
+    private static string? Same(List<EpisodeFileImported> imports, Func<EpisodeFileImported, string?> value)
+    {
+        var values = imports.Select(value).Where(v => !string.IsNullOrWhiteSpace(v)).Distinct(StringComparer.Ordinal).ToList();
+        return values.Count switch
+        {
+            0 => null,
+            1 => values[0],
+            _ => "Mixed",
+        };
+    }
+
     private static DiscordEmbed EpisodeImportFailure(DiscordSettings s, EpisodeImportFailed e, SeriesRef series, string at)
     {
         var chosen = s.ManualInteractionFields ?? DiscordSettings.DefaultManualInteractionFields;

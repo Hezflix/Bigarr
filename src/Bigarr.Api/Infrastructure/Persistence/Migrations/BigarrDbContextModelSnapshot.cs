@@ -1643,6 +1643,13 @@ namespace Bigarr.Api.Infrastructure.Persistence.Migrations
                         .HasMaxLength(64)
                         .HasColumnType("TEXT");
 
+                    b.Property<string>("GroupKey")
+                        .HasMaxLength(160)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("GroupedEventIds")
+                        .HasColumnType("TEXT");
+
                     b.Property<DateTime?>("LastAttemptAt")
                         .HasColumnType("TEXT");
 
@@ -1666,6 +1673,8 @@ namespace Bigarr.Api.Infrastructure.Persistence.Migrations
                     b.HasIndex("DeliveredAt", "NextAttemptAt");
 
                     b.HasIndex("EndpointId", "CreatedAt");
+
+                    b.HasIndex("EndpointId", "GroupKey");
 
                     b.ToTable("WebhookDeliveries", (string)null);
                 });
