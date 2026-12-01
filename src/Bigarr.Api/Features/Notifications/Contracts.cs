@@ -16,7 +16,9 @@ public sealed record NotificationEndpointRequest(
     /// <summary>For the Radarr format, which versions are Radarr movies: <c>default</c>, <c>all</c> or <c>version:&lt;name&gt;</c>.</summary>
     string? View = null,
     /// <summary>For the Discord format: name, avatar, author and fields; Radarr's defaults for whatever is left out.</summary>
-    DiscordSettings? Discord = null);
+    DiscordSettings? Discord = null,
+    /// <summary>Films, series or both, for the Bigarr and Discord formats; Radarr's and Sonarr's keep <c>all</c>.</summary>
+    NotificationMedia Media = NotificationMedia.All);
 
 public sealed record NotificationEndpointResponse(
     int Id,
@@ -29,6 +31,7 @@ public sealed record NotificationEndpointResponse(
     WebhookFormat Format,
     string View,
     DiscordSettings? Discord,
+    NotificationMedia Media,
     int PendingDeliveries,
     int FailedDeliveries,
     DateTime? LastDeliveredAt,
@@ -38,7 +41,8 @@ public sealed record NotificationEndpointResponse(
 /// <param name="RadarrEventType">What the Radarr format sends it as; null when that format does not send it.</param>
 /// <param name="IgnoresTags">About no film: sent whatever the endpoint's tags.</param>
 /// <param name="SentToDiscord">Whether the Discord format posts a message for it.</param>
-public sealed record NotificationEventTypeResponse(string Type, string Description, string? RadarrEventType, bool IgnoresTags, bool SentToDiscord, string? SonarrEventType = null);
+/// <param name="Media">The side of the library it is always about; null when it can be about either (requests, issues) or neither (health, test).</param>
+public sealed record NotificationEventTypeResponse(string Type, string Description, string? RadarrEventType, bool IgnoresTags, bool SentToDiscord, string? SonarrEventType = null, NotificationMedia? Media = null);
 
 public sealed record WebhookTestResponse(int? StatusCode, int ElapsedMs);
 

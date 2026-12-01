@@ -1,5 +1,6 @@
 using System.Globalization;
 using Bigarr.Domain.Events;
+using Bigarr.Domain.Requests;
 
 namespace Bigarr.Domain.Notifications;
 
@@ -113,6 +114,59 @@ public static class WebhookRouting
         _ => [],
     };
 
+    private static readonly HashSet<string> FilmTypes = new[]
+    {
+        typeof(MovieAdded), typeof(VersionAdded), typeof(VersionUpdated), typeof(MovieDeleted), typeof(VersionDeleted), typeof(ReleaseGrabbed),
+        typeof(FileImported), typeof(FileUpgraded), typeof(DownloadFailed), typeof(ImportFailed), typeof(FileDeleted), typeof(FileRenamed),
+        typeof(DefaultVersionChanged),
+    }.Select(DomainEventCatalog.NameOf).ToHashSet(StringComparer.Ordinal);
+
+    private static readonly HashSet<string> SeriesTypes = new[]
+    {
+        typeof(SeriesAdded), typeof(SeriesDeleted), typeof(SeriesVersionDeleted), typeof(SeriesVersionAdded), typeof(SeriesVersionUpdated),
+        typeof(SeriesDefaultVersionChanged), typeof(EpisodeGrabbed), typeof(EpisodeFileImported), typeof(EpisodeFileRenamed), typeof(EpisodeFileDeleted),
+        typeof(EpisodeDownloadFailed), typeof(EpisodeImportFailed),
+    }.Select(DomainEventCatalog.NameOf).ToHashSet(StringComparer.Ordinal);
+
+    /// <summary>
+    /// The side of the library an event type is always about; null for one that can be about either (requests, issues)
+    /// or neither (health, test).
+    /// </summary>
+    public static NotificationMedia? MediaOf(string eventType) =>
+        FilmTypes.Contains(eventType) ? NotificationMedia.Films : SeriesTypes.Contains(eventType) ? NotificationMedia.Series : null;
+
+    /// <summary>The side this event is about: its type's, else what its request or issue asks about; null for health and test.</summary>
+    public static NotificationMedia? MediaOf(DomainEvent domainEvent)
+    {
+        ArgumentNullException.ThrowIfNull(domainEvent);
+        var asked = domainEvent switch
+        {
+            RequestCreated e => e.Request.MediaType,
+            RequestApproved e => e.Request.MediaType,
+            RequestDeclined e => e.Request.MediaType,
+            RequestAvailable e => e.Request.MediaType,
+            RequestFailed e => e.Request.MediaType,
+            IssueCreated e => e.Issue.MediaType,
+            IssueCommented e => e.Issue.MediaType,
+            IssueResolved e => e.Issue.MediaType,
+            IssueReopened e => e.Issue.MediaType,
+            _ => (RequestMediaType?)null,
+        };
+        return asked switch
+        {
+            RequestMediaType.Movie => NotificationMedia.Films,
+            RequestMediaType.Series => NotificationMedia.Series,
+            _ => MediaOf(domainEvent.Type),
+        };
+    }
+
+    /// <summary>True when the endpoint hears about this side of the library; an event about neither reaches every endpoint.</summary>
+    public static bool Hears(NotificationEndpoint endpoint, NotificationMedia? media)
+    {
+        ArgumentNullException.ThrowIfNull(endpoint);
+        return endpoint.Media == NotificationMedia.All || media is null || media == endpoint.Media;
+    }
+
     /// <summary>
     /// Health, test, requests and issues: a request is about a title the library may not have yet, an issue carries no
     /// version (its snapshot keeps library ids out of reach of the reporter), so neither has a tag to filter on.
@@ -170,7 +224,7 @@ public static class WebhookRouting
         ArgumentNullException.ThrowIfNull(tagsOf);
         seriesTagsOf ??= v => (v.Tags ?? []).Select(t => t.Id);
 
-        if (!endpoint.Subscribes(eventType))
+        if (!endpoint.Subscribes(eventType) || !Hears(endpoint, domainEvent is null ? MediaOf(eventType) : MediaOf(domainEvent)))
         {
             return [];
         }

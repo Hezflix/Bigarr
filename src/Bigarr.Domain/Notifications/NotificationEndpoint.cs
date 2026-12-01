@@ -32,6 +32,11 @@ public sealed class NotificationEndpoint
 
     public WebhookFormat Format { get; set; } = WebhookFormat.Bigarr;
 
+    /// <summary>
+    /// Films, series or both. Only the Bigarr and Discord formats choose: Radarr's only has films, Sonarr's only series.
+    /// </summary>
+    public NotificationMedia Media { get; set; } = NotificationMedia.All;
+
     /// <summary>For the Radarr format: which versions are Radarr movies, exactly like an API key's view.</summary>
     public CompatView View { get; set; } = CompatView.Default;
 

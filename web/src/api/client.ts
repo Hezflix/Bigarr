@@ -1025,6 +1025,9 @@ export const blocklist = {
  */
 export type WebhookFormat = Schemas['WebhookFormat']
 
+/** Which side of the library an endpoint hears about; requests and issues follow theirs, health and test reach every endpoint. */
+export type NotificationMedia = Schemas['NotificationMedia']
+
 export const discordGrabFields = [
   'overview',
   'rating',

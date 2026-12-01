@@ -1,9 +1,12 @@
 using Bigarr.Domain.Acquisition;
 using Bigarr.Domain.Auth;
 using Bigarr.Domain.Events;
+using Bigarr.Domain.Issues;
 using Bigarr.Domain.Movies;
 using Bigarr.Domain.Notifications;
+using Bigarr.Domain.Requests;
 using Bigarr.Domain.Tags;
+using Bigarr.Domain.Tv;
 
 namespace Bigarr.Api.Tests.Notifications;
 
@@ -28,6 +31,54 @@ public sealed class WebhookRoutingTests
 
     private static List<int?> Route(NotificationEndpoint endpoint, DomainEvent domainEvent) =>
         WebhookRouting.Deliveries(endpoint, domainEvent.Type, domainEvent, SnapshotTags);
+
+    [Fact]
+    public void A_films_or_series_endpoint_hears_its_side_requests_and_issues_by_what_they_ask_and_health_everywhere()
+    {
+        var films = Endpoint();
+        films.Media = NotificationMedia.Films;
+        var series = Endpoint(WebhookFormat.Discord);
+        series.Media = NotificationMedia.Series;
+        var both = Endpoint();
+
+        var grabbed = new ReleaseGrabbed(Movie, Hd, Release, 1, "qbt", "abc", "rss");
+        var show = new SeriesRef(3, 81189, 1396, null, "Breaking Bad", 2008, SeriesType.Standard);
+        var episodeGrabbed = new EpisodeGrabbed(show, new SeriesVersionRef(12, "1080p", true, true, "HD"), [new EpisodeRef(1, 1, 1, "Pilot")], Release, 2, "qbt", "def", "rss");
+        var filmRequest = new RequestApproved(new RequestRef(1, RequestMediaType.Movie, 603, null, "The Matrix", 1999, null, false, [], "alice", 2), "admin", false);
+        var seriesRequest = filmRequest with { Request = filmRequest.Request with { MediaType = RequestMediaType.Series } };
+        var seriesIssue = new IssueCreated(new IssueRef(1, IssueType.Video, IssueScope.Series, IssueStatus.Open, RequestMediaType.Series, null, 81189, "Breaking Bad", 2008, null, null, null, "1080p", "Green frames", "alice", 2));
+        var health = new HealthIssueRaised("disk", HealthIssueType.Warning, "Disk almost full");
+
+        Assert.Equal([null], Route(films, grabbed));
+        Assert.Empty(Route(films, episodeGrabbed));
+        Assert.Equal([null], Route(films, filmRequest));
+        Assert.Empty(Route(films, seriesRequest));
+        Assert.Empty(Route(films, seriesIssue));
+        Assert.Equal([null], Route(films, health));
+
+        Assert.Empty(Route(series, grabbed));
+        Assert.Equal([null], Route(series, episodeGrabbed));
+        Assert.Empty(Route(series, filmRequest));
+        Assert.Equal([null], Route(series, seriesRequest));
+        Assert.Equal([null], Route(series, seriesIssue));
+        Assert.Equal([null], Route(series, health));
+
+        Assert.All(new DomainEvent[] { grabbed, episodeGrabbed, filmRequest, seriesRequest, seriesIssue, health }, e => Assert.Equal([null], Route(both, e)));
+    }
+
+    [Fact]
+    public void Every_event_type_is_about_films_series_or_what_its_payload_says()
+    {
+        // A new event must pick a side, or be one of those whose side is in the payload, or about neither.
+        string[] eitherOrNeither =
+        [
+            "healthIssue", "healthRestored", "test",
+            "requestCreated", "requestApproved", "requestDeclined", "requestAvailable", "requestFailed",
+            "issueCreated", "issueCommented", "issueResolved", "issueReopened",
+        ];
+        var unclassified = DomainEventCatalog.All.Select(e => e.Type).Where(t => WebhookRouting.MediaOf(t) is null).Order(StringComparer.Ordinal).ToList();
+        Assert.Equal(eitherOrNeither.Order(StringComparer.Ordinal), unclassified);
+    }
 
     [Fact]
     public void An_untagged_endpoint_gets_every_film()

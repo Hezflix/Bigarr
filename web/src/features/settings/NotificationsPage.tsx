@@ -19,6 +19,7 @@ import {
   type NotificationEndpoint,
   type NotificationEndpointRequest,
   type NotificationEventType,
+  type NotificationMedia,
   type WebhookDeliveryState,
   type WebhookFormat,
 } from '@/api/client'
@@ -73,6 +74,7 @@ type Form = {
   events: string[]
   tags: number[]
   format: WebhookFormat
+  media: NotificationMedia
   viewKind: ViewKind
   versionName: string
   discord: DiscordForm
@@ -96,6 +98,7 @@ const emptyForm = (): Form => ({
   events: [],
   tags: [],
   format: 'bigarr',
+  media: 'all',
   viewKind: 'default',
   versionName: '',
   discord: defaultDiscord(),
@@ -124,6 +127,7 @@ const toForm = (endpoint: NotificationEndpoint): Form => {
     events: endpoint.events,
     tags: endpoint.tags,
     format: endpoint.format,
+    media: endpoint.media,
     viewKind: view.kind,
     versionName: view.name,
     discord: endpoint.discord
@@ -146,6 +150,10 @@ const sentAs = (type: NotificationEventType, format: WebhookFormat) =>
 
 /** The compat formats describe one version per Radarr movie or Sonarr series: they take a view. */
 const hasView = (format: WebhookFormat) => format === 'radarr' || format === 'sonarr'
+
+/** An event type the endpoint's media rules out: one always about the other side. Radarr's and Sonarr's formats are one side already. */
+const heardBy = (type: NotificationEventType, format: WebhookFormat, media: NotificationMedia) =>
+  hasView(format) || media === 'all' || type.media == null || type.media === media
 
 /** Outgoing webhooks: where events go, signed, retried until they land. */
 export function NotificationsPage() {
@@ -228,6 +236,11 @@ export function NotificationsPage() {
                     {endpoint.format === 'discord' && (
                       <Badge variant="outline" className="mt-1" data-testid={`notification-format-${endpoint.id}`}>
                         {t('notifications.discordBadge')}
+                      </Badge>
+                    )}
+                    {endpoint.media !== 'all' && (
+                      <Badge variant="secondary" className="mt-1 ml-1" data-testid={`notification-media-${endpoint.id}`}>
+                        {endpoint.media === 'films' ? t('notifications.mediaFilms') : t('notifications.mediaSeries')}
                       </Badge>
                     )}
                   </TableCell>
@@ -393,6 +406,7 @@ function NotificationDialog({ endpoint, onClose, onSaved }: { endpoint: Notifica
     format: form.format,
     view: hasView(form.format) ? view : 'default',
     discord: discord ? discordSettings() : null,
+    media: hasView(form.format) ? 'all' : form.media,
   })
 
   // Switching to Radarr's, Sonarr's or Discord's format drops the events it cannot send, so the selection never says more than what goes out.
@@ -405,6 +419,21 @@ function NotificationDialog({ endpoint, onClose, onSaved }: { endpoint: Notifica
         return type === undefined || sentAs(type, format)
       }),
     }))
+
+  // Choosing one side drops the events only the other side has, as switching format does.
+  const setMedia = (media: NotificationMedia) =>
+    setForm((f) => ({
+      ...f,
+      media,
+      events: f.events.filter((e) => {
+        const type = types.data?.find((candidate) => candidate.type === e)
+        return type === undefined || heardBy(type, f.format, media)
+      }),
+    }))
+  const hearsType = (name: string) => {
+    const type = types.data?.find((candidate) => candidate.type === name)
+    return type === undefined || heardBy(type, form.format, form.media)
+  }
 
   const save = useMutation({
     mutationFn: () => (endpoint ? notifications.update(endpoint.id, payload()) : notifications.add(payload())),
@@ -492,6 +521,22 @@ function NotificationDialog({ endpoint, onClose, onSaved }: { endpoint: Notifica
                 </SelectContent>
               </Select>
             </div>
+            {!hasView(form.format) && (
+              <div className="grid grid-cols-1 content-start gap-2">
+                <Label htmlFor="nt-media">{t('notifications.media')}</Label>
+                <Select value={form.media} onValueChange={(value) => setMedia(value as NotificationMedia)}>
+                  <SelectTrigger id="nt-media" className="w-full" data-testid="notification-media">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="all">{t('notifications.mediaAll')}</SelectItem>
+                    <SelectItem value="films">{t('notifications.mediaFilms')}</SelectItem>
+                    <SelectItem value="series">{t('notifications.mediaSeries')}</SelectItem>
+                  </SelectContent>
+                </Select>
+                <p className="text-xs text-muted-foreground">{t('notifications.mediaHint')}</p>
+              </div>
+            )}
             {hasView(form.format) && (
               <div className="grid grid-cols-1 content-start gap-2">
                 <Label htmlFor="nt-view">{t('notifications.view')}</Label>
@@ -546,6 +591,7 @@ function NotificationDialog({ endpoint, onClose, onSaved }: { endpoint: Notifica
                 <DiscordPreviewPanel
                   settings={discordSettings()}
                   events={form.events}
+                  hears={hearsType}
                   types={types.data}
                   fields={(kind) =>
                     kind === 'grab' ? (
@@ -599,7 +645,8 @@ function NotificationDialog({ endpoint, onClose, onSaved }: { endpoint: Notifica
               </p>
               <div className="grid gap-x-4 gap-y-2 sm:grid-cols-2" data-testid="notification-events">
                 {types.data?.map((type) => {
-                  const sent = sentAs(type, form.format)
+                  const heard = heardBy(type, form.format, form.media)
+                  const sent = sentAs(type, form.format) && heard
                   return (
                     <label key={type.type} className={cn('flex items-start gap-2 text-sm font-normal', !sent && 'opacity-50')}>
                       <Checkbox className="mt-0.5" checked={sent && form.events.includes(type.type)} disabled={!sent} onCheckedChange={() => toggleEvent(type.type)} />
@@ -616,6 +663,9 @@ function NotificationDialog({ endpoint, onClose, onSaved }: { endpoint: Notifica
                           </span>
                         )}
                         {discord && !type.sentToDiscord && <span className="ml-1 text-xs text-muted-foreground">{t('notifications.notInDiscord')}</span>}
+                        {!heard && (
+                          <span className="ml-1 text-xs text-muted-foreground">{type.media === 'films' ? t('notifications.onlyAboutFilms') : t('notifications.onlyAboutSeries')}</span>
+                        )}
                         <span className="block text-xs text-muted-foreground">
                           {type.description}
                           {type.ignoresTags && form.tags.length > 0 && <> · {t('notifications.ignoresTags')}</>}

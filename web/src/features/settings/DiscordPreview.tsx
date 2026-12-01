@@ -35,10 +35,13 @@ export function DiscordPreviewPanel({
   events,
   types,
   fields,
+  hears = () => true,
 }: {
   settings: DiscordSettings
   /** The endpoint's events; empty means every event. */
   events: string[]
+  /** Whether the endpoint's media lets the event type through. */
+  hears?: (type: string) => boolean
   types: NotificationEventType[] | undefined
   fields: (kind: DiscordFieldKind) => ReactNode
 }) {
@@ -51,7 +54,7 @@ export function DiscordPreviewPanel({
     placeholderData: keepPreviousData,
     staleTime: 60_000,
   })
-  const offered = useMemo(() => (previews.data ?? []).filter((p) => events.length === 0 || events.includes(p.eventType)), [previews.data, events])
+  const offered = useMemo(() => (previews.data ?? []).filter((p) => (events.length === 0 || events.includes(p.eventType)) && hears(p.eventType)), [previews.data, events, hears])
   const [chosen, setChosen] = useState('grabbed')
   const current = offered.find((p) => p.eventType === chosen) ?? offered[0]
   const kind = current ? fieldKinds[current.eventType] : undefined
