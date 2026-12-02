@@ -7,17 +7,8 @@ import { useTranslation } from 'react-i18next'
 import { formatTime } from '@/i18n'
 import { toast } from 'sonner'
 import { indexers, KEY_MASK, type Indexer, type IndexerImplementation, type IndexerRequest, type IndexerTestResult } from '@/api/client'
+import { ConfirmDialog } from '@/components/ConfirmDialog'
 import { Alert, AlertDescription } from '@/components/ui/alert'
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from '@/components/ui/alert-dialog'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Toggle } from '@/components/Toggle'
@@ -247,26 +238,15 @@ export function IndexersSettingsPage() {
         />
       )}
 
-      <AlertDialog open={pendingRemove !== null} onOpenChange={(open) => !open && setPendingRemove(null)}>
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>{t('indexers.deleteTitle')}</AlertDialogTitle>
-            <AlertDialogDescription>{t('indexers.confirmDelete', { name: pendingRemove?.name ?? '' })}</AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel>{t('common.cancel')}</AlertDialogCancel>
-            <AlertDialogAction
-              onClick={(event) => {
-                event.preventDefault()
-                if (pendingRemove) remove.mutate(pendingRemove.id)
-              }}
-              disabled={remove.isPending}
-            >
-              {t('indexers.delete')}
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
+      <ConfirmDialog
+        open={pendingRemove !== null}
+        onOpenChange={(open) => !open && setPendingRemove(null)}
+        title={t('indexers.deleteTitle')}
+        description={t('indexers.confirmDelete', { name: pendingRemove?.name ?? '' })}
+        confirmLabel={t('indexers.delete')}
+        onConfirm={() => { if (pendingRemove) remove.mutate(pendingRemove.id) }}
+        disabled={remove.isPending}
+      />
     </>
   )
 }

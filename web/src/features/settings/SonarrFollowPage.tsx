@@ -13,17 +13,8 @@ import {
   type FollowedSonarrTest,
   type SonarrImportPreview,
 } from '@/api/client'
+import { ConfirmDialog } from '@/components/ConfirmDialog'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from '@/components/ui/alert-dialog'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
@@ -252,26 +243,15 @@ export function SonarrFollowPage() {
         <FollowedSonarrDialog key={editing === 'new' ? 'new' : editing.id} sonarr={editing === 'new' ? null : editing} onClose={() => setEditing(null)} onSaved={() => void invalidate()} />
       )}
 
-      <AlertDialog open={pendingRemove !== null} onOpenChange={(open) => !open && setPendingRemove(null)}>
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>{t('sonarrFollow.deleteTitle')}</AlertDialogTitle>
-            <AlertDialogDescription>{t('sonarrFollow.confirmDelete', { name: pendingRemove?.name ?? '' })}</AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel>{t('common.cancel')}</AlertDialogCancel>
-            <AlertDialogAction
-              onClick={(event) => {
-                event.preventDefault()
-                if (pendingRemove) remove.mutate(pendingRemove.id)
-              }}
-              disabled={remove.isPending}
-            >
-              {t('sonarrFollow.delete')}
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
+      <ConfirmDialog
+        open={pendingRemove !== null}
+        onOpenChange={(open) => !open && setPendingRemove(null)}
+        title={t('sonarrFollow.deleteTitle')}
+        description={t('sonarrFollow.confirmDelete', { name: pendingRemove?.name ?? '' })}
+        confirmLabel={t('sonarrFollow.delete')}
+        onConfirm={() => { if (pendingRemove) remove.mutate(pendingRemove.id) }}
+        disabled={remove.isPending}
+      />
     </>
   )
 }

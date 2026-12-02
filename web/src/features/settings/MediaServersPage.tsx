@@ -6,17 +6,8 @@ import { useTranslation } from 'react-i18next'
 import { formatDateTime } from '@/i18n'
 import { toast } from 'sonner'
 import { KEY_MASK, mediaServers, type MediaServer, type MediaServerKind, type MediaServerRequest, type MediaServerTestResult } from '@/api/client'
+import { ConfirmDialog } from '@/components/ConfirmDialog'
 import { Alert, AlertDescription } from '@/components/ui/alert'
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from '@/components/ui/alert-dialog'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
@@ -204,26 +195,15 @@ export function MediaServersPage() {
         />
       )}
 
-      <AlertDialog open={pendingRemove !== null} onOpenChange={(open) => !open && setPendingRemove(null)}>
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>{t('mediaServers.deleteTitle')}</AlertDialogTitle>
-            <AlertDialogDescription>{t('mediaServers.confirmDelete', { name: pendingRemove?.name ?? '' })}</AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel>{t('common.cancel')}</AlertDialogCancel>
-            <AlertDialogAction
-              onClick={(event) => {
-                event.preventDefault()
-                if (pendingRemove) remove.mutate(pendingRemove.id)
-              }}
-              disabled={remove.isPending}
-            >
-              {t('mediaServers.delete')}
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
+      <ConfirmDialog
+        open={pendingRemove !== null}
+        onOpenChange={(open) => !open && setPendingRemove(null)}
+        title={t('mediaServers.deleteTitle')}
+        description={t('mediaServers.confirmDelete', { name: pendingRemove?.name ?? '' })}
+        confirmLabel={t('mediaServers.delete')}
+        onConfirm={() => { if (pendingRemove) remove.mutate(pendingRemove.id) }}
+        disabled={remove.isPending}
+      />
 
       <PlayRulesCard />
     </>

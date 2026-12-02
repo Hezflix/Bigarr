@@ -28,16 +28,7 @@ import {
 } from '@/api/client'
 import { episodeCode } from '@/lib/episodeCode'
 import { Poster } from '@/components/Poster'
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from '@/components/ui/alert-dialog'
+import { ConfirmDialog } from '@/components/ConfirmDialog'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -332,26 +323,23 @@ export function SeriesDetailPage() {
         </div>
       </div>
 
-      <AlertDialog open={deleteOpen} onOpenChange={setDeleteOpen}>
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>{t('seriesDetail.deleteTitle')}</AlertDialogTitle>
-            <AlertDialogDescription>{t('seriesDetail.confirmDelete', { title: s.title })}</AlertDialogDescription>
-          </AlertDialogHeader>
-          <DeleteFilesOption checked={deleteFiles} onChange={setDeleteFiles} hint={t('seriesFiles.deleteSeriesFilesHint')} />
-          {remove.error && (
-            <Alert variant="destructive">
-              <AlertDescription>{errorMessage(remove.error, t('common.unexpectedError'))}</AlertDescription>
-            </Alert>
-          )}
-          <AlertDialogFooter>
-            <AlertDialogCancel>{t('common.cancel')}</AlertDialogCancel>
-            <AlertDialogAction variant="destructive" onClick={(e) => { e.preventDefault(); remove.mutate() }} disabled={remove.isPending}>
-              {t('seriesDetail.delete')}
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
+      <ConfirmDialog
+        open={deleteOpen}
+        onOpenChange={setDeleteOpen}
+        title={t('seriesDetail.deleteTitle')}
+        description={t('seriesDetail.confirmDelete', { title: s.title })}
+        confirmLabel={t('seriesDetail.delete')}
+        onConfirm={() => remove.mutate()}
+        disabled={remove.isPending}
+        destructive
+      >
+        <DeleteFilesOption checked={deleteFiles} onChange={setDeleteFiles} hint={t('seriesFiles.deleteSeriesFilesHint')} />
+        {remove.error && (
+          <Alert variant="destructive">
+            <AlertDescription>{errorMessage(remove.error, t('common.unexpectedError'))}</AlertDescription>
+          </Alert>
+        )}
+      </ConfirmDialog>
 
       {version && <VersionBar series={s} version={version} onChoose={setChosenVersion} onChanged={invalidate} onEdit={() => setEditOpen(true)} />}
 
@@ -725,32 +713,29 @@ function DeleteVersionDialog({ series: s, version, open, onOpenChange, onDone }:
     },
   })
   return (
-    <AlertDialog open={open} onOpenChange={onOpenChange}>
-      <AlertDialogContent>
-        <AlertDialogHeader>
-          <AlertDialogTitle>{t('seriesDetail.deleteVersion')}</AlertDialogTitle>
-          <AlertDialogDescription>{last ? t('seriesDetail.lastVersion') : t('seriesDetail.confirmDeleteVersion', { version: version.name })}</AlertDialogDescription>
-        </AlertDialogHeader>
-        {version.isDefault && others.length > 0 && (
-          <div className="grid gap-2">
-            <Label htmlFor="series-version-successor">{t('seriesDetail.promoteTo')}</Label>
-            <IdSelect id="series-version-successor" value={promoteTo} onChange={setSuccessor} options={others.map((v) => ({ id: v.id, label: v.name }))} />
-          </div>
-        )}
-        <DeleteFilesOption checked={deleteFiles} onChange={setDeleteFiles} hint={t('seriesFiles.deleteVersionFilesHint')} />
-        {remove.error && (
-          <Alert variant="destructive">
-            <AlertDescription>{errorMessage(remove.error, t('common.unexpectedError'))}</AlertDescription>
-          </Alert>
-        )}
-        <AlertDialogFooter>
-          <AlertDialogCancel>{t('common.cancel')}</AlertDialogCancel>
-          <AlertDialogAction variant="destructive" onClick={(e) => { e.preventDefault(); remove.mutate() }} disabled={remove.isPending}>
-            {t('seriesDetail.deleteVersion')}
-          </AlertDialogAction>
-        </AlertDialogFooter>
-      </AlertDialogContent>
-    </AlertDialog>
+    <ConfirmDialog
+      open={open}
+      onOpenChange={onOpenChange}
+      title={t('seriesDetail.deleteVersion')}
+      description={last ? t('seriesDetail.lastVersion') : t('seriesDetail.confirmDeleteVersion', { version: version.name })}
+      confirmLabel={t('seriesDetail.deleteVersion')}
+      onConfirm={() => remove.mutate()}
+      disabled={remove.isPending}
+      destructive
+    >
+      {version.isDefault && others.length > 0 && (
+        <div className="grid gap-2">
+          <Label htmlFor="series-version-successor">{t('seriesDetail.promoteTo')}</Label>
+          <IdSelect id="series-version-successor" value={promoteTo} onChange={setSuccessor} options={others.map((v) => ({ id: v.id, label: v.name }))} />
+        </div>
+      )}
+      <DeleteFilesOption checked={deleteFiles} onChange={setDeleteFiles} hint={t('seriesFiles.deleteVersionFilesHint')} />
+      {remove.error && (
+        <Alert variant="destructive">
+          <AlertDescription>{errorMessage(remove.error, t('common.unexpectedError'))}</AlertDescription>
+        </Alert>
+      )}
+    </ConfirmDialog>
   )
 }
 

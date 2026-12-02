@@ -6,17 +6,8 @@ import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 import { users, type RequestQuotaSettings, type UserNotifications, type UserPermissions, type UserRole, type UserSummary } from '@/api/client'
 import { UserAvatar } from '@/components/UserAvatar'
+import { ConfirmDialog } from '@/components/ConfirmDialog'
 import { Alert, AlertDescription } from '@/components/ui/alert'
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from '@/components/ui/alert-dialog'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
@@ -432,19 +423,15 @@ function DisableDialog({ user, onClose }: { user: UserSummary | null; onClose: (
   })
 
   return (
-    <AlertDialog open={user !== null} onOpenChange={(open) => !open && onClose()}>
-      <AlertDialogContent>
-        <AlertDialogHeader>
-          <AlertDialogTitle>{t('users.disableTitle', { name: user?.username ?? '' })}</AlertDialogTitle>
-          <AlertDialogDescription>{t('users.disableBody')}</AlertDialogDescription>
-        </AlertDialogHeader>
-        <AlertDialogFooter>
-          <AlertDialogCancel>{t('common.cancel')}</AlertDialogCancel>
-          <AlertDialogAction onClick={() => user && disable.mutate(user.id)} disabled={disable.isPending}>
-            {t('users.disable')}
-          </AlertDialogAction>
-        </AlertDialogFooter>
-      </AlertDialogContent>
-    </AlertDialog>
+    <ConfirmDialog
+      open={user !== null}
+      onOpenChange={(open) => !open && onClose()}
+      title={t('users.disableTitle', { name: user?.username ?? '' })}
+      description={t('users.disableBody')}
+      confirmLabel={t('users.disable')}
+      onConfirm={() => user && disable.mutate(user.id)}
+      disabled={disable.isPending}
+      closeOnConfirm
+    />
   )
 }
