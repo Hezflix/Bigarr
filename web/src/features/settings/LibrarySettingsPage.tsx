@@ -3,9 +3,9 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { FolderInputIcon, LinkIcon, Trash2Icon } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { movies, rootFolders, series as seriesApi, type MediaKind, type RootFolder, type UnmappedFolder } from '@/api/client'
+import { ErrorAlert } from '@/components/ErrorAlert'
 import { PathPicker } from '@/components/PathPicker'
 import { ConfirmDialog } from '@/components/ConfirmDialog'
-import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Progress } from '@/components/ui/progress'
@@ -16,7 +16,6 @@ import { ManualImportDialog } from '@/features/import/ManualImportDialog'
 import { MapSeriesFolderDialog } from '@/features/series/MapSeriesFolderDialog'
 import { formatBytes } from '@/i18n'
 import { StorageBar, usagePerRootFolder } from './StorageBar'
-import { errorMessage } from '@/lib/errorMessage'
 import { toastError } from '@/lib/toastError'
 
 export function LibrarySettingsPage() {
@@ -125,11 +124,7 @@ export function LibrarySettingsPage() {
           <Button type="submit" disabled={add.isPending || !path.trim()}>
             {t('settings.addRootFolder')}
           </Button>
-          {add.error && (
-            <Alert variant="destructive" className="basis-full">
-              <AlertDescription>{errorMessage(add.error, t('settings.addFailed'))}</AlertDescription>
-            </Alert>
-          )}
+          <ErrorAlert error={add.error} fallback={t('settings.addFailed')} className="basis-full" />
         </form>
 
         <p className="max-w-3xl text-xs text-muted-foreground">{t('settings.scanHint')}</p>

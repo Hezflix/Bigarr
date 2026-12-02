@@ -1,8 +1,9 @@
 import type { ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
+import { ErrorAlert } from '@/components/ErrorAlert'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Label } from '@/components/ui/label'
-import { AddDialog, AddError, IdSelectField } from './addParts'
+import { AddDialog, IdSelectField } from './addParts'
 
 /**
  * The one form that puts a film or a series into the library, whoever fills it, always from Discover: a user's request
@@ -91,7 +92,7 @@ export function TitleForm({
         </div>
       )}
       {children}
-      <AddError error={error} />
+      <ErrorAlert error={error} />
     </AddDialog>
   )
 }

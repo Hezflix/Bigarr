@@ -13,8 +13,8 @@ import {
   type QualityProfileRequest,
   type ProfileKind,
 } from '@/api/client'
+import { ErrorAlert } from '@/components/ErrorAlert'
 import { ConfirmDialog } from '@/components/ConfirmDialog'
-import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
@@ -25,7 +25,6 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Skeleton } from '@/components/ui/skeleton'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
-import { errorMessage } from '@/lib/errorMessage'
 import { toastError } from '@/lib/toastError'
 
 /** Quality profiles and definitions: ranks live inside a profile, sizes on the definitions. */
@@ -355,11 +354,7 @@ function ProfileDialog({ profileId, onClose, onSaved }: { profileId: number | nu
             </div>
           )}
 
-          {save.error && (
-            <Alert variant="destructive" className="mb-4">
-              <AlertDescription>{errorMessage(save.error, t('common.unexpectedError'))}</AlertDescription>
-            </Alert>
-          )}
+          <ErrorAlert error={save.error} className="mb-4" />
 
           <DialogFooter>
             <Button type="button" variant="ghost" onClick={onClose}>

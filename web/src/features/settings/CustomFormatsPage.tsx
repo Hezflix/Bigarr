@@ -16,6 +16,7 @@ import {
   type SpecificationFieldSchema,
   type SpecificationSchema,
 } from '@/api/client'
+import { ErrorAlert } from '@/components/ErrorAlert'
 import { ConfirmDialog } from '@/components/ConfirmDialog'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
@@ -27,7 +28,6 @@ import { Label } from '@/components/ui/label'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
-import { errorMessage } from '@/lib/errorMessage'
 import { toastError } from '@/lib/toastError'
 
 const formatStyle = 'border-violet-600/30 bg-violet-500/10 text-violet-700 dark:border-violet-400/30 dark:text-violet-300'
@@ -536,11 +536,7 @@ function FormatDialog({ format, profiles, onClose, onSaved }: { format: CustomFo
               {test.data && <TestResult result={test.data} label={label} />}
             </section>
 
-            {save.error && (
-              <Alert variant="destructive">
-                <AlertDescription>{errorMessage(save.error, t('common.unexpectedError'))}</AlertDescription>
-              </Alert>
-            )}
+            <ErrorAlert error={save.error} />
           </div>
 
           <DialogFooter className="gap-2 sm:justify-between">
@@ -743,11 +739,7 @@ function ImportDialog({ onClose, onImported }: { onClose: () => void; onImported
               spellCheck={false}
               data-testid="import-json"
             />
-            {run.error && (
-              <Alert variant="destructive">
-                <AlertDescription>{errorMessage(run.error, t('customFormats.importFailed'))}</AlertDescription>
-              </Alert>
-            )}
+            <ErrorAlert error={run.error} fallback={t('customFormats.importFailed')} />
           </div>
           <DialogFooter>
             <Button type="button" variant="ghost" onClick={onClose}>

@@ -2,7 +2,7 @@ import { type FormEvent, useState } from 'react'
 import { useMutation, useQuery } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { movies, profilesFor, quality, type MinimumAvailability, type Movie, type Version, type VersionMode } from '@/api/client'
-import { Alert, AlertDescription } from '@/components/ui/alert'
+import { ErrorAlert } from '@/components/ErrorAlert'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
@@ -10,7 +10,6 @@ import { Label } from '@/components/ui/label'
 import { AvailabilitySelect } from '@/components/AvailabilitySelect'
 import { IdSelect } from '@/components/IdSelect'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
-import { errorMessage } from '@/lib/errorMessage'
 
 
 /**
@@ -69,11 +68,7 @@ export function EditVersionDialog({ movie, version, onClose, onSaved }: { movie:
             <Label htmlFor="edit-version-availability">{t('versions.minAvailability')}</Label>
             <AvailabilitySelect id="edit-version-availability" value={availability} onChange={setAvailability} />
           </div>
-          {save.error && (
-            <Alert variant="destructive">
-              <AlertDescription>{errorMessage(save.error, t('common.unexpectedError'))}</AlertDescription>
-            </Alert>
-          )}
+          <ErrorAlert error={save.error} />
           <DialogFooter>
             <Button type="button" variant="ghost" onClick={onClose}>
               {t('common.cancel')}

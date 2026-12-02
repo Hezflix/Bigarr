@@ -7,6 +7,7 @@ import { useTranslation } from 'react-i18next'
 import { formatTime } from '@/i18n'
 import { toast } from 'sonner'
 import { indexers, KEY_MASK, type Indexer, type IndexerImplementation, type IndexerRequest, type IndexerTestResult } from '@/api/client'
+import { ErrorAlert } from '@/components/ErrorAlert'
 import { ConfirmDialog } from '@/components/ConfirmDialog'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
@@ -19,7 +20,6 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { sameDestination } from '@/lib/address'
-import { errorMessage } from '@/lib/errorMessage'
 import { toastError } from '@/lib/toastError'
 
 const DEFAULT_CATEGORIES = [2000, 2010, 2020, 2030, 2040, 2045, 2050, 2060, 2070, 2080]
@@ -504,11 +504,7 @@ function IndexerDialog({ indexer, onClose, onSaved }: { indexer: Indexer | null;
             </div>
           </div>
 
-          {save.error && (
-            <Alert variant="destructive" className="mb-4">
-              <AlertDescription>{errorMessage(save.error, t('common.unexpectedError'))}</AlertDescription>
-            </Alert>
-          )}
+          <ErrorAlert error={save.error} className="mb-4" />
 
           <DialogFooter className="items-center sm:justify-between">
             <Button type="button" variant="outline" onClick={() => test.mutate()} disabled={test.isPending || !canSubmit} data-testid="indexer-test">

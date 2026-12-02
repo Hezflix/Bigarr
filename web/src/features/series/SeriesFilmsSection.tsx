@@ -5,7 +5,7 @@ import { ClapperboardIcon, Link2Icon, Link2OffIcon, PlusIcon, TriangleAlertIcon 
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 import { profilesFor, quality, rootFolders, seriesFilms, type SeriesFilm } from '@/api/client'
-import { Alert, AlertDescription } from '@/components/ui/alert'
+import { ErrorAlert } from '@/components/ErrorAlert'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
@@ -14,7 +14,6 @@ import { Label } from '@/components/ui/label'
 import { IdSelect } from '@/components/IdSelect'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { FileCompare, type Keep, Plan, planFor } from './SpecialsFilmsFiles'
-import { errorMessage } from '@/lib/errorMessage'
 import { toastError } from '@/lib/toastError'
 
 /**
@@ -229,11 +228,7 @@ function AddFilmDialog({ seriesId, film, onClose, onDone }: { seriesId: number; 
             <Plan steps={planFor(row, keep)} />
           </div>
         )}
-        {add.error && (
-          <Alert variant="destructive">
-            <AlertDescription>{errorMessage(add.error, t('common.unexpectedError'))}</AlertDescription>
-          </Alert>
-        )}
+        <ErrorAlert error={add.error} />
         <DialogFooter>
           <Button type="button" variant="outline" onClick={onClose}>
             {t('common.cancel')}

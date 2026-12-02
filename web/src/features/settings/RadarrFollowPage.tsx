@@ -13,6 +13,7 @@ import {
   type FollowedRadarrTest,
   type RadarrImportPreview,
 } from '@/api/client'
+import { ErrorAlert } from '@/components/ErrorAlert'
 import { ConfirmDialog } from '@/components/ConfirmDialog'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
@@ -27,7 +28,6 @@ import { Toggle } from '@/components/Toggle'
 import { failingStyle, offStyle, okStyle } from '@/features/settings/followStyles'
 import { formatDateTime } from '@/i18n'
 import { sameDestination } from '@/lib/address'
-import { errorMessage } from '@/lib/errorMessage'
 import { toastError } from '@/lib/toastError'
 
 const emptyForm = (): FollowedRadarrRequest => ({
@@ -363,11 +363,7 @@ function FollowedRadarrDialog({ radarr, onClose, onSaved }: { radarr: FollowedRa
                   {preview ? t('radarrFollow.reload') : t('radarrFollow.load')}
                 </Button>
               </div>
-              {load.error && (
-                <Alert variant="destructive">
-                  <AlertDescription>{errorMessage(load.error, t('importRadarr.previewFailed'))}</AlertDescription>
-                </Alert>
-              )}
+              <ErrorAlert error={load.error} fallback={t('importRadarr.previewFailed')} />
               {preview ? (
                 <>
                   <ProfileMappingTable preview={preview} value={form.profileMap} onChange={(value) => set('profileMap', value)} />
@@ -389,11 +385,7 @@ function FollowedRadarrDialog({ radarr, onClose, onSaved }: { radarr: FollowedRa
             </div>
           </div>
 
-          {save.error && (
-            <Alert variant="destructive" className="mb-4">
-              <AlertDescription>{errorMessage(save.error, t('common.unexpectedError'))}</AlertDescription>
-            </Alert>
-          )}
+          <ErrorAlert error={save.error} className="mb-4" />
 
           <DialogFooter className="items-center sm:justify-between">
             <Button type="button" variant="outline" onClick={() => test.mutate()} disabled={test.isPending || !connectable} data-testid="followed-radarr-test">

@@ -3,15 +3,14 @@ import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
 import { useTranslation } from 'react-i18next'
 import { seerrImport, type SeerrImportPreview, type SeerrImportStatus, type SeerrUserLine, type SeerrUserMatch } from '@/api/client'
+import { ErrorAlert } from '@/components/ErrorAlert'
 import { PathPicker } from '@/components/PathPicker'
-import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Label } from '@/components/ui/label'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { DatabaseUploadField, ImportFigure, importNumber, ImportReport, isImportBusy, useDatabaseUpload, useImportRun } from '@/features/settings/importWizard'
 import { Toggle } from '@/components/Toggle'
-import { errorMessage } from '@/lib/errorMessage'
 import { toastError } from '@/lib/toastError'
 
 /** The picker also lists these files, so the database can be clicked rather than typed. */
@@ -101,11 +100,7 @@ function SourceStep({ path, onPath, onPreview }: { path: string; onPath: (path: 
         texts={{ upload: t('importSeerr.upload'), uploading: t('importSeerr.uploading'), uploaded: (size) => t('importSeerr.uploaded', { size }), hint: t('importSeerr.uploadHint') }}
       />
 
-      {previewMutation.error && (
-        <Alert variant="destructive">
-          <AlertDescription>{errorMessage(previewMutation.error, t('importSeerr.previewFailed'))}</AlertDescription>
-        </Alert>
-      )}
+      <ErrorAlert error={previewMutation.error} fallback={t('importSeerr.previewFailed')} />
       <div>
         <Button type="submit" disabled={previewMutation.isPending || upload.pending || path.trim().length === 0} data-testid="seerr-preview">
           {previewMutation.isPending ? t('importSeerr.previewing') : t('importSeerr.preview')}

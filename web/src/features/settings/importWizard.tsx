@@ -4,6 +4,7 @@ import { cn } from 'cn'
 import { UploadIcon } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import type { RadarrImportState } from '@/api/client'
+import { ErrorAlert } from '@/components/ErrorAlert'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -11,7 +12,6 @@ import { Label } from '@/components/ui/label'
 import { Progress } from '@/components/ui/progress'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { formatBytes } from '@/i18n'
-import { errorMessage } from '@/lib/errorMessage'
 import { toastError } from '@/lib/toastError'
 
 /**
@@ -103,11 +103,7 @@ export function ConnectForm({
         <Input id={`${app}-key`} type="password" value={apiKey} onChange={(e) => onApiKey(e.target.value)} autoComplete="off" />
         <p className="text-xs text-muted-foreground">{texts.apiKeyHint}</p>
       </div>
-      {!!error && (
-        <Alert variant="destructive">
-          <AlertDescription>{errorMessage(error, texts.previewFailed)}</AlertDescription>
-        </Alert>
-      )}
+      <ErrorAlert error={error} fallback={texts.previewFailed} />
       <div>
         <Button type="submit" disabled={pending || url.trim().length === 0 || apiKey.trim().length === 0} data-testid={`${app}-preview`}>
           {pending ? texts.previewing : texts.preview}

@@ -2,13 +2,11 @@ import type { FormEvent, ReactNode } from 'react'
 import { Loader2Icon } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { Poster } from '@/components/Poster'
-import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { IdSelect } from '@/components/IdSelect'
-import { errorMessage } from '@/lib/errorMessage'
 
 /** The pieces of the one add form (`TitleForm`): the dialog around it, labelled fields, the version name and the error line. */
 
@@ -108,15 +106,5 @@ export function VersionNameField({ id, value, onChange, placeholder }: { id: str
     <FormField id={id} label={t('addMovie.versionName')} hint={t('addMovie.versionNameHint')}>
       <Input id={id} value={value} onChange={(e) => onChange(e.target.value)} placeholder={placeholder} />
     </FormField>
-  )
-}
-
-export function AddError({ error }: { error: unknown }) {
-  const { t } = useTranslation()
-  if (!error) return null
-  return (
-    <Alert variant="destructive">
-      <AlertDescription>{errorMessage(error, t('common.unexpectedError'))}</AlertDescription>
-    </Alert>
   )
 }

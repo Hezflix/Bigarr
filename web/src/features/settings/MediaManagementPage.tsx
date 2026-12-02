@@ -20,6 +20,7 @@ import {
   type TransferMode,
   transferModes,
 } from '@/api/client'
+import { ErrorAlert } from '@/components/ErrorAlert'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -32,7 +33,6 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip
 import { useDebounced } from '@/hooks/useDebounced'
 import { useSchedulerEnabled } from '@/hooks/useSchedulerEnabled'
 import { dirtyScopes, firstScopeWithError, scopes, type Scope } from './mediaManagementTabs'
-import { errorMessage } from '@/lib/errorMessage'
 import { toastError } from '@/lib/toastError'
 
 
@@ -58,11 +58,7 @@ export function MediaManagementPage() {
           <Skeleton className="h-8 w-2/3" />
         </div>
       )}
-      {error && (
-        <Alert variant="destructive">
-          <AlertDescription>{errorMessage(error, t('common.unexpectedError'))}</AlertDescription>
-        </Alert>
-      )}
+      <ErrorAlert error={error} />
       {query.data && seriesNaming.data && <MediaManagementForm film={query.data} series={seriesNaming.data} />}
     </>
   )

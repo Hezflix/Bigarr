@@ -5,13 +5,12 @@ import { PencilLineIcon } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 import { rename, type Movie } from '@/api/client'
-import { Alert, AlertDescription } from '@/components/ui/alert'
+import { ErrorAlert } from '@/components/ErrorAlert'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
-import { errorMessage } from '@/lib/errorMessage'
 import { toastError } from '@/lib/toastError'
 
 /** Preview then apply the current file name template to a film's files. */
@@ -57,11 +56,7 @@ export function RenameDialog({ movie, onRenamed }: { movie: Movie; onRenamed: ()
             <Skeleton className="h-8 w-2/3" />
           </div>
         )}
-        {preview.error && (
-          <Alert variant="destructive">
-            <AlertDescription>{errorMessage(preview.error, t('common.unexpectedError'))}</AlertDescription>
-          </Alert>
-        )}
+        <ErrorAlert error={preview.error} />
         {preview.data && preview.data.length === 0 && <p className="text-sm text-muted-foreground">{t('rename.empty')}</p>}
         {preview.data && preview.data.length > 0 && (
           <div className="overflow-x-auto rounded-lg border">

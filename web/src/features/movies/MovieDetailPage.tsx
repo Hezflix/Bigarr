@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link, useNavigate, useParams } from '@tanstack/react-router'
 import { EyeIcon, EyeOffIcon, FileVideoIcon, FileXIcon, FolderInputIcon, PencilIcon, PlusIcon, RefreshCwIcon, StarIcon, TextSearchIcon, Trash2Icon, TvIcon, ZapIcon } from 'lucide-react'
+import { ErrorAlert } from '@/components/ErrorAlert'
 import { AlsoKnownAs } from '@/components/AlsoKnownAs'
 import { otherTitles } from '@/components/otherTitles'
 import { useTranslation } from 'react-i18next'
@@ -41,7 +42,6 @@ import { formatBytes, formatDate } from '@/i18n'
 import { useRecordRecent } from '@/features/palette/recent'
 import { usePaletteActions } from '@/features/palette/actions'
 import { readMediaInfo, versionActions } from '@/features/palette/pageActions'
-import { errorMessage } from '@/lib/errorMessage'
 import { toastError } from '@/lib/toastError'
 
 
@@ -789,11 +789,7 @@ function AddVersionDialog({ movie, onAdded }: { movie: Movie; onAdded: () => voi
             )}
           </div>
 
-          {add.error && (
-            <Alert variant="destructive" className="mb-4">
-              <AlertDescription>{errorMessage(add.error, t('common.unexpectedError'))}</AlertDescription>
-            </Alert>
-          )}
+          <ErrorAlert error={add.error} className="mb-4" />
 
           <DialogFooter className="items-center sm:justify-between">
             <Link to="/settings/library" className="text-xs text-muted-foreground underline underline-offset-4 hover:text-foreground">

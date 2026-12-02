@@ -5,7 +5,7 @@ import { CopyPlusIcon, PencilLineIcon } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 import { queue, search, type Movie, type Release, type Version } from '@/api/client'
-import { Alert, AlertDescription } from '@/components/ui/alert'
+import { ErrorAlert } from '@/components/ErrorAlert'
 import { Button } from '@/components/ui/button'
 import { DropdownMenuItem, DropdownMenuSeparator } from '@/components/ui/dropdown-menu'
 import { Input } from '@/components/ui/input'
@@ -39,7 +39,6 @@ import { versionFits } from '@/features/search/rejectionReasons'
 import { PickBadges, pickedRowClass, PicksBanner, releaseKey, useFlashRow } from '@/features/search/releasePicks'
 import { pickKey } from '@/features/search/searchIndexers'
 import { formatAge, formatDateTime } from '@/i18n'
-import { errorMessage } from '@/lib/errorMessage'
 import { toastError } from '@/lib/toastError'
 
 type SortKey = keyof typeof commonComparators
@@ -204,11 +203,7 @@ export function InteractiveSearch({ movie, runRequest = 0 }: { movie: Movie; /**
 
       {query.isFetching && !data && <SearchSkeleton />}
 
-      {query.error && (
-        <Alert variant="destructive">
-          <AlertDescription>{errorMessage(query.error, t('search.failed'))}</AlertDescription>
-        </Alert>
-      )}
+      <ErrorAlert error={query.error} fallback={t('search.failed')} />
 
       {data && (
         <>

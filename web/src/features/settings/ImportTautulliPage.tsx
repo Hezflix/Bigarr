@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
 import { useTranslation } from 'react-i18next'
 import { mediaServers, tautulliImport, type TautulliImportPreview, type TautulliImportStatus } from '@/api/client'
+import { ErrorAlert } from '@/components/ErrorAlert'
 import { PathPicker } from '@/components/PathPicker'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
@@ -12,7 +13,6 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { DatabaseUploadField, ImportFigure, importNumber, ImportReport, isImportBusy, useDatabaseUpload, useImportRun } from '@/features/settings/importWizard'
 import { Toggle } from '@/components/Toggle'
 import { formatDate } from '@/i18n'
-import { errorMessage } from '@/lib/errorMessage'
 import { toastError } from '@/lib/toastError'
 
 /** The picker also lists these files, so the database can be clicked rather than typed. */
@@ -145,11 +145,7 @@ function SourceStep({
         texts={{ upload: t('importTautulli.upload'), uploading: t('importTautulli.uploading'), uploaded: (size) => t('importTautulli.uploaded', { size }), hint: t('importTautulli.uploadHint') }}
       />
 
-      {previewMutation.error && (
-        <Alert variant="destructive">
-          <AlertDescription>{errorMessage(previewMutation.error, t('importTautulli.previewFailed'))}</AlertDescription>
-        </Alert>
-      )}
+      <ErrorAlert error={previewMutation.error} fallback={t('importTautulli.previewFailed')} />
       <div>
         <Button type="submit" disabled={previewMutation.isPending || upload.pending || path.trim().length === 0 || serverId === null} data-testid="tautulli-preview">
           {previewMutation.isPending ? t('importTautulli.previewing') : t('importTautulli.preview')}

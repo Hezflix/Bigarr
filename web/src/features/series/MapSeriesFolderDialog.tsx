@@ -4,14 +4,13 @@ import { Link } from '@tanstack/react-router'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 import { series as seriesApi, type SeriesLookupResult, type UnmappedFolder } from '@/api/client'
+import { ErrorAlert } from '@/components/ErrorAlert'
 import { Poster } from '@/components/Poster'
-import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { Skeleton } from '@/components/ui/skeleton'
-import { errorMessage } from '@/lib/errorMessage'
 
 /** "Breaking Bad (2008) {tvdb-81189}" → "Breaking Bad": a starting point for the search. */
 const searchTermFor = (folder: string) =>
@@ -71,11 +70,7 @@ export function MapSeriesFolderDialog({ folder, onClose }: { folder: UnmappedFol
           </Button>
         </form>
 
-        {map.error && (
-          <Alert variant="destructive">
-            <AlertDescription>{errorMessage(map.error, t('common.unexpectedError'))}</AlertDescription>
-          </Alert>
-        )}
+        <ErrorAlert error={map.error} />
 
         <div className="flex flex-col gap-2">
           {results.isLoading && <Skeleton className="h-20 w-full" />}

@@ -16,6 +16,7 @@ import {
   type OrderPreview,
   type Series,
 } from '@/api/client'
+import { ErrorAlert } from '@/components/ErrorAlert'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -26,7 +27,6 @@ import { Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectTrig
 import { Skeleton } from '@/components/ui/skeleton'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { EpisodePicker } from '@/features/import/SeriesManualImportDialog'
-import { errorMessage } from '@/lib/errorMessage'
 import { toastError } from '@/lib/toastError'
 
 /** "TVDB", "TMDB (default)", or the episode group's name. */
@@ -95,9 +95,7 @@ export function SeriesOrderDialog({ series: s, onClose, onDone }: { series: Seri
         {orders.isPending ? (
           <Skeleton className="h-9 w-80" />
         ) : orders.error ? (
-          <Alert variant="destructive">
-            <AlertDescription>{errorMessage(orders.error, t('common.unexpectedError'))}</AlertDescription>
-          </Alert>
+          <ErrorAlert error={orders.error} />
         ) : (
           <div className="grid gap-1.5">
             <Label htmlFor="series-order-pick">{t('seriesOrder.pick')}</Label>
@@ -136,19 +134,11 @@ export function SeriesOrderDialog({ series: s, onClose, onDone }: { series: Seri
             <Skeleton className="h-8 w-full" />
           </div>
         )}
-        {preview.error && (
-          <Alert variant="destructive">
-            <AlertDescription>{errorMessage(preview.error, t('common.unexpectedError'))}</AlertDescription>
-          </Alert>
-        )}
+        <ErrorAlert error={preview.error} />
         {isCurrent && !preview.isPending && <p className="text-sm text-muted-foreground">{t('seriesOrder.isCurrent')}</p>}
         {data && !isCurrent && <PreviewBody preview={data} understood={understood} onUnderstood={setUnderstood} />}
 
-        {apply.error && (
-          <Alert variant="destructive">
-            <AlertDescription>{errorMessage(apply.error, t('common.unexpectedError'))}</AlertDescription>
-          </Alert>
-        )}
+        <ErrorAlert error={apply.error} />
         <DialogFooter>
           <Button type="button" variant="ghost" onClick={onClose}>
             {t('common.cancel')}
@@ -337,11 +327,7 @@ export function ReassignFileDialog({ series: s, file, onClose, onDone }: { serie
             <Checkbox checked={rename} onCheckedChange={(v) => setRename(v === true)} className="mt-0.5" />
             <span>{t('seriesFiles.assignRename')}</span>
           </label>
-          {reassign.error && (
-            <Alert variant="destructive">
-              <AlertDescription>{errorMessage(reassign.error, t('common.unexpectedError'))}</AlertDescription>
-            </Alert>
-          )}
+          <ErrorAlert error={reassign.error} />
         </div>
         <DialogFooter>
           <Button type="button" variant="ghost" onClick={onClose}>

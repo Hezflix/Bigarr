@@ -3,10 +3,10 @@ import { useQuery } from '@tanstack/react-query'
 import { cn } from 'cn'
 import { CheckIcon, Loader2Icon } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
+import { ErrorAlert } from '@/components/ErrorAlert'
 import { PathPicker } from '@/components/PathPicker'
 import { QualitySelect } from '@/components/QualitySelect'
 import { type ManualImportExtra, manualImport, type TransferMode, transferModes } from '@/api/client'
-import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
@@ -19,7 +19,6 @@ import { TableCell } from '@/components/ui/table'
 import { extraSummary } from '@/features/import/extraFiles'
 import { isApplePlatform, isImportShortcut, isPathShortcut } from '@/features/palette/keys'
 import { formatBytes } from '@/i18n'
-import { errorMessage } from '@/lib/errorMessage'
 
 /** What the film and series manual imports share: everything about the file itself, nothing about what it is matched to. */
 
@@ -76,11 +75,7 @@ export function ImportListingState({ fetching, error, empty }: { fetching: boole
         </div>
       )}
 
-      {!!error && (
-        <Alert variant="destructive">
-          <AlertDescription>{errorMessage(error, t('manualImport.loadFailed'))}</AlertDescription>
-        </Alert>
-      )}
+      <ErrorAlert error={error} fallback={t('manualImport.loadFailed')} />
 
       {empty && <p className="text-sm text-muted-foreground">{t('manualImport.empty')}</p>}
     </>
