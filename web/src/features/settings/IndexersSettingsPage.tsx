@@ -4,6 +4,7 @@ import { Link } from '@tanstack/react-router'
 import { FlaskConicalIcon, PencilIcon, PlusIcon, Trash2Icon } from 'lucide-react'
 import type { TFunction } from 'i18next'
 import { useTranslation } from 'react-i18next'
+import { PageHeader } from '@/components/PageHeader'
 import { formatTime } from '@/i18n'
 import { toast } from 'sonner'
 import { indexers, KEY_MASK, type Indexer, type IndexerImplementation, type IndexerRequest, type IndexerTestResult } from '@/api/client'
@@ -114,13 +115,12 @@ export function IndexersSettingsPage() {
 
   return (
     <>
-      <div className="flex flex-wrap items-center gap-3">
-        <h1 className="text-2xl font-semibold tracking-tight">{t('indexers.title')}</h1>
+      <PageHeader title={t('indexers.title')}>
         <Button type="button" size="sm" className="ml-auto" onClick={() => setEditing('new')} data-testid="add-indexer">
           <PlusIcon />
           {t('indexers.add')}
         </Button>
-      </div>
+      </PageHeader>
       <p className="max-w-3xl text-sm text-muted-foreground">{t('indexers.hint')}</p>
 
       <p className="max-w-3xl rounded-lg border px-4 py-3 text-sm text-muted-foreground" data-testid="prowlarr-hint">

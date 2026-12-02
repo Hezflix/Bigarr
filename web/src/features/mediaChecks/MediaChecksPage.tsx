@@ -5,6 +5,7 @@ import { cn } from 'cn'
 import { ChevronDownIcon, LayersIcon } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import type { ParseKeys } from 'i18next'
+import { PageHeader, PageTitle } from '@/components/PageHeader'
 import { mediaChecks, series as seriesApi, type MediaCheckBucket, type MediaCheckSeries, type PopularH264, type SeasonGap, type SeasonMix, type SeriesCodecMix } from '@/api/client'
 import { SortableHead } from '@/components/SortableHead'
 import { Badge } from '@/components/ui/badge'
@@ -62,8 +63,7 @@ export function SeriesMediaChecksPage() {
 
   return (
     <div className="flex flex-col gap-4">
-      <div className="flex flex-wrap items-center gap-3">
-        <h1 className="text-2xl font-semibold tracking-tight">{t('mediaChecks.seriesTitle')}</h1>
+      <PageHeader title={t('mediaChecks.seriesTitle')}>
         <div className="flex flex-wrap rounded-md border p-0.5" role="tablist" aria-label={t('mediaChecks.seriesTitle')}>
           {SERIES_MEDIA_CHECKS.map((value) => (
             <Button
@@ -80,7 +80,7 @@ export function SeriesMediaChecksPage() {
             </Button>
           ))}
         </div>
-      </div>
+      </PageHeader>
       <p className="max-w-3xl text-sm text-muted-foreground">{t(`mediaChecks.hints.${check}`)}</p>
       {check === 'seasonCodecs' && <SeasonCodecs />}
       {check === 'seasonGroups' && <SeasonGroups />}
@@ -95,7 +95,7 @@ export function FilmMediaChecksPage() {
   const { t } = useTranslation()
   return (
     <div className="flex flex-col gap-4">
-      <h1 className="text-2xl font-semibold tracking-tight">{t('mediaChecks.filmsTitle')}</h1>
+      <PageTitle>{t('mediaChecks.filmsTitle')}</PageTitle>
       <p className="max-w-3xl text-sm text-muted-foreground">{t('mediaChecks.hints.popularH264')}</p>
       <PopularFilms />
     </div>

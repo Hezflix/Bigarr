@@ -3,6 +3,7 @@ import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { useSearch } from '@tanstack/react-router'
 import { SearchIcon, SparklesIcon, XIcon } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
+import { PageTitle } from '@/components/PageHeader'
 import { playback, type MediaItemKind, type Play, type PlaySortKey, type StreamDecision } from '@/api/client'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
@@ -103,7 +104,7 @@ export function PlaysPage() {
 
   return (
     <>
-      <h1 className="text-2xl font-semibold tracking-tight">{t('playback.playsTitle')}</h1>
+      <PageTitle>{t('playback.playsTitle')}</PageTitle>
       <div className="flex flex-wrap items-center gap-2" data-testid="plays-filters">
         <div className="relative w-full sm:w-64">
           <SearchIcon className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />

@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
+import { PageHeader } from '@/components/PageHeader'
 import type { WantedFilter } from '@/api/client'
 import { Poster } from '@/components/Poster'
 import { Badge } from '@/components/ui/badge'
@@ -75,8 +76,7 @@ export function WantedFrame({
 
   return (
     <>
-      <div className="flex flex-wrap items-center gap-3">
-        <h1 className="text-2xl font-semibold tracking-tight">{title}</h1>
+      <PageHeader title={title}>
         <div className="ml-auto flex flex-wrap items-center gap-2">
           <div className="flex rounded-md border p-0.5" role="tablist" aria-label={t('wanted.filter')}>
             {(['all', 'missing', 'cutoffUnmet'] as const).map((value) => (
@@ -99,7 +99,7 @@ export function WantedFrame({
             {t('wanted.searchAll')}
           </Button>
         </div>
-      </div>
+      </PageHeader>
       <p className="max-w-3xl text-sm text-muted-foreground">{hint}</p>
 
       {loading && (

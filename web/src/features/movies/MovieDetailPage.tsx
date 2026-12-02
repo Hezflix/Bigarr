@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link, useNavigate, useParams } from '@tanstack/react-router'
 import { EyeIcon, EyeOffIcon, FileVideoIcon, FileXIcon, FolderInputIcon, PencilIcon, PlusIcon, RefreshCwIcon, StarIcon, TextSearchIcon, Trash2Icon, TvIcon, ZapIcon } from 'lucide-react'
+import { PageTitle } from '@/components/PageHeader'
 import { IconAction } from '@/components/IconAction'
 import { ErrorAlert } from '@/components/ErrorAlert'
 import { AlsoKnownAs } from '@/components/AlsoKnownAs'
@@ -172,10 +173,10 @@ export function MovieDetailPage() {
         <Poster url={m.posterUrl} title={m.title} size="large" />
         <div className="flex min-w-0 flex-1 flex-col gap-3">
           <div>
-            <h1 className="flex flex-wrap items-baseline gap-2 text-2xl font-semibold tracking-tight">
+            <PageTitle className="flex flex-wrap items-baseline gap-2">
               {m.title}
               {m.year && <span className="text-lg font-normal text-muted-foreground">({m.year})</span>}
-            </h1>
+            </PageTitle>
             {m.originalTitle && m.originalTitle !== m.title && (
               <p className="text-sm text-muted-foreground">{m.originalTitle}</p>
             )}

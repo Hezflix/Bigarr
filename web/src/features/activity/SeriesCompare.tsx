@@ -4,6 +4,7 @@ import { Link } from '@tanstack/react-router'
 import { cn } from 'cn'
 import { ChevronDownIcon, ChevronRightIcon, RefreshCwIcon } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
+import { PageTitle } from '@/components/PageHeader'
 import { shadow, type SeriesCompareGrab, type SeriesCompareOutcome, type SeriesComparePick, type SeriesCompareRow } from '@/api/client'
 import { Poster } from '@/components/Poster'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
@@ -58,7 +59,7 @@ export function SonarrComparePage() {
 
   return (
     <>
-      <h1 className="text-2xl font-semibold tracking-tight">{t('compare.seriesTitle')}</h1>
+      <PageTitle>{t('compare.seriesTitle')}</PageTitle>
       <div className="flex flex-wrap items-center gap-2">
         <ComparePeriodSelect value={days} onChange={resetPage(setDays)} testId="series-compare-period" />
         <CompareVersionSelect value={version} onChange={resetPage(setVersion)} versions={data?.versions} testId="series-compare-version" />

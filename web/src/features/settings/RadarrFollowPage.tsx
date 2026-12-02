@@ -13,6 +13,7 @@ import {
   type FollowedRadarrTest,
   type RadarrImportPreview,
 } from '@/api/client'
+import { PageHeader } from '@/components/PageHeader'
 import { IconAction } from '@/components/IconAction'
 import { ErrorAlert } from '@/components/ErrorAlert'
 import { ConfirmDialog } from '@/components/ConfirmDialog'
@@ -102,13 +103,12 @@ export function RadarrFollowPage() {
 
   return (
     <>
-      <div className="flex flex-wrap items-center gap-3">
-        <h1 className="text-2xl font-semibold tracking-tight">{t('radarrFollow.title')}</h1>
+      <PageHeader title={t('radarrFollow.title')}>
         <Button type="button" size="sm" className="ml-auto" onClick={() => setEditing('new')} data-testid="add-followed-radarr">
           <PlusIcon />
           {t('radarrFollow.add')}
         </Button>
-      </div>
+      </PageHeader>
       <p className="max-w-3xl text-sm text-muted-foreground">
         {t('radarrFollow.intro')}{' '}
         <Link to="/activity/compare" className="underline underline-offset-4">

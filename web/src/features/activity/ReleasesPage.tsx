@@ -5,6 +5,7 @@ import { cn } from 'cn'
 import { ExternalLinkIcon, RefreshCwIcon } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
+import { PageHeader } from '@/components/PageHeader'
 import { rss, type RssRelease } from '@/api/client'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
@@ -58,8 +59,7 @@ export function ReleasesPage() {
 
   return (
     <>
-      <div className="flex flex-wrap items-center gap-3">
-        <h1 className="text-2xl font-semibold tracking-tight">{t('rss.title')}</h1>
+      <PageHeader title={t('rss.title')}>
         <div className="ml-auto flex flex-wrap items-center gap-3">
           <div className="flex items-center gap-2">
             <Checkbox id="rss-matched" checked={matchedOnly} onCheckedChange={(v) => setMatchedOnly(v === true)} />
@@ -72,7 +72,7 @@ export function ReleasesPage() {
             {sync.isPending || s?.running ? t('rss.syncing') : t('rss.sync')}
           </Button>
         </div>
-      </div>
+      </PageHeader>
 
       {s && (
         <p className="text-sm text-muted-foreground" data-testid="rss-status">

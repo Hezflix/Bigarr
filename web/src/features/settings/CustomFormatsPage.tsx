@@ -16,6 +16,7 @@ import {
   type SpecificationFieldSchema,
   type SpecificationSchema,
 } from '@/api/client'
+import { PageHeader } from '@/components/PageHeader'
 import { IconAction } from '@/components/IconAction'
 import { ErrorAlert } from '@/components/ErrorAlert'
 import { ConfirmDialog } from '@/components/ConfirmDialog'
@@ -71,8 +72,7 @@ export function CustomFormatsPage() {
 
   return (
     <>
-      <div className="flex flex-wrap items-center gap-3">
-        <h1 className="text-2xl font-semibold tracking-tight">{t('customFormats.title')}</h1>
+      <PageHeader title={t('customFormats.title')}>
         <div className="ml-auto flex flex-wrap items-center gap-2">
           <Button type="button" variant="outline" size="sm" onClick={() => setImportOpen(true)} data-testid="import-formats">
             <UploadIcon />
@@ -83,7 +83,7 @@ export function CustomFormatsPage() {
             {t('customFormats.new')}
           </Button>
         </div>
-      </div>
+      </PageHeader>
       <p className="max-w-3xl text-sm text-muted-foreground">{t('customFormats.hint')}</p>
 
       <TestBox />

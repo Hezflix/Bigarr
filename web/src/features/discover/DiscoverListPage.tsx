@@ -2,6 +2,7 @@ import { useInfiniteQuery, useQuery } from '@tanstack/react-query'
 import { useParams, useSearch } from '@tanstack/react-router'
 import { useEffect, useRef } from 'react'
 import { useTranslation } from 'react-i18next'
+import { PageTitle } from '@/components/PageHeader'
 import { discover, type DiscoverPage } from '@/api/client'
 import { Button } from '@/components/ui/button'
 import { SearchBox } from './DiscoverPage'
@@ -72,7 +73,7 @@ export function DiscoverRowPage() {
   const slider = home.data?.sliders.find((s) => s.id === id)
   return (
     <div className="flex min-w-0 flex-col gap-5">
-      <h1 className="text-2xl font-semibold tracking-tight">{slider ? sliderTitle(t, slider.kind, slider.title) : t('discover.title')}</h1>
+      <PageTitle>{slider ? sliderTitle(t, slider.kind, slider.title) : t('discover.title')}</PageTitle>
       <InfiniteGrid queryKey={['discover', 'slider', id, 'all']} fetch={(page) => discover.slider(id, page)} empty={t('discover.empty')} />
     </div>
   )
@@ -85,7 +86,7 @@ export function DiscoverMoviesPage() {
   const filter = { genre, studio, keyword }
   return (
     <div className="flex min-w-0 flex-col gap-5">
-      <h1 className="text-2xl font-semibold tracking-tight">{name ? t('discover.moviesOf', { name }) : t('discover.movies')}</h1>
+      <PageTitle>{name ? t('discover.moviesOf', { name }) : t('discover.movies')}</PageTitle>
       <InfiniteGrid queryKey={['discover', 'movies', filter]} fetch={(page) => discover.movies(filter, page)} empty={t('discover.empty')} />
     </div>
   )
@@ -98,7 +99,7 @@ export function DiscoverSeriesListPage() {
   const filter = { genre, network, keyword }
   return (
     <div className="flex min-w-0 flex-col gap-5">
-      <h1 className="text-2xl font-semibold tracking-tight">{name ? t('discover.seriesOf', { name }) : t('discover.series')}</h1>
+      <PageTitle>{name ? t('discover.seriesOf', { name }) : t('discover.series')}</PageTitle>
       <InfiniteGrid queryKey={['discover', 'series', filter]} fetch={(page) => discover.series(filter, page)} empty={t('discover.empty')} />
     </div>
   )
@@ -111,7 +112,7 @@ export function DiscoverSearchPage() {
   return (
     <div className="flex min-w-0 flex-col gap-5">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <h1 className="text-2xl font-semibold tracking-tight">{q ? t('discover.resultsFor', { q }) : t('discover.search')}</h1>
+        <PageTitle>{q ? t('discover.resultsFor', { q }) : t('discover.search')}</PageTitle>
         <SearchBox key={q} initial={q ?? ''} className="sm:w-80" />
       </div>
       {q && <InfiniteGrid queryKey={['discover', 'search', q]} fetch={(page) => discover.search(q, page)} empty={t('discover.noResults')} />}

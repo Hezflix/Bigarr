@@ -4,6 +4,7 @@ import { Link } from '@tanstack/react-router'
 import { Trash2Icon } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
+import { PageHeader } from '@/components/PageHeader'
 import { blocklist } from '@/api/client'
 import { IconAction } from '@/components/IconAction'
 import { Poster } from '@/components/Poster'
@@ -50,15 +51,14 @@ export function BlocklistPage() {
 
   return (
     <>
-      <div className="flex flex-wrap items-center gap-3">
-        <h1 className="text-2xl font-semibold tracking-tight">{t('blocklist.title')}</h1>
+      <PageHeader title={t('blocklist.title')}>
         <div className="ml-auto flex items-center gap-2">
           <Button type="button" variant="outline" size="sm" onClick={() => bulk.mutate(selected)} disabled={selected.length === 0 || bulk.isPending} data-testid="blocklist-remove-selected">
             <Trash2Icon />
             {t('blocklist.removeSelected', { count: selected.length })}
           </Button>
         </div>
-      </div>
+      </PageHeader>
       <p className="max-w-3xl text-sm text-muted-foreground">{t('blocklist.hint')}</p>
 
       {list.isPending && (

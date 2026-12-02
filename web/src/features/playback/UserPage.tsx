@@ -3,6 +3,7 @@ import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { Link, useParams } from '@tanstack/react-router'
 import { ArrowLeftIcon, PencilIcon } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
+import { PageTitle } from '@/components/PageHeader'
 import { playback, type Play, type PlaybackUserStats } from '@/api/client'
 import { UserAvatar } from '@/components/UserAvatar'
 import { Alert, AlertDescription } from '@/components/ui/alert'
@@ -53,7 +54,7 @@ export function UserPage() {
         <UserAvatar name={shown} url={u.thumbUrl} className="size-14 text-xl" />
         <div className="flex min-w-0 flex-col gap-0.5">
           <span className="flex flex-wrap items-center gap-2">
-            <h1 className="truncate text-2xl font-semibold tracking-tight">{shown}</h1>
+            <PageTitle className="truncate">{shown}</PageTitle>
             {u.isOwner && <Badge variant="secondary">{t('playback.owner')}</Badge>}
             {!u.keepHistory && <Badge variant="outline">{t('playback.notKept')}</Badge>}
           </span>

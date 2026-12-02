@@ -13,6 +13,7 @@ import {
   type QualityProfileRequest,
   type ProfileKind,
 } from '@/api/client'
+import { PageTitle } from '@/components/PageHeader'
 import { IconAction } from '@/components/IconAction'
 import { ErrorAlert } from '@/components/ErrorAlert'
 import { ConfirmDialog } from '@/components/ConfirmDialog'
@@ -51,7 +52,7 @@ export function QualitySettingsPage() {
 
   return (
     <>
-      <h1 className="text-2xl font-semibold tracking-tight">{t('quality.title')}</h1>
+      <PageTitle>{t('quality.title')}</PageTitle>
 
       <section className="flex flex-col gap-3">
         <div className="flex flex-wrap items-center gap-3">

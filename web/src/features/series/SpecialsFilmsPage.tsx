@@ -4,6 +4,7 @@ import { Link, useSearch } from '@tanstack/react-router'
 import { ChevronRightIcon, ClapperboardIcon, EyeOffIcon, InfoIcon, Link2Icon, Link2OffIcon, RotateCcwIcon, TriangleAlertIcon } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
+import { PageTitle } from '@/components/PageHeader'
 import { seriesFilms, type SeriesFilmReviewRow, type SeriesFilmState } from '@/api/client'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
@@ -161,7 +162,7 @@ export function SpecialsFilmsPage() {
     <div className="flex flex-col gap-4">
       {/* Phones: the title alone, then the counts and the button on one line. Wider: all three on one line. */}
       <div className="flex flex-col gap-2 md:flex-row md:items-center md:gap-3">
-        <h1 className="text-2xl font-semibold tracking-tight">{t('specialsFilms.title')}</h1>
+        <PageTitle>{t('specialsFilms.title')}</PageTitle>
         <div className="flex min-w-0 flex-1 items-center gap-3">
           {review.data && (
             <span className="min-w-0 text-sm text-muted-foreground tabular-nums" data-testid="specials-films-counts">

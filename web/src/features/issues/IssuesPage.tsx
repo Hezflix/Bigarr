@@ -3,6 +3,7 @@ import { useQuery } from '@tanstack/react-query'
 import { Link, useNavigate, useSearch } from '@tanstack/react-router'
 import { MessageSquareIcon, SearchIcon, XIcon } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
+import { PageTitle } from '@/components/PageHeader'
 import { auth, canManageRequests, type Issue, type IssueType, issues } from '@/api/client'
 import { Poster } from '@/components/Poster'
 import { Button } from '@/components/ui/button'
@@ -48,7 +49,7 @@ export function IssuesPage() {
 
   return (
     <div className="flex min-w-0 flex-col gap-4" data-testid="issues-page">
-      <h1 className="text-2xl font-semibold tracking-tight">{approver ? t('issues.title') : t('issues.mine')}</h1>
+      <PageTitle>{approver ? t('issues.title') : t('issues.mine')}</PageTitle>
 
       <div className="flex flex-wrap items-center gap-2">
         <div className="relative min-w-0 flex-1 basis-48">

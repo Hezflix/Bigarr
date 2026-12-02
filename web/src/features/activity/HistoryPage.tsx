@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
+import { PageHeader } from '@/components/PageHeader'
 import { history, type HistoryEventType } from '@/api/client'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Label } from '@/components/ui/label'
@@ -20,8 +21,7 @@ export function HistoryPage() {
 
   return (
     <>
-      <div className="flex flex-wrap items-center gap-3">
-        <h1 className="text-2xl font-semibold tracking-tight">{t('history.title')}</h1>
+      <PageHeader title={t('history.title')}>
         <div className="ml-auto flex items-center gap-2">
           <Label htmlFor="history-type" className="text-muted-foreground">
             {t('history.filter')}
@@ -40,7 +40,7 @@ export function HistoryPage() {
             </SelectContent>
           </Select>
         </div>
-      </div>
+      </PageHeader>
 
       {query.isPending && (
         <div className="flex flex-col gap-2">

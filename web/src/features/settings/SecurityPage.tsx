@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { InfoIcon, LinkIcon, LogInIcon, UnlinkIcon } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
+import { PageHeader } from '@/components/PageHeader'
 import { ApiError, externalLogin, type ExternalLoginSettings } from '@/api/client'
 import { ConfirmDialog } from '@/components/ConfirmDialog'
 import { Alert, AlertDescription } from '@/components/ui/alert'
@@ -23,9 +24,7 @@ export function SecurityPage() {
 
   return (
     <>
-      <div className="flex flex-wrap items-center gap-3">
-        <h1 className="text-2xl font-semibold tracking-tight">{t('security.title')}</h1>
-      </div>
+      <PageHeader title={t('security.title')} />
       <p className="max-w-3xl text-sm text-muted-foreground">{t('security.hint')}</p>
 
       <Alert className="max-w-3xl" data-testid="security-local-login-note">
