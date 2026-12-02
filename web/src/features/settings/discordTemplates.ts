@@ -57,6 +57,14 @@ export function addField(template: DiscordTemplate, field: DiscordTemplateField)
   return fields.length >= maxTemplateFields ? template : { ...template, fields: [...fields, field] }
 }
 
+/** A field with neither label nor value: a blank box that keeps its place, so the next inline field starts lower. */
+export const blankField = (): DiscordTemplateField => ({ name: '', value: '', inline: true })
+
+export const isBlankField = (field: DiscordTemplateField | undefined) => field !== undefined && !field.name.trim() && !field.value.trim()
+
+/** What the server sends for a blank box, label and value: a zero-width space, as Discord refuses an empty field. */
+export const blankText = '\u200b'
+
 /** A `{placeholder}` token put where the caret is (replacing the selection), and where the caret goes after it. */
 export function insertToken(text: string, name: string, start = text.length, end = start): { text: string; caret: number } {
   const token = `{${name}}`

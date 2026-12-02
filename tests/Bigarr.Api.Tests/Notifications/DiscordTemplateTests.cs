@@ -212,6 +212,30 @@ public sealed class DiscordTemplateTests
     }
 
     [Fact]
+    public void A_blank_box_keeps_its_place_so_the_next_inline_field_starts_a_new_line()
+    {
+        var template = new DiscordTemplate(
+            DiscordMessageKind.EpisodeImport,
+            "{subject}",
+            Fields:
+            [
+                new("Group", "{group}", true),
+                new("Size", "{size}", true),
+                new(string.Empty, string.Empty, true),
+                new("Languages", "{quality}", true),
+            ]);
+
+        var rendered = DiscordWebhook.Render(template, DiscordWebhook.TemplateValues(Imported(EpisodeFile), null, null)!);
+        var blank = rendered.Embed.Fields![2];
+
+        Assert.Equal(new[] { "Group", "Size", DiscordWebhook.BlankText, "Languages" }, rendered.Embed.Fields!.Select(f => f.Name));
+        Assert.Equal(DiscordWebhook.BlankText, blank.Value);
+        Assert.True(blank.Inline);
+        Assert.Equal(new[] { 0, 1, 2, 3 }, rendered.FieldSources);
+        Assert.Null(DiscordWebhook.TemplateError([template]));
+    }
+
+    [Fact]
     public void A_rendered_template_is_cut_to_Discords_limits()
     {
         var fields = Enumerable.Range(0, 30).Select(i => new DiscordTemplateField($"F{i}", new string('v', 1000) + "{quality}")).ToList();
@@ -295,6 +319,8 @@ public sealed class DiscordTemplateTests
         Assert.NotNull(DiscordWebhook.TemplateError([Valid() with { Description = new string('d', 4097) }]));
         Assert.NotNull(DiscordWebhook.TemplateError([Valid() with { Fields = [.. Enumerable.Range(0, 26).Select(_ => new DiscordTemplateField("a", "b"))] }]));
         Assert.NotNull(DiscordWebhook.TemplateError([Valid() with { Fields = [new(" ", "b")] }]));
+        Assert.NotNull(DiscordWebhook.TemplateError([Valid() with { Fields = [new("a", " ")] }]));
+        Assert.Null(DiscordWebhook.TemplateError([Valid() with { Fields = [new(string.Empty, string.Empty, true)] }]));
         Assert.NotNull(DiscordWebhook.TemplateError([Valid() with { Fields = [new("a", new string('v', 1025))] }]));
     }
 

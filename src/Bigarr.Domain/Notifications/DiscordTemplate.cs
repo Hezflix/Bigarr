@@ -23,10 +23,18 @@ public sealed record DiscordTemplate(
     DiscordImageSlot Image = DiscordImageSlot.None,
     List<DiscordTemplateField>? Fields = null);
 
+/// <summary>
+/// One field of the message. A field with neither label nor value is a blank box: it keeps its place empty, so an
+/// inline field after it starts lower (Size alone on its line, Languages on the next).
+/// </summary>
 /// <param name="Name">The field's label; it may hold placeholders too.</param>
 /// <param name="Value">The field's text.</param>
 /// <param name="Inline">Side by side with its inline neighbours, up to three on a line, rather than on its own line.</param>
-public sealed record DiscordTemplateField(string Name, string Value, bool Inline = false);
+public sealed record DiscordTemplateField(string Name, string Value, bool Inline = false)
+{
+    /// <summary>A blank box: no label and no value.</summary>
+    public bool IsBlank() => string.IsNullOrWhiteSpace(Name) && string.IsNullOrWhiteSpace(Value);
+}
 
 /// <summary>Which of the title's images fills an image slot.</summary>
 public enum DiscordImageSlot
