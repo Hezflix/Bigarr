@@ -18,14 +18,16 @@ public sealed record PreviewSeries(SeriesRef Series, SeriesVersionRef Version, L
 /// <summary>One message of the preview.</summary>
 /// <param name="Kind">The kind a template can rewrite; null for a message with fixed wording.</param>
 /// <param name="FieldSources">For each field of the message, the index of the template field it comes from.</param>
-/// <param name="Values">The sample's placeholder values, null where it has none.</param>
+/// <param name="Values">The sample's placeholder values; where the sample has none, a made-up one (<see cref="DiscordPreview.Samples"/>).</param>
 /// <param name="Gathered">A season pack's episode imports, gathered into one message.</param>
 public sealed record DiscordPreviewItem(string EventType, DiscordPayload Payload, DiscordMessageKind? Kind, List<int>? FieldSources, Dictionary<string, string?>? Values, bool Gathered);
 
 /// <summary>
 /// What the Discord form shows before anything is posted: one sample event per message the Discord format sends, built
 /// around a film and a show of the library, run through <see cref="DiscordWebhook.Payload"/> as a delivery would be.
-/// Nothing here reaches Discord.
+/// A message a template can rewrite is filled in everywhere: a placeholder the library's film or show has nothing for
+/// (no custom format matched, no tag, no subtitle…) takes a made-up value, so each field is there to see and edit
+/// while the message is configured. Nothing here reaches Discord.
 /// </summary>
 public static class DiscordPreview
 {
@@ -49,13 +51,13 @@ public static class DiscordPreview
         {
             if (Event(type, film, series, now) is { } sample && DiscordWebhook.Payload(sample, settings, context) is { } payload)
             {
-                items.Add(Item(type, payload, DiscordWebhook.TemplateValues(sample, settings, context), settings, gathered: false));
+                items.Add(Item(type, payload, DiscordWebhook.TemplateValues(sample, settings, context), settings, context, gathered: false));
             }
 
             if (type == DomainEventCatalog.NameOf(typeof(EpisodeFileImported)))
             {
                 var pack = SeasonPack(series, now);
-                items.Add(Item(type, DiscordWebhook.Payload(pack, settings, context)!, DiscordWebhook.SeasonValues(settings, pack), settings, gathered: true));
+                items.Add(Item(type, DiscordWebhook.Payload(pack, settings, context)!, DiscordWebhook.SeasonValues(settings, pack), settings, context, gathered: true));
             }
         }
 
@@ -85,18 +87,76 @@ public static class DiscordPreview
             .ToList();
     }
 
-    /// <summary>The message, and what the editor needs to map it back to its template: which template field each field comes from.</summary>
-    private static DiscordPreviewItem Item(string type, DiscordPayload payload, DiscordTemplateValues? values, DiscordSettings? settings, bool gathered)
+    /// <summary>
+    /// A made-up value for each placeholder an event may leave empty, shown in the preview when the library's film or
+    /// show has nothing for it.
+    /// </summary>
+    public static readonly IReadOnlyDictionary<string, string> Samples = new Dictionary<string, string>(StringComparer.Ordinal)
+    {
+        ["subject"] = "Sample Film (2024)",
+        ["title"] = "Sample Film",
+        ["year"] = "2024",
+        ["author"] = "Bigarr",
+        ["event"] = "Movie Imported",
+        ["overview"] = "What a title from your library will look like in the channel.",
+        ["rating"] = "7.5",
+        ["genres"] = "Drama, Thriller",
+        ["links"] = "[TMDb](https://www.themoviedb.org)",
+        ["version"] = "default",
+        ["tags"] = "sample-tag",
+        ["quality"] = "Bluray-1080p",
+        ["codecs"] = "x265 / EAC3 5.1",
+        ["group"] = "GROUP",
+        ["size"] = "8.5 GB",
+        ["languages"] = "English / French",
+        ["subtitles"] = "English / French",
+        ["release"] = "Sample.Film.2024.1080p.BluRay.x265-GROUP",
+        ["indexer"] = "Example indexer",
+        ["customFormats"] = "Sample format, Another format",
+        ["customFormatScore"] = "100",
+        ["reason"] = "A sample reason",
+        ["series"] = "Sample Show",
+        ["season"] = "1",
+        ["episode"] = "1",
+        ["episodes"] = "1x01",
+        ["episodeTitle"] = "Pilot",
+        ["episodeCount"] = "1",
+        ["airDate"] = "2024-01-01",
+        ["episodeList"] = "1x01 Pilot",
+        ["requestedBy"] = Requester,
+        ["status"] = "Pending Approval",
+        ["seasons"] = "1, 2",
+        ["reportedBy"] = Requester,
+        ["issueType"] = "Audio",
+        ["issueStatus"] = "Open",
+        ["message"] = "The audio is out of sync from the start.",
+        ["affectedSeason"] = "1",
+        ["affectedEpisode"] = "1",
+        ["commentedBy"] = Approver,
+        ["comment"] = "Looking into it.",
+    };
+
+    /// <summary>
+    /// The message, and what the editor needs to map it back to its template: which template field each field comes
+    /// from. A message a template can rewrite is rendered from its template (the user's, else the default, which is
+    /// today's message) with a sample in each empty placeholder.
+    /// </summary>
+    private static DiscordPreviewItem Item(string type, DiscordPayload payload, DiscordTemplateValues? values, DiscordSettings? settings, DiscordContext context, bool gathered)
     {
         if (values is null)
         {
             return new DiscordPreviewItem(type, payload, null, null, null, gathered);
         }
 
+        var filled = values with
+        {
+            Values = values.Values.ToDictionary(v => v.Key, v => string.IsNullOrWhiteSpace(v.Value) ? Samples.GetValueOrDefault(v.Key) : v.Value, StringComparer.Ordinal),
+        };
         var template = settings?.Template(values.Kind) ?? DiscordWebhook.DefaultTemplate(values.Kind, settings);
-        var shown = payload.Embeds?.FirstOrDefault()?.Fields?.Count ?? 0;
-        var sources = DiscordWebhook.Render(template, values).FieldSources.Take(shown).ToList();
-        return new DiscordPreviewItem(type, payload, values.Kind, sources, values.Values.ToDictionary(), gathered);
+        var shown = DiscordWebhook.Templated(template, filled, settings, context);
+        var count = shown.Embeds?.FirstOrDefault()?.Fields?.Count ?? 0;
+        var sources = DiscordWebhook.Render(template, filled).FieldSources.Take(count).ToList();
+        return new DiscordPreviewItem(type, shown, values.Kind, sources, filled.Values.ToDictionary(), gathered);
     }
 
     /// <summary>A sample of one event type around the film and the show; null for a type Discord is not sent.</summary>
