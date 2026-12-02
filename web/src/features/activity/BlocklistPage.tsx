@@ -4,6 +4,7 @@ import { Link } from '@tanstack/react-router'
 import { Trash2Icon } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
+import { TableFrame } from '@/components/TableFrame'
 import { PageHeader } from '@/components/PageHeader'
 import { blocklist } from '@/api/client'
 import { IconAction } from '@/components/IconAction'
@@ -72,7 +73,7 @@ export function BlocklistPage() {
 
       {data && data.total > 0 && (
         <>
-          <div className="overflow-x-auto rounded-lg border">
+          <TableFrame>
             <Table data-testid="blocklist-table">
               <TableHeader>
                 <TableRow>
@@ -146,7 +147,7 @@ export function BlocklistPage() {
                 ))}
               </TableBody>
             </Table>
-          </div>
+          </TableFrame>
           <Pager page={page} pages={pages} onPage={setPage} />
         </>
       )}

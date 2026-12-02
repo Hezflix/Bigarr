@@ -16,6 +16,7 @@ import {
   type SpecificationFieldSchema,
   type SpecificationSchema,
 } from '@/api/client'
+import { TableFrame } from '@/components/TableFrame'
 import { PageHeader } from '@/components/PageHeader'
 import { IconAction } from '@/components/IconAction'
 import { ErrorAlert } from '@/components/ErrorAlert'
@@ -88,7 +89,7 @@ export function CustomFormatsPage() {
 
       <TestBox />
 
-      <div className="overflow-x-auto rounded-lg border">
+      <TableFrame>
         <Table data-testid="formats-table">
           <TableHeader>
             <TableRow>
@@ -149,7 +150,7 @@ export function CustomFormatsPage() {
             )}
           </TableBody>
         </Table>
-      </div>
+      </TableFrame>
 
       <p className="text-xs text-muted-foreground">
         {t('customFormats.thresholdsHint')}{' '}

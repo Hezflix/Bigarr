@@ -13,6 +13,7 @@ import {
   type FollowedSonarrTest,
   type SonarrImportPreview,
 } from '@/api/client'
+import { TableFrame } from '@/components/TableFrame'
 import { PageHeader } from '@/components/PageHeader'
 import { IconAction } from '@/components/IconAction'
 import { ErrorAlert } from '@/components/ErrorAlert'
@@ -124,7 +125,7 @@ export function SonarrFollowPage() {
         </Alert>
       )}
 
-      <div className="overflow-x-auto rounded-lg border">
+      <TableFrame>
         <Table data-testid="followed-sonarrs-table">
           <TableHeader>
             <TableRow>
@@ -209,7 +210,7 @@ export function SonarrFollowPage() {
             )}
           </TableBody>
         </Table>
-      </div>
+      </TableFrame>
       <p className="max-w-3xl text-xs text-muted-foreground">{t('sonarrFollow.readOnlyHint')}</p>
 
       {editing !== null && (

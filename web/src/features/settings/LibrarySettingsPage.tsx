@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState, type FormEvent } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { FolderInputIcon, LinkIcon, Trash2Icon } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
+import { TableFrame } from '@/components/TableFrame'
 import { PageTitle } from '@/components/PageHeader'
 import { movies, rootFolders, series as seriesApi, type MediaKind, type RootFolder, type UnmappedFolder } from '@/api/client'
 import { IconAction } from '@/components/IconAction'
@@ -71,7 +72,7 @@ export function LibrarySettingsPage() {
 
         {library.data && roots.data && <StorageBar movies={library.data} series={seriesLibrary.data} roots={roots.data} />}
 
-        <div className="overflow-x-auto rounded-lg border">
+        <TableFrame>
           <Table data-testid="rootfolders-table">
             <TableHeader>
               <TableRow>
@@ -104,7 +105,7 @@ export function LibrarySettingsPage() {
               )}
             </TableBody>
           </Table>
-        </div>
+        </TableFrame>
 
         <form className="flex max-w-xl flex-wrap items-start gap-2" onSubmit={submit}>
           <PathPicker
@@ -137,7 +138,7 @@ export function LibrarySettingsPage() {
         {unmapped.data?.length === 0 && <p className="text-sm text-muted-foreground">{t('settings.unmappedEmpty')}</p>}
         {unmapped.data && unmapped.data.length > 0 && <p className="max-w-3xl text-xs text-muted-foreground">{t('settings.unmappedHint')}</p>}
         {unmapped.data && unmapped.data.length > 0 && (
-          <div className="overflow-x-auto rounded-lg border">
+          <TableFrame>
             <Table data-testid="unmapped-table">
               <TableHeader>
                 <TableRow>
@@ -177,7 +178,7 @@ export function LibrarySettingsPage() {
                 ))}
               </TableBody>
             </Table>
-          </div>
+          </TableFrame>
         )}
       </section>
 

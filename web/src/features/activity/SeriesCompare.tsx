@@ -4,6 +4,7 @@ import { Link } from '@tanstack/react-router'
 import { cn } from 'cn'
 import { ChevronDownIcon, ChevronRightIcon, RefreshCwIcon } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
+import { TableFrame } from '@/components/TableFrame'
 import { PageTitle } from '@/components/PageHeader'
 import { shadow, type SeriesCompareGrab, type SeriesCompareOutcome, type SeriesComparePick, type SeriesCompareRow } from '@/api/client'
 import { Poster } from '@/components/Poster'
@@ -135,7 +136,7 @@ export function SeriesCompareTable({ rows, showSeries = true }: { rows: SeriesCo
     })
 
   return (
-    <div className="overflow-x-auto rounded-lg border">
+    <TableFrame>
       <Table data-testid="series-compare-table">
         <TableHeader>
           <TableRow>
@@ -245,7 +246,7 @@ export function SeriesCompareTable({ rows, showSeries = true }: { rows: SeriesCo
           })}
         </TableBody>
       </Table>
-    </div>
+    </TableFrame>
   )
 }
 

@@ -1,6 +1,7 @@
 import { Link } from '@tanstack/react-router'
 import { ExternalLinkIcon } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
+import { TableFrame } from '@/components/TableFrame'
 import type { HistoryEvent, HistoryEventType } from '@/api/client'
 import { Badge } from '@/components/ui/badge'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
@@ -43,7 +44,7 @@ export function HistoryTable({ events, showMovie = true, showEpisode = false }: 
   const { t } = useTranslation()
 
   return (
-    <div className="overflow-x-auto rounded-lg border">
+    <TableFrame>
       <Table data-testid="history-table">
         <TableHeader>
           <TableRow>
@@ -126,7 +127,7 @@ export function HistoryTable({ events, showMovie = true, showEpisode = false }: 
           })}
         </TableBody>
       </Table>
-    </div>
+    </TableFrame>
   )
 }
 

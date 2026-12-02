@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { FlaskConicalIcon, PencilIcon, PlusIcon, RefreshCwIcon, Trash2Icon } from 'lucide-react'
 import type { TFunction } from 'i18next'
 import { useTranslation } from 'react-i18next'
+import { TableFrame } from '@/components/TableFrame'
 import { PageHeader } from '@/components/PageHeader'
 import { formatDateTime } from '@/i18n'
 import { toast } from 'sonner'
@@ -88,7 +89,7 @@ export function MediaServersPage() {
       </PageHeader>
       <p className="max-w-3xl text-sm text-muted-foreground">{t('mediaServers.hint')}</p>
 
-      <div className="overflow-x-auto rounded-lg border">
+      <TableFrame>
         <Table data-testid="media-servers-table">
           <TableHeader>
             <TableRow>
@@ -156,7 +157,7 @@ export function MediaServersPage() {
             )}
           </TableBody>
         </Table>
-      </div>
+      </TableFrame>
 
       {editing !== null && (
         <MediaServerDialog

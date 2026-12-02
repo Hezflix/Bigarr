@@ -4,6 +4,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link, useNavigate, useParams } from '@tanstack/react-router'
 import { cn } from 'cn'
 import { BookmarkIcon, ChevronRightIcon, ClapperboardIcon, Columns3Icon, Link2Icon, FilePenLineIcon, FileVideoIcon, FilterIcon, FolderInputIcon, FolderSearchIcon, ListChecksIcon, ListOrderedIcon, PencilIcon, PlusIcon, RefreshCwIcon, StarIcon, TextSearchIcon, Trash2Icon, WrenchIcon, ZapIcon } from 'lucide-react'
+import { TableFrame } from '@/components/TableFrame'
 import { PageTitle } from '@/components/PageHeader'
 import { ErrorAlert } from '@/components/ErrorAlert'
 import { AlsoKnownAs } from '@/components/AlsoKnownAs'
@@ -1296,7 +1297,7 @@ function UnmatchedFiles({ seriesId, files, onChanged }: { seriesId: number; file
     <section className="flex flex-col gap-2" data-testid="unmatched-files">
       <h2 className="text-lg font-semibold tracking-tight">{t('seriesDetail.unmatched.title', { count: files.length })}</h2>
       <p className="max-w-3xl text-xs text-muted-foreground">{t('seriesDetail.unmatched.hint')}</p>
-      <div className="overflow-x-auto rounded-lg border">
+      <TableFrame>
         <Table>
           <TableHeader>
             <TableRow>
@@ -1335,7 +1336,7 @@ function UnmatchedFiles({ seriesId, files, onChanged }: { seriesId: number; file
             ))}
           </TableBody>
         </Table>
-      </div>
+      </TableFrame>
       {assigning && <AssignUnmatchedDialog seriesId={seriesId} file={assigning} onClose={() => setAssigning(null)} onDone={onChanged} />}
     </section>
   )

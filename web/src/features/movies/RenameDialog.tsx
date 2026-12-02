@@ -4,6 +4,7 @@ import { cn } from 'cn'
 import { PencilLineIcon } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
+import { TableFrame } from '@/components/TableFrame'
 import { rename, type Movie } from '@/api/client'
 import { ErrorAlert } from '@/components/ErrorAlert'
 import { Badge } from '@/components/ui/badge'
@@ -59,7 +60,7 @@ export function RenameDialog({ movie, onRenamed }: { movie: Movie; onRenamed: ()
         <ErrorAlert error={preview.error} />
         {preview.data && preview.data.length === 0 && <p className="text-sm text-muted-foreground">{t('rename.empty')}</p>}
         {preview.data && preview.data.length > 0 && (
-          <div className="overflow-x-auto rounded-lg border">
+          <TableFrame>
             <Table data-testid="rename-preview">
               <TableHeader>
                 <TableRow>
@@ -100,7 +101,7 @@ export function RenameDialog({ movie, onRenamed }: { movie: Movie; onRenamed: ()
                 ))}
               </TableBody>
             </Table>
-          </div>
+          </TableFrame>
         )}
         {preview.data && preview.data.length > 0 && changed.length === 0 && <p className="text-sm text-muted-foreground">{t('rename.nothing')}</p>}
 

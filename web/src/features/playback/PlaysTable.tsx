@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { Link } from '@tanstack/react-router'
 import { CheckIcon, LinkIcon } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
+import { TableFrame } from '@/components/TableFrame'
 import type { Play, PlaybackItemRef, PlaySortKey } from '@/api/client'
 import { SortableHead } from '@/components/SortableHead'
 import { Badge } from '@/components/ui/badge'
@@ -45,7 +46,7 @@ export function PlaysTable({
     )
 
   return (
-    <div className="overflow-x-auto rounded-lg border">
+    <TableFrame>
       <Table data-testid="plays-table">
         <TableHeader>
           <TableRow>
@@ -130,6 +131,6 @@ export function PlaysTable({
         </TableBody>
       </Table>
       <LinkFilmDialog item={linking} onClose={() => setLinking(null)} />
-    </div>
+    </TableFrame>
   )
 }

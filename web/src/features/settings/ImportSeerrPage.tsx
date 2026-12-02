@@ -2,6 +2,7 @@ import { useState, type FormEvent } from 'react'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
 import { useTranslation } from 'react-i18next'
+import { TableFrame } from '@/components/TableFrame'
 import { seerrImport, type SeerrImportPreview, type SeerrImportStatus, type SeerrUserLine, type SeerrUserMatch } from '@/api/client'
 import { ErrorAlert } from '@/components/ErrorAlert'
 import { PathPicker } from '@/components/PathPicker'
@@ -169,7 +170,7 @@ function PreviewStep({ preview, path, onBack, onStarted }: { preview: SeerrImpor
       </Section>
 
       <Section title={t('importSeerr.usersTitle')} hint={t('importSeerr.usersExplain')}>
-        <div className="overflow-x-auto rounded-lg border">
+        <TableFrame>
           <Table>
             <TableHeader>
               <TableRow>
@@ -206,7 +207,7 @@ function PreviewStep({ preview, path, onBack, onStarted }: { preview: SeerrImpor
               })}
             </TableBody>
           </Table>
-        </div>
+        </TableFrame>
       </Section>
 
       <Section title={t('importSeerr.requestsTitle')} hint={t('importSeerr.requestsExplain')}>
@@ -239,7 +240,7 @@ function PreviewStep({ preview, path, onBack, onStarted }: { preview: SeerrImpor
           <p className="text-sm text-muted-foreground">{t('importSeerr.allInLibrary')}</p>
         ) : (
           <>
-            <div className="overflow-x-auto rounded-lg border">
+            <TableFrame>
               <Table>
                 <TableHeader>
                   <TableRow>
@@ -269,7 +270,7 @@ function PreviewStep({ preview, path, onBack, onStarted }: { preview: SeerrImpor
                   ))}
                 </TableBody>
               </Table>
-            </div>
+            </TableFrame>
             {preview.titlesNotInLibrary.length > titlesShown && (
               <p className="text-xs text-muted-foreground">{t('importSeerr.moreTitles', { count: preview.titlesNotInLibrary.length - titlesShown })}</p>
             )}
@@ -279,7 +280,7 @@ function PreviewStep({ preview, path, onBack, onStarted }: { preview: SeerrImpor
 
       {preview.sliders.length > 0 && (
         <Section title={t('importSeerr.slidersTitle')} hint={t('importSeerr.slidersExplain')}>
-          <div className="overflow-x-auto rounded-lg border">
+          <TableFrame>
             <Table>
               <TableHeader>
                 <TableRow>
@@ -308,7 +309,7 @@ function PreviewStep({ preview, path, onBack, onStarted }: { preview: SeerrImpor
                 ))}
               </TableBody>
             </Table>
-          </div>
+          </TableFrame>
         </Section>
       )}
 
@@ -356,7 +357,7 @@ function PreviewStep({ preview, path, onBack, onStarted }: { preview: SeerrImpor
 function SkippedTable({ rows }: { rows: { kind: string; seerrId: number; what: string; reason: string }[] }) {
   const { t } = useTranslation()
   return (
-    <div className="overflow-x-auto rounded-lg border">
+    <TableFrame>
       <Table>
         <TableHeader>
           <TableRow>
@@ -375,7 +376,7 @@ function SkippedTable({ rows }: { rows: { kind: string; seerrId: number; what: s
           ))}
         </TableBody>
       </Table>
-    </div>
+    </TableFrame>
   )
 }
 

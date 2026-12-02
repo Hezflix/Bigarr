@@ -4,6 +4,7 @@ import { cn } from 'cn'
 import { ChevronDownIcon, ChevronRightIcon } from 'lucide-react'
 import type { TFunction } from 'i18next'
 import { useTranslation } from 'react-i18next'
+import { TableFrame } from '@/components/TableFrame'
 import type { CompareGrab, CompareOutcome, ComparePick, CompareRow } from '@/api/client'
 import { Poster } from '@/components/Poster'
 import { Badge } from '@/components/ui/badge'
@@ -47,7 +48,7 @@ export function CompareTable({ rows, showMovie = true }: { rows: CompareRow[]; s
     })
 
   return (
-    <div className="overflow-x-auto rounded-lg border">
+    <TableFrame>
       <Table data-testid="compare-table">
         <TableHeader>
           <TableRow>
@@ -156,7 +157,7 @@ export function CompareTable({ rows, showMovie = true }: { rows: CompareRow[]; s
           })}
         </TableBody>
       </Table>
-    </div>
+    </TableFrame>
   )
 }
 

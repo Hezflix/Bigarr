@@ -13,6 +13,7 @@ import {
   type SeriesManualImportResult,
   type SeriesSummary,
 } from '@/api/client'
+import { TableFrame } from '@/components/TableFrame'
 import { episodeCode } from '@/lib/episodeCode'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
@@ -257,7 +258,7 @@ export function SeriesManualImportDialog({ grabId, path: initialPath, seriesId, 
                 onClear={() => tickAll(false)}
               />
             )}
-            <div className="overflow-x-auto rounded-lg border">
+            <TableFrame>
               <Table data-testid="series-manual-import-files">
                 <TableHeader>
                   <TableRow>
@@ -359,7 +360,7 @@ export function SeriesManualImportDialog({ grabId, path: initialPath, seriesId, 
                   })}
                 </TableBody>
               </Table>
-            </div>
+            </TableFrame>
           </>
         )}
 

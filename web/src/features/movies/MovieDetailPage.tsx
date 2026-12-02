@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link, useNavigate, useParams } from '@tanstack/react-router'
 import { EyeIcon, EyeOffIcon, FileVideoIcon, FileXIcon, FolderInputIcon, PencilIcon, PlusIcon, RefreshCwIcon, StarIcon, TextSearchIcon, Trash2Icon, TvIcon, ZapIcon } from 'lucide-react'
+import { TableFrame } from '@/components/TableFrame'
 import { PageTitle } from '@/components/PageHeader'
 import { IconAction } from '@/components/IconAction'
 import { ErrorAlert } from '@/components/ErrorAlert'
@@ -415,7 +416,7 @@ function VersionsTable({ movie, onChanged, onSearched, onEdit }: { movie: Movie;
 
   return (
     <>
-      <div className="overflow-x-auto rounded-lg border">
+      <TableFrame>
         <Table data-testid="versions-table">
           <TableHeader>
             <TableRow>
@@ -568,7 +569,7 @@ function VersionsTable({ movie, onChanged, onSearched, onEdit }: { movie: Movie;
             ))}
           </TableBody>
         </Table>
-      </div>
+      </TableFrame>
 
       {probing && (
         <ProbeDialog

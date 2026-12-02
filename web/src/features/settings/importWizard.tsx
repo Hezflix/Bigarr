@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { cn } from 'cn'
 import { UploadIcon } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
+import { TableFrame } from '@/components/TableFrame'
 import type { RadarrImportState } from '@/api/client'
 import { ErrorAlert } from '@/components/ErrorAlert'
 import { Alert, AlertDescription } from '@/components/ui/alert'
@@ -271,7 +272,7 @@ export function ImportIssues({
       {issues.length === 0 ? (
         <p className="text-sm text-muted-foreground">{busy ? '' : noIssues}</p>
       ) : (
-        <div className="overflow-x-auto rounded-lg border">
+        <TableFrame>
           <Table>
             <TableHeader>
               <TableRow>
@@ -290,7 +291,7 @@ export function ImportIssues({
               ))}
             </TableBody>
           </Table>
-        </div>
+        </TableFrame>
       )}
     </section>
   )

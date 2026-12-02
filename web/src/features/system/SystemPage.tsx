@@ -4,6 +4,7 @@ import { cn } from 'cn'
 import { ArchiveIcon, CirclePauseIcon, DownloadIcon, HeartPulseIcon, HistoryIcon, PlayIcon, RefreshCwIcon, Trash2Icon } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
+import { TableFrame } from '@/components/TableFrame'
 import { PageHeader } from '@/components/PageHeader'
 import { backups, health, system, tasks, type Backup, type BackupSettings, type HealthIssueType, type ScheduledTask } from '@/api/client'
 import { IconAction } from '@/components/IconAction'
@@ -116,7 +117,7 @@ export function SystemPage() {
         ) : (
           <p className="max-w-3xl text-sm text-muted-foreground">{t('tasks.hint')}</p>
         )}
-        <div className="overflow-x-auto rounded-lg border">
+        <TableFrame>
           <Table data-testid="tasks-table">
             <TableHeader>
               <TableRow>
@@ -173,7 +174,7 @@ export function SystemPage() {
               ))}
             </TableBody>
           </Table>
-        </div>
+        </TableFrame>
       </section>
 
       <BackupsSection schedulerOff={schedulerOff} />
@@ -342,7 +343,7 @@ function BackupsSection({ schedulerOff }: { schedulerOff: boolean }) {
           <AlertDescription>{t('backups.restoring')}</AlertDescription>
         </Alert>
       )}
-      <div className="overflow-x-auto rounded-lg border">
+      <TableFrame>
         <Table data-testid="backups-table">
           <TableHeader>
             <TableRow>
@@ -400,7 +401,7 @@ function BackupsSection({ schedulerOff }: { schedulerOff: boolean }) {
             )}
           </TableBody>
         </Table>
-      </div>
+      </TableFrame>
 
       <ConfirmDialog
         open={pendingRestore !== null}

@@ -2,6 +2,7 @@ import { useEffect, useState, type FormEvent } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
 import { useTranslation } from 'react-i18next'
+import { TableFrame } from '@/components/TableFrame'
 import { mediaServers, tautulliImport, type TautulliImportPreview, type TautulliImportStatus } from '@/api/client'
 import { ErrorAlert } from '@/components/ErrorAlert'
 import { PathPicker } from '@/components/PathPicker'
@@ -276,7 +277,7 @@ function RunStep({ status, onAgain }: { status: TautulliImportStatus; onAgain: (
         {status.issues.length === 0 ? (
           <p className="text-sm text-muted-foreground">{busy ? '' : t('importTautulli.noIssues')}</p>
         ) : (
-          <div className="overflow-x-auto rounded-lg border">
+          <TableFrame>
             <Table>
               <TableHeader>
                 <TableRow>
@@ -298,7 +299,7 @@ function RunStep({ status, onAgain }: { status: TautulliImportStatus; onAgain: (
                 ))}
               </TableBody>
             </Table>
-          </div>
+          </TableFrame>
         )}
       </section>
 

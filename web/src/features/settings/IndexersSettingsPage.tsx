@@ -4,6 +4,7 @@ import { Link } from '@tanstack/react-router'
 import { FlaskConicalIcon, PencilIcon, PlusIcon, Trash2Icon } from 'lucide-react'
 import type { TFunction } from 'i18next'
 import { useTranslation } from 'react-i18next'
+import { TableFrame } from '@/components/TableFrame'
 import { PageHeader } from '@/components/PageHeader'
 import { formatTime } from '@/i18n'
 import { toast } from 'sonner'
@@ -130,7 +131,7 @@ export function IndexersSettingsPage() {
         </Link>
       </p>
 
-      <div className="overflow-x-auto rounded-lg border">
+      <TableFrame>
         <Table data-testid="indexers-table">
           <TableHeader>
             <TableRow>
@@ -199,7 +200,7 @@ export function IndexersSettingsPage() {
             )}
           </TableBody>
         </Table>
-      </div>
+      </TableFrame>
 
       {editing !== null && (
         <IndexerDialog

@@ -4,6 +4,7 @@ import { cn } from 'cn'
 import { FileSearchIcon, InfoIcon, PencilIcon, Trash2Icon } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
+import { TableFrame } from '@/components/TableFrame'
 import { seriesFiles, type EpisodeFile, type Series, type UnmatchedEpisodeFile } from '@/api/client'
 import { episodeCode } from '@/lib/episodeCode'
 import { ErrorAlert } from '@/components/ErrorAlert'
@@ -68,7 +69,7 @@ export function RenameSeriesDialog({ series: s, versionId, onClose, onDone }: { 
         {preview.isPending && <Skeleton className="h-24 w-full" />}
         {preview.data && changed.length === 0 && <p className="text-sm text-muted-foreground">{t('seriesFiles.nothingToRename')}</p>}
         {changed.length > 0 && (
-          <div className="overflow-x-auto rounded-lg border">
+          <TableFrame>
             <Table data-testid="series-rename-preview" className="table-fixed">
               <TableHeader>
                 <TableRow>
@@ -98,7 +99,7 @@ export function RenameSeriesDialog({ series: s, versionId, onClose, onDone }: { 
                 ))}
               </TableBody>
             </Table>
-          </div>
+          </TableFrame>
         )}
         <DialogFooter>
           <Button type="button" variant="ghost" onClick={onClose}>

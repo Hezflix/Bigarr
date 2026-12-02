@@ -4,6 +4,7 @@ import { cn } from 'cn'
 import { CopyPlusIcon, PencilLineIcon } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
+import { TableFrame } from '@/components/TableFrame'
 import { queue, search, type Movie, type Release, type Version } from '@/api/client'
 import { ErrorAlert } from '@/components/ErrorAlert'
 import { Button } from '@/components/ui/button'
@@ -238,7 +239,7 @@ export function InteractiveSearch({ movie, runRequest = 0 }: { movie: Movie; /**
           {releases.length === 0 ? (
             <p className="text-sm text-muted-foreground">{t('search.noResults')}</p>
           ) : (
-            <div className="max-h-[32rem] overflow-y-auto overflow-x-auto rounded-lg border">
+            <TableFrame className="max-h-[32rem] overflow-y-auto">
               <Table data-testid="search-results">
                 <TableHeader className="sticky top-0 z-10 bg-background">
                   <TableRow>
@@ -283,7 +284,7 @@ export function InteractiveSearch({ movie, runRequest = 0 }: { movie: Movie; /**
                   })}
                 </TableBody>
               </Table>
-            </div>
+            </TableFrame>
           )}
 
           <p className="text-xs text-muted-foreground">{t('search.grabHint')}</p>
