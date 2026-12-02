@@ -60,7 +60,7 @@ public sealed class SonarrImportTests(BigarrApiFactory factory) : IClassFixture<
         // History of S01E03: grabbed, imported, imported again (an upgrade); a season 2 pack grabbed (one line per episode).
         var e3 = sonarr.Episode(bb, 1, 3).Id;
         var at = new DateTime(2024, 3, 1, 10, 0, 0, DateTimeKind.Utc);
-        sonarr.History.Add(new(101, 1, e3, "grabbed", at, "Breaking.Bad.S01E03.720p.HDTV.x264-CTU", 4, "HDTV-720p", "DL1", new() { ["indexer"] = "The Old School (Prowlarr)", ["releaseGroup"] = "CTU" }));
+        sonarr.History.Add(new(101, 1, e3, "grabbed", at, "Breaking.Bad.S01E03.720p.HDTV.x264-CTU", 4, "HDTV-720p", "DL1", new() { ["indexer"] = "The Old School (Prowlarr)", ["releaseGroup"] = "CTU", ["nzbInfoUrl"] = "https://tos.invalid/torrent/101" }));
         sonarr.History.Add(new(102, 1, e3, "downloadFolderImported", at.AddHours(1), "Breaking.Bad.S01E03.720p.HDTV.x264-CTU", 4, "HDTV-720p", "DL1", new() { ["importedPath"] = "/sonarr-tv/x.mkv" }));
         sonarr.History.Add(new(103, 1, e3, "downloadFolderImported", at.AddDays(1), "Breaking.Bad.S01E03.1080p.BluRay.x264-DEMAND", 7, "Bluray-1080p", "DL2", new() { ["importedPath"] = "/sonarr-tv/y.mkv" }));
         for (var n = 1; n <= 3; n++)
@@ -181,6 +181,7 @@ public sealed class SonarrImportTests(BigarrApiFactory factory) : IClassFixture<
             Assert.All(history, h => Assert.Equal(show.Id, h.SeriesId));
             Assert.Equal("S01E03", history[0].Data["episode"]);
             Assert.Equal("sonarr", history[0].Data["importedFrom"]);
+            Assert.Equal("https://tos.invalid/torrent/101", history[0].Data["nzbInfoUrl"]);
             var e5Target = T(1, 5).Id;
             Assert.Single(await db.Blocklist.AsNoTracking().Where(b => b.TargetId == e5Target).ToListAsync());
             Assert.True(await db.SeriesExclusions.AnyAsync(e => e.TvdbId == 999001));

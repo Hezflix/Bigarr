@@ -92,6 +92,8 @@ public static class ArrHistory
                     Put("releaseGuid", Raw("guid"));
                     Put("releaseGroup", Raw("releaseGroup"));
                     Put("protocol", Raw("protocol"));
+                    // The release's page on the indexer: the history row opens it, as on a grab Bigarr made itself.
+                    Put("nzbInfoUrl", Raw("nzbInfoUrl"));
                     if (dialect.KeepsReleaseType)
                     {
                         Put("releaseType", Raw("releaseType"));
