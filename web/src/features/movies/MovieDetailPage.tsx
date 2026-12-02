@@ -2,6 +2,8 @@ import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link, useNavigate, useParams } from '@tanstack/react-router'
 import { EyeIcon, EyeOffIcon, FileVideoIcon, FileXIcon, FolderInputIcon, PencilIcon, PlusIcon, RefreshCwIcon, StarIcon, TextSearchIcon, Trash2Icon, TvIcon, ZapIcon } from 'lucide-react'
+import { AlsoKnownAs } from '@/components/AlsoKnownAs'
+import { otherTitles } from '@/components/otherTitles'
 import { useTranslation } from 'react-i18next'
 import { LibraryIssuesLink } from '@/features/issues/TitleIssues'
 import { toast } from 'sonner'
@@ -183,6 +185,7 @@ export function MovieDetailPage() {
             {m.originalTitle && m.originalTitle !== m.title && (
               <p className="text-sm text-muted-foreground">{m.originalTitle}</p>
             )}
+            <AlsoKnownAs titles={otherTitles(m.title, m.originalTitle, m.alternativeTitles)} />
           </div>
 
           <div className="flex flex-wrap items-center gap-2">

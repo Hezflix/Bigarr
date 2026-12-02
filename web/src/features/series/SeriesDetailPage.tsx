@@ -4,6 +4,8 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link, useNavigate, useParams } from '@tanstack/react-router'
 import { cn } from 'cn'
 import { BookmarkIcon, ChevronRightIcon, ClapperboardIcon, Columns3Icon, Link2Icon, FilePenLineIcon, FileVideoIcon, FilterIcon, FolderInputIcon, FolderSearchIcon, ListChecksIcon, ListOrderedIcon, PencilIcon, PlusIcon, RefreshCwIcon, StarIcon, TextSearchIcon, Trash2Icon, WrenchIcon, ZapIcon } from 'lucide-react'
+import { AlsoKnownAs } from '@/components/AlsoKnownAs'
+import { otherTitles } from '@/components/otherTitles'
 import { useTranslation } from 'react-i18next'
 import { LibraryIssuesLink } from '@/features/issues/TitleIssues'
 import { SeriesCompareSection } from '@/features/activity/SeriesCompare'
@@ -258,6 +260,7 @@ export function SeriesDetailPage() {
               {s.year && <span className="text-lg font-normal text-muted-foreground">({s.year})</span>}
             </h1>
             {s.originalTitle && s.originalTitle !== s.title && <p className="text-sm text-muted-foreground">{s.originalTitle}</p>}
+            <AlsoKnownAs titles={otherTitles(s.title, s.originalTitle, s.alternativeTitles)} />
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
