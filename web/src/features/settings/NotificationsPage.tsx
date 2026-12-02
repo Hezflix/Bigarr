@@ -23,6 +23,7 @@ import {
   type WebhookDeliveryState,
   type WebhookFormat,
 } from '@/api/client'
+import { IconAction } from '@/components/IconAction'
 import { ErrorAlert } from '@/components/ErrorAlert'
 import { ConfirmDialog } from '@/components/ConfirmDialog'
 import { Alert, AlertDescription } from '@/components/ui/alert'
@@ -35,7 +36,6 @@ import { Label } from '@/components/ui/label'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
-import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { formatAge, formatDateTime } from '@/i18n'
 import { DiscordPreviewPanel } from './DiscordPreview'
 import { toastError } from '@/lib/toastError'
@@ -286,45 +286,18 @@ export function NotificationsPage() {
                   </TableCell>
                   <TableCell className="align-top">
                     <div className="flex items-center justify-end gap-1">
-                      <Tooltip>
-                        <TooltipTrigger asChild>
-                          <Button type="button" variant="ghost" size="icon" onClick={() => setDeliveriesOf(endpoint)} aria-label={t('notifications.showDeliveries')}>
-                            <ListIcon />
-                          </Button>
-                        </TooltipTrigger>
-                        <TooltipContent>{t('notifications.showDeliveries')}</TooltipContent>
-                      </Tooltip>
-                      <Tooltip>
-                        <TooltipTrigger asChild>
-                          <Button type="button" variant="ghost" size="icon" onClick={() => test.mutate(endpoint.id)} disabled={test.isPending} aria-label={t('notifications.test')}>
-                            <FlaskConicalIcon className={test.isPending && test.variables === endpoint.id ? 'animate-pulse' : undefined} />
-                          </Button>
-                        </TooltipTrigger>
-                        <TooltipContent>{t('notifications.test')}</TooltipContent>
-                      </Tooltip>
-                      <Tooltip>
-                        <TooltipTrigger asChild>
-                          <Button type="button" variant="ghost" size="icon" onClick={() => setEditing(endpoint)} aria-label={t('notifications.edit')}>
-                            <PencilIcon />
-                          </Button>
-                        </TooltipTrigger>
-                        <TooltipContent>{t('notifications.edit')}</TooltipContent>
-                      </Tooltip>
-                      <Tooltip>
-                        <TooltipTrigger asChild>
-                          <Button
-                            type="button"
-                            variant="ghost"
-                            size="icon"
-                            className="text-destructive hover:text-destructive"
-                            onClick={() => setPendingRemove(endpoint)}
-                            aria-label={t('notifications.delete')}
-                          >
-                            <Trash2Icon />
-                          </Button>
-                        </TooltipTrigger>
-                        <TooltipContent>{t('notifications.delete')}</TooltipContent>
-                      </Tooltip>
+                      <IconAction label={t('notifications.showDeliveries')} onClick={() => setDeliveriesOf(endpoint)}>
+                        <ListIcon />
+                      </IconAction>
+                      <IconAction label={t('notifications.test')} onClick={() => test.mutate(endpoint.id)} disabled={test.isPending}>
+                        <FlaskConicalIcon className={test.isPending && test.variables === endpoint.id ? 'animate-pulse' : undefined} />
+                      </IconAction>
+                      <IconAction label={t('notifications.edit')} onClick={() => setEditing(endpoint)}>
+                        <PencilIcon />
+                      </IconAction>
+                      <IconAction label={t('notifications.delete')} onClick={() => setPendingRemove(endpoint)} destructive>
+                        <Trash2Icon />
+                      </IconAction>
                     </div>
                   </TableCell>
                 </TableRow>
@@ -758,14 +731,9 @@ function DeliveriesDialog({ endpoint, onClose }: { endpoint: NotificationEndpoin
                   <TableCell className="align-top">
                     <div className="flex justify-end">
                       {d.state !== 'delivered' && (
-                        <Tooltip>
-                          <TooltipTrigger asChild>
-                            <Button type="button" variant="ghost" size="icon" onClick={() => retry.mutate(d.id)} disabled={retry.isPending} aria-label={t('notifications.retry')}>
-                              <RotateCcwIcon />
-                            </Button>
-                          </TooltipTrigger>
-                          <TooltipContent>{t('notifications.retry')}</TooltipContent>
-                        </Tooltip>
+                        <IconAction label={t('notifications.retry')} onClick={() => retry.mutate(d.id)} disabled={retry.isPending}>
+                          <RotateCcwIcon />
+                        </IconAction>
                       )}
                     </div>
                   </TableCell>

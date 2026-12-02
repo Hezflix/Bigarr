@@ -13,6 +13,7 @@ import {
   type QualityProfileRequest,
   type ProfileKind,
 } from '@/api/client'
+import { IconAction } from '@/components/IconAction'
 import { ErrorAlert } from '@/components/ErrorAlert'
 import { ConfirmDialog } from '@/components/ConfirmDialog'
 import { Badge } from '@/components/ui/badge'
@@ -24,7 +25,6 @@ import { Label } from '@/components/ui/label'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
-import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { toastError } from '@/lib/toastError'
 
 /** Quality profiles and definitions: ranks live inside a profile, sizes on the definitions. */
@@ -92,30 +92,13 @@ export function QualitySettingsPage() {
                   <TableCell className="align-top">{p.preferredLanguage}</TableCell>
                   <TableCell className="align-top">
                     <div className="flex items-center justify-end gap-1">
-                      <Tooltip>
-                        <TooltipTrigger asChild>
-                          <Button type="button" variant="ghost" size="icon" onClick={() => setEditing(p.id)} aria-label={t('quality.editProfile', { name: p.name })}>
-                            <PencilIcon />
-                          </Button>
-                        </TooltipTrigger>
-                        <TooltipContent>{t('quality.editProfile', { name: p.name })}</TooltipContent>
-                      </Tooltip>
+                      <IconAction label={t('quality.editProfile', { name: p.name })} onClick={() => setEditing(p.id)}>
+                        <PencilIcon />
+                      </IconAction>
                       {!p.isSystem && (
-                        <Tooltip>
-                          <TooltipTrigger asChild>
-                            <Button
-                              type="button"
-                              variant="ghost"
-                              size="icon"
-                              className="text-destructive hover:text-destructive"
-                              onClick={() => setPendingRemove(p)}
-                              aria-label={t('quality.delete')}
-                            >
-                              <Trash2Icon />
-                            </Button>
-                          </TooltipTrigger>
-                          <TooltipContent>{t('quality.delete')}</TooltipContent>
-                        </Tooltip>
+                        <IconAction label={t('quality.delete')} onClick={() => setPendingRemove(p)} destructive>
+                          <Trash2Icon />
+                        </IconAction>
                       )}
                     </div>
                   </TableCell>

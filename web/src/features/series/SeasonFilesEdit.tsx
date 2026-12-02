@@ -4,8 +4,7 @@ import { PencilIcon } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 import { type EpisodeFile, seriesFiles } from '@/api/client'
-import { Button } from '@/components/ui/button'
-import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
+import { IconAction } from '@/components/IconAction'
 import { EditFileDialog } from '@/features/library/EditFileDialog'
 import { sharedFacts } from '@/features/library/fileFacts'
 
@@ -47,25 +46,17 @@ export function SeasonFilesEditButton({
 
   return (
     <>
-      <Tooltip>
-        <TooltipTrigger asChild>
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon"
-            className="size-7"
-            aria-label={label}
-            onClick={() => {
-              save.reset()
-              setOpen(true)
-            }}
-            data-testid="season-files-edit"
-          >
-            <PencilIcon aria-hidden="true" />
-          </Button>
-        </TooltipTrigger>
-        <TooltipContent>{label}</TooltipContent>
-      </Tooltip>
+      <IconAction
+        label={label}
+        onClick={() => {
+          save.reset()
+          setOpen(true)
+        }}
+        className="size-7"
+        testId="season-files-edit"
+      >
+        <PencilIcon aria-hidden="true" />
+      </IconAction>
       {open && (
         <EditFileDialog
           title={label}

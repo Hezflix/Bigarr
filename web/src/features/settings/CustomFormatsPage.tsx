@@ -16,6 +16,7 @@ import {
   type SpecificationFieldSchema,
   type SpecificationSchema,
 } from '@/api/client'
+import { IconAction } from '@/components/IconAction'
 import { ErrorAlert } from '@/components/ErrorAlert'
 import { ConfirmDialog } from '@/components/ConfirmDialog'
 import { Alert, AlertDescription } from '@/components/ui/alert'
@@ -126,37 +127,15 @@ export function CustomFormatsPage() {
                 })}
                 <TableCell className="align-top">
                   <div className="flex items-center justify-end gap-1">
-                    <Tooltip>
-                      <TooltipTrigger asChild>
-                        <Button type="button" variant="ghost" size="icon" onClick={() => setEditing(f)} aria-label={t('customFormats.edit')} data-testid={`edit-format-${f.id}`}>
-                          <PencilIcon />
-                        </Button>
-                      </TooltipTrigger>
-                      <TooltipContent>{t('customFormats.edit')}</TooltipContent>
-                    </Tooltip>
-                    <Tooltip>
-                      <TooltipTrigger asChild>
-                        <Button type="button" variant="ghost" size="icon" onClick={() => setViewing(f)} aria-label={t('customFormats.view')}>
-                          <CodeIcon />
-                        </Button>
-                      </TooltipTrigger>
-                      <TooltipContent>{t('customFormats.view')}</TooltipContent>
-                    </Tooltip>
-                    <Tooltip>
-                      <TooltipTrigger asChild>
-                        <Button
-                          type="button"
-                          variant="ghost"
-                          size="icon"
-                          className="text-destructive hover:text-destructive"
-                          onClick={() => setPendingRemove(f)}
-                          aria-label={t('customFormats.delete')}
-                        >
-                          <Trash2Icon />
-                        </Button>
-                      </TooltipTrigger>
-                      <TooltipContent>{t('customFormats.delete')}</TooltipContent>
-                    </Tooltip>
+                    <IconAction label={t('customFormats.edit')} onClick={() => setEditing(f)} testId={`edit-format-${f.id}`}>
+                      <PencilIcon />
+                    </IconAction>
+                    <IconAction label={t('customFormats.view')} onClick={() => setViewing(f)}>
+                      <CodeIcon />
+                    </IconAction>
+                    <IconAction label={t('customFormats.delete')} onClick={() => setPendingRemove(f)} destructive>
+                      <Trash2Icon />
+                    </IconAction>
                   </div>
                 </TableCell>
               </TableRow>

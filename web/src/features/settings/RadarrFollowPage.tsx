@@ -13,6 +13,7 @@ import {
   type FollowedRadarrTest,
   type RadarrImportPreview,
 } from '@/api/client'
+import { IconAction } from '@/components/IconAction'
 import { ErrorAlert } from '@/components/ErrorAlert'
 import { ConfirmDialog } from '@/components/ConfirmDialog'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
@@ -22,7 +23,6 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
-import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { mappingComplete, ProfileMappingTable, RootFolderMappingTable, slugPattern, suggestedMapping } from '@/features/settings/RadarrMapping'
 import { Toggle } from '@/components/Toggle'
 import { failingStyle, offStyle, okStyle } from '@/features/settings/followStyles'
@@ -181,45 +181,18 @@ export function RadarrFollowPage() {
                   </TableCell>
                   <TableCell className="align-top">
                     <div className="flex items-center justify-end gap-1">
-                      <Tooltip>
-                        <TooltipTrigger asChild>
-                          <Button type="button" variant="ghost" size="icon" onClick={() => sync.mutate(radarr.id)} disabled={sync.isPending} aria-label={t('radarrFollow.sync')}>
-                            <RefreshCwIcon className={sync.isPending && sync.variables === radarr.id ? 'animate-spin' : undefined} />
-                          </Button>
-                        </TooltipTrigger>
-                        <TooltipContent>{t('radarrFollow.sync')}</TooltipContent>
-                      </Tooltip>
-                      <Tooltip>
-                        <TooltipTrigger asChild>
-                          <Button type="button" variant="ghost" size="icon" onClick={() => test.mutate(radarr.id)} disabled={test.isPending} aria-label={t('radarrFollow.test')}>
-                            <FlaskConicalIcon className={test.isPending && test.variables === radarr.id ? 'animate-pulse' : undefined} />
-                          </Button>
-                        </TooltipTrigger>
-                        <TooltipContent>{t('radarrFollow.test')}</TooltipContent>
-                      </Tooltip>
-                      <Tooltip>
-                        <TooltipTrigger asChild>
-                          <Button type="button" variant="ghost" size="icon" onClick={() => setEditing(radarr)} aria-label={t('radarrFollow.edit')}>
-                            <PencilIcon />
-                          </Button>
-                        </TooltipTrigger>
-                        <TooltipContent>{t('radarrFollow.edit')}</TooltipContent>
-                      </Tooltip>
-                      <Tooltip>
-                        <TooltipTrigger asChild>
-                          <Button
-                            type="button"
-                            variant="ghost"
-                            size="icon"
-                            className="text-destructive hover:text-destructive"
-                            onClick={() => setPendingRemove(radarr)}
-                            aria-label={t('radarrFollow.delete')}
-                          >
-                            <Trash2Icon />
-                          </Button>
-                        </TooltipTrigger>
-                        <TooltipContent>{t('radarrFollow.delete')}</TooltipContent>
-                      </Tooltip>
+                      <IconAction label={t('radarrFollow.sync')} onClick={() => sync.mutate(radarr.id)} disabled={sync.isPending}>
+                        <RefreshCwIcon className={sync.isPending && sync.variables === radarr.id ? 'animate-spin' : undefined} />
+                      </IconAction>
+                      <IconAction label={t('radarrFollow.test')} onClick={() => test.mutate(radarr.id)} disabled={test.isPending}>
+                        <FlaskConicalIcon className={test.isPending && test.variables === radarr.id ? 'animate-pulse' : undefined} />
+                      </IconAction>
+                      <IconAction label={t('radarrFollow.edit')} onClick={() => setEditing(radarr)}>
+                        <PencilIcon />
+                      </IconAction>
+                      <IconAction label={t('radarrFollow.delete')} onClick={() => setPendingRemove(radarr)} destructive>
+                        <Trash2Icon />
+                      </IconAction>
                     </div>
                   </TableCell>
                 </TableRow>

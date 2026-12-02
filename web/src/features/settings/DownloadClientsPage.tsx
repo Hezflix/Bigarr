@@ -5,6 +5,7 @@ import type { TFunction } from 'i18next'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 import { downloadClients, KEY_MASK, type DownloadClient, type DownloadClientImplementation, type DownloadClientRequest, type DownloadClientTestResult } from '@/api/client'
+import { IconAction } from '@/components/IconAction'
 import { ErrorAlert } from '@/components/ErrorAlert'
 import { ConfirmDialog } from '@/components/ConfirmDialog'
 import { Badge } from '@/components/ui/badge'
@@ -15,7 +16,6 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
-import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { toastError } from '@/lib/toastError'
 
 const implementations: DownloadClientImplementation[] = ['qBittorrent', 'mock']
@@ -140,37 +140,15 @@ export function DownloadClientsPage() {
                 </TableCell>
                 <TableCell className="align-top">
                   <div className="flex items-center justify-end gap-1">
-                    <Tooltip>
-                      <TooltipTrigger asChild>
-                        <Button type="button" variant="ghost" size="icon" onClick={() => test.mutate(client.id)} disabled={test.isPending} aria-label={t('downloadClients.test')}>
-                          <FlaskConicalIcon className={test.isPending && test.variables === client.id ? 'animate-pulse' : undefined} />
-                        </Button>
-                      </TooltipTrigger>
-                      <TooltipContent>{t('downloadClients.test')}</TooltipContent>
-                    </Tooltip>
-                    <Tooltip>
-                      <TooltipTrigger asChild>
-                        <Button type="button" variant="ghost" size="icon" onClick={() => setEditing(client)} aria-label={t('downloadClients.edit')}>
-                          <PencilIcon />
-                        </Button>
-                      </TooltipTrigger>
-                      <TooltipContent>{t('downloadClients.edit')}</TooltipContent>
-                    </Tooltip>
-                    <Tooltip>
-                      <TooltipTrigger asChild>
-                        <Button
-                          type="button"
-                          variant="ghost"
-                          size="icon"
-                          className="text-destructive hover:text-destructive"
-                          onClick={() => setPendingRemove(client)}
-                          aria-label={t('downloadClients.delete')}
-                        >
-                          <Trash2Icon />
-                        </Button>
-                      </TooltipTrigger>
-                      <TooltipContent>{t('downloadClients.delete')}</TooltipContent>
-                    </Tooltip>
+                    <IconAction label={t('downloadClients.test')} onClick={() => test.mutate(client.id)} disabled={test.isPending}>
+                      <FlaskConicalIcon className={test.isPending && test.variables === client.id ? 'animate-pulse' : undefined} />
+                    </IconAction>
+                    <IconAction label={t('downloadClients.edit')} onClick={() => setEditing(client)}>
+                      <PencilIcon />
+                    </IconAction>
+                    <IconAction label={t('downloadClients.delete')} onClick={() => setPendingRemove(client)} destructive>
+                      <Trash2Icon />
+                    </IconAction>
                   </div>
                 </TableCell>
               </TableRow>
