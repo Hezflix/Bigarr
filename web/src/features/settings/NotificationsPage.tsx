@@ -26,8 +26,6 @@ import {
 import { TableFrame } from '@/components/TableFrame'
 import { PageHeader } from '@/components/PageHeader'
 import { IconAction } from '@/components/IconAction'
-import { ErrorAlert } from '@/components/ErrorAlert'
-import { ConfirmDialog } from '@/components/ConfirmDialog'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -41,6 +39,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { formatAge, formatDateTime } from '@/i18n'
 import { DiscordPreviewPanel } from './DiscordPreview'
 import { toastError } from '@/lib/toastError'
+import { EmptyRow, EntryDialog, RemoveDialog, TestButton, useRemoval } from '@/features/settings/crud'
 
 const enabledStyle = 'border-emerald-600/30 bg-emerald-500/15 text-emerald-700 dark:border-emerald-400/30 dark:text-emerald-300'
 const mutedStyle = 'border-border bg-muted text-muted-foreground'
@@ -163,20 +162,9 @@ export function NotificationsPage() {
   const tagLabel = (id: number) => allTags.data?.find((tag) => tag.id === id)?.label ?? `#${id}`
   const [editing, setEditing] = useState<NotificationEndpoint | 'new' | null>(null)
   const [deliveriesOf, setDeliveriesOf] = useState<NotificationEndpoint | null>(null)
-  const [pendingRemove, setPendingRemove] = useState<NotificationEndpoint | null>(null)
   const invalidate = () => queryClient.invalidateQueries({ queryKey: ['notifications'] })
 
-  const remove = useMutation({
-    mutationFn: (id: number) => notifications.remove(id),
-    onSuccess: async () => {
-      setPendingRemove(null)
-      await invalidate()
-    },
-    onError: (e) => {
-      setPendingRemove(null)
-      toastError(e, t('notifications.removeFailed'))
-    },
-  })
+  const removal = useRemoval<NotificationEndpoint>({ remove: notifications.remove, onRemoved: invalidate, failed: t('notifications.removeFailed') })
   const test = useMutation({
     mutationFn: (id: number) => notifications.testSaved(id),
     onSuccess: (result) => toast.success(t('notifications.testOk', { status: result.statusCode ?? '', ms: result.elapsedMs })),
@@ -296,7 +284,7 @@ export function NotificationsPage() {
                       <IconAction label={t('notifications.edit')} onClick={() => setEditing(endpoint)}>
                         <PencilIcon />
                       </IconAction>
-                      <IconAction label={t('notifications.delete')} onClick={() => setPendingRemove(endpoint)} destructive>
+                      <IconAction label={t('notifications.delete')} onClick={() => removal.ask(endpoint)} destructive>
                         <Trash2Icon />
                       </IconAction>
                     </div>
@@ -304,11 +292,7 @@ export function NotificationsPage() {
                 </TableRow>
               ))}
               {list.data.length === 0 && (
-                <TableRow>
-                  <TableCell colSpan={5} className="text-muted-foreground">
-                    {t('notifications.empty')}
-                  </TableCell>
-                </TableRow>
+                <EmptyRow colSpan={5}>{t('notifications.empty')}</EmptyRow>
               )}
             </TableBody>
           </Table>
@@ -321,14 +305,11 @@ export function NotificationsPage() {
 
       {deliveriesOf !== null && <DeliveriesDialog endpoint={deliveriesOf} onClose={() => setDeliveriesOf(null)} />}
 
-      <ConfirmDialog
-        open={pendingRemove !== null}
-        onOpenChange={(open) => !open && setPendingRemove(null)}
+      <RemoveDialog
+        removal={removal}
         title={t('notifications.deleteTitle')}
-        description={t('notifications.confirmDelete', { name: pendingRemove?.name ?? '' })}
+        description={t('notifications.confirmDelete', { name: removal.pending?.name ?? '' })}
         confirmLabel={t('notifications.delete')}
-        onConfirm={() => { if (pendingRemove) remove.mutate(pendingRemove.id) }}
-        disabled={remove.isPending}
       />
     </>
   )
@@ -421,243 +402,229 @@ function NotificationDialog({ endpoint, onClose, onSaved }: { endpoint: Notifica
     form.name.trim().length > 0 && /^https?:\/\//i.test(form.url.trim()) && (form.format === 'bigarr' || form.viewKind !== 'version' || slugify(form.versionName).length > 0)
 
   return (
-    <Dialog open onOpenChange={(open) => !open && onClose()}>
-      <DialogContent className={cn('max-h-[90dvh] overflow-y-auto', discord ? 'sm:max-w-3xl' : 'sm:max-w-2xl')}>
-        <form onSubmit={submit} data-testid="notification-form">
-          <DialogHeader>
-            <DialogTitle>{endpoint ? t('notifications.editTitle', { name: endpoint.name }) : t('notifications.new')}</DialogTitle>
-          </DialogHeader>
-
-          <div className="my-6 grid gap-4 sm:grid-cols-2">
-            <div className="grid grid-cols-1 content-start gap-2">
-              <Label htmlFor="nt-name">{t('notifications.name')}</Label>
-              <Input id="nt-name" value={form.name} onChange={(e) => set('name', e.target.value)} placeholder="Home Assistant" autoFocus />
-            </div>
-            <div className="grid grid-cols-1 content-start gap-2">
-              <Label htmlFor="nt-url">{t('notifications.url')}</Label>
-              <Input
-                id="nt-url"
-                value={form.url}
-                onChange={(e) => set('url', e.target.value)}
-                placeholder={discord ? 'https://discord.com/api/webhooks/…' : 'https://example.org/hooks/bigarr'}
-                autoComplete="off"
-              />
-            </div>
-            {pastedDiscordUrl && (
-              <Alert className="sm:col-span-2" data-testid="notification-discord-url">
-                <AlertDescription className="flex flex-wrap items-center gap-2">
-                  <span>{t('notifications.discordUrlDetected')}</span>
-                  <Button type="button" size="sm" variant="outline" onClick={() => setFormat('discord')}>
-                    {t('notifications.useDiscordFormat')}
-                  </Button>
-                </AlertDescription>
-              </Alert>
-            )}
-            {!discord && (
-              <div className="grid grid-cols-1 content-start gap-2 sm:col-span-2">
-                <Label htmlFor="nt-secret">{t('notifications.secret')}</Label>
-                <Input id="nt-secret" type="password" value={form.secret} onChange={(e) => set('secret', e.target.value)} autoComplete="new-password" />
-                <p className="text-xs text-muted-foreground">{endpoint?.hasSecret ? t('notifications.secretKeepHint') : t('notifications.secretHint')}</p>
-              </div>
-            )}
-            <div className="flex items-center gap-2 sm:col-span-2">
-              <Checkbox id="nt-enabled" checked={form.enabled} onCheckedChange={(v) => set('enabled', v === true)} />
-              <Label htmlFor="nt-enabled" className="font-normal">
-                {t('notifications.enabledToggle')}
-              </Label>
-            </div>
-
-            <div className="grid grid-cols-1 content-start gap-2">
-              <Label htmlFor="nt-format">{t('notifications.format')}</Label>
-              <Select value={form.format} onValueChange={(value) => setFormat(value as WebhookFormat)}>
-                <SelectTrigger id="nt-format" className="w-full" data-testid="notification-format">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="bigarr">{t('notifications.formatBigarr')}</SelectItem>
-                  <SelectItem value="radarr">{t('notifications.formatRadarr')}</SelectItem>
-                  <SelectItem value="sonarr">{t('notifications.formatSonarr')}</SelectItem>
-                  <SelectItem value="discord">{t('notifications.formatDiscord')}</SelectItem>
-                </SelectContent>
-              </Select>
-            </div>
-            {!hasView(form.format) && (
-              <div className="grid grid-cols-1 content-start gap-2">
-                <Label htmlFor="nt-media">{t('notifications.media')}</Label>
-                <Select value={form.media} onValueChange={(value) => setMedia(value as NotificationMedia)}>
-                  <SelectTrigger id="nt-media" className="w-full" data-testid="notification-media">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="all">{t('notifications.mediaAll')}</SelectItem>
-                    <SelectItem value="films">{t('notifications.mediaFilms')}</SelectItem>
-                    <SelectItem value="series">{t('notifications.mediaSeries')}</SelectItem>
-                  </SelectContent>
-                </Select>
-                <p className="text-xs text-muted-foreground">{t('notifications.mediaHint')}</p>
-              </div>
-            )}
-            {hasView(form.format) && (
-              <div className="grid grid-cols-1 content-start gap-2">
-                <Label htmlFor="nt-view">{t('notifications.view')}</Label>
-                <Select value={form.viewKind} onValueChange={(value) => set('viewKind', value as ViewKind)}>
-                  <SelectTrigger id="nt-view" className="w-full" data-testid="notification-view">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="default">{t('connect.viewDefault')}</SelectItem>
-                    <SelectItem value="all">{t('connect.viewAll')}</SelectItem>
-                    <SelectItem value="version">{t('notifications.viewVersion')}</SelectItem>
-                  </SelectContent>
-                </Select>
-              </div>
-            )}
-            <p className="text-xs text-muted-foreground sm:col-span-2">
-              {form.format === 'radarr'
-                ? t('notifications.formatRadarrHint')
-                : form.format === 'sonarr'
-                  ? t('notifications.formatSonarrHint')
-                  : discord
-                    ? t('notifications.formatDiscordHint')
-                    : t('notifications.formatBigarrHint')}
-            </p>
-            {hasView(form.format) && form.viewKind === 'version' && (
-              <div className="grid grid-cols-1 content-start gap-2 sm:col-span-2">
-                <Label htmlFor="nt-version">{t('connect.versionName')}</Label>
-                <Input id="nt-version" value={form.versionName} onChange={(e) => set('versionName', e.target.value)} placeholder={t('connect.versionNamePlaceholder')} />
-                <p className="text-xs text-muted-foreground">
-                  {t('notifications.viewVersionHint')} <code>{view}</code>
-                </p>
-              </div>
-            )}
-
-            {discord && (
-              <>
-                <div className="grid grid-cols-1 content-start gap-2">
-                  <Label htmlFor="nt-discord-username">{t('notifications.discordUsername')}</Label>
-                  <Input id="nt-discord-username" value={form.discord.username} onChange={(e) => setDiscord('username', e.target.value)} placeholder="Bigarr" />
-                  <p className="text-xs text-muted-foreground">{t('notifications.discordUsernameHint')}</p>
-                </div>
-                <div className="grid grid-cols-1 content-start gap-2">
-                  <Label htmlFor="nt-discord-author">{t('notifications.discordAuthor')}</Label>
-                  <Input id="nt-discord-author" value={form.discord.author} onChange={(e) => setDiscord('author', e.target.value)} placeholder="Bigarr" />
-                  <p className="text-xs text-muted-foreground">{t('notifications.discordAuthorHint')}</p>
-                </div>
-                <div className="grid grid-cols-1 content-start gap-2 sm:col-span-2">
-                  <Label htmlFor="nt-discord-avatar">{t('notifications.discordAvatar')}</Label>
-                  <Input id="nt-discord-avatar" value={form.discord.avatar} onChange={(e) => setDiscord('avatar', e.target.value)} placeholder="https://example.org/avatar.png" />
-                  <p className="text-xs text-muted-foreground">{t('notifications.discordAvatarHint')}</p>
-                </div>
-                <DiscordPreviewPanel
-                  settings={discordSettings()}
-                  onTemplates={(templates) => setDiscord('templates', templates)}
-                  events={form.events}
-                  hears={hearsType}
-                  types={types.data}
-                  fields={(kind) =>
-                    kind === 'grab' ? (
-                      <DiscordFieldSet
-                        legend={t('notifications.discordGrabFields')}
-                        options={discordGrabFields}
-                        chosen={form.discord.grabFields}
-                        onToggle={(field) => setDiscord('grabFields', toggle(form.discord.grabFields, field, discordGrabFields))}
-                      />
-                    ) : kind === 'import' ? (
-                      <DiscordFieldSet
-                        legend={t('notifications.discordImportFields')}
-                        options={discordImportFields}
-                        chosen={form.discord.importFields}
-                        onToggle={(field) => setDiscord('importFields', toggle(form.discord.importFields, field, discordImportFields))}
-                      />
-                    ) : (
-                      <DiscordFieldSet
-                        legend={t('notifications.discordManualInteractionFields')}
-                        options={discordManualInteractionFields}
-                        chosen={form.discord.manualInteractionFields}
-                        onToggle={(field) => setDiscord('manualInteractionFields', toggle(form.discord.manualInteractionFields, field, discordManualInteractionFields))}
-                      />
-                    )
-                  }
-                />
-              </>
-            )}
-
-            <fieldset className="grid grid-cols-1 content-start gap-2 sm:col-span-2">
-              <legend className="text-sm font-medium">{t('notifications.tagsLegend')}</legend>
-              <p className="text-xs text-muted-foreground">{form.tags.length === 0 ? t('notifications.allFilmsHint') : t('notifications.someTagsHint')}</p>
-              {allTags.data?.length === 0 && <p className="text-xs text-muted-foreground">{t('notifications.noTags')}</p>}
-              <div className="flex flex-wrap gap-x-4 gap-y-2" data-testid="notification-tags">
-                {allTags.data?.map((tag) => (
-                  <label key={tag.id} className="flex items-center gap-2 text-sm font-normal">
-                    <Checkbox checked={form.tags.includes(tag.id)} onCheckedChange={() => toggleTag(tag.id)} />
-                    {tag.label}
-                  </label>
-                ))}
-              </div>
-            </fieldset>
-
-            <fieldset className="grid grid-cols-1 content-start gap-2 sm:col-span-2">
-              <legend className="text-sm font-medium">{t('notifications.eventsLegend')}</legend>
-              <p className="text-xs text-muted-foreground">
-                {form.events.length === 0 ? t('notifications.allEventsHint') : t('notifications.someEventsHint', { count: form.events.length })}
-                {form.format === 'radarr' && <> {t('notifications.radarrEventsHint')}</>}
-                {form.format === 'sonarr' && <> {t('notifications.sonarrEventsHint')}</>}
-                {discord && <> {t('notifications.discordEventsHint')}</>}
-              </p>
-              <div className="grid gap-x-4 gap-y-2 sm:grid-cols-2" data-testid="notification-events">
-                {types.data?.map((type) => {
-                  const heard = heardBy(type, form.format, form.media)
-                  const sent = sentAs(type, form.format) && heard
-                  return (
-                    <label key={type.type} className={cn('flex items-start gap-2 text-sm font-normal', !sent && 'opacity-50')}>
-                      <Checkbox className="mt-0.5" checked={sent && form.events.includes(type.type)} disabled={!sent} onCheckedChange={() => toggleEvent(type.type)} />
-                      <span>
-                        <span className="font-medium">{type.type}</span>
-                        {form.format === 'radarr' && (
-                          <span className="ml-1 text-xs text-muted-foreground">
-                            {type.radarrEventType ? t('notifications.radarrAs', { type: type.radarrEventType }) : t('notifications.notInRadarr')}
-                          </span>
-                        )}
-                        {form.format === 'sonarr' && (
-                          <span className="ml-1 text-xs text-muted-foreground">
-                            {type.sonarrEventType ? t('notifications.radarrAs', { type: type.sonarrEventType }) : t('notifications.notInSonarr')}
-                          </span>
-                        )}
-                        {discord && !type.sentToDiscord && <span className="ml-1 text-xs text-muted-foreground">{t('notifications.notInDiscord')}</span>}
-                        {!heard && (
-                          <span className="ml-1 text-xs text-muted-foreground">{type.media === 'films' ? t('notifications.onlyAboutFilms') : t('notifications.onlyAboutSeries')}</span>
-                        )}
-                        <span className="block text-xs text-muted-foreground">
-                          {type.description}
-                          {type.ignoresTags && form.tags.length > 0 && <> · {t('notifications.ignoresTags')}</>}
-                        </span>
-                      </span>
-                    </label>
-                  )
-                })}
-              </div>
-            </fieldset>
+    <EntryDialog
+      title={endpoint ? t('notifications.editTitle', { name: endpoint.name }) : t('notifications.new')}
+      className={cn('max-h-[90dvh] overflow-y-auto', discord ? 'sm:max-w-3xl' : 'sm:max-w-2xl')}
+      formTestId="notification-form"
+      onClose={onClose}
+      onSubmit={submit}
+      error={save.error}
+      footerStart={<TestButton onClick={() => test.mutate()} pending={test.isPending} disabled={!canSubmit} label={t('notifications.test')} pendingLabel={t('notifications.testing')} testId="notification-test" />}
+      submitLabel={t('common.save')}
+      submitDisabled={save.isPending || !canSubmit}
+      submitTestId="notification-save"
+    >
+      <div className="my-6 grid gap-4 sm:grid-cols-2">
+        <div className="grid grid-cols-1 content-start gap-2">
+          <Label htmlFor="nt-name">{t('notifications.name')}</Label>
+          <Input id="nt-name" value={form.name} onChange={(e) => set('name', e.target.value)} placeholder="Home Assistant" autoFocus />
+        </div>
+        <div className="grid grid-cols-1 content-start gap-2">
+          <Label htmlFor="nt-url">{t('notifications.url')}</Label>
+          <Input
+            id="nt-url"
+            value={form.url}
+            onChange={(e) => set('url', e.target.value)}
+            placeholder={discord ? 'https://discord.com/api/webhooks/…' : 'https://example.org/hooks/bigarr'}
+            autoComplete="off"
+          />
+        </div>
+        {pastedDiscordUrl && (
+          <Alert className="sm:col-span-2" data-testid="notification-discord-url">
+            <AlertDescription className="flex flex-wrap items-center gap-2">
+              <span>{t('notifications.discordUrlDetected')}</span>
+              <Button type="button" size="sm" variant="outline" onClick={() => setFormat('discord')}>
+                {t('notifications.useDiscordFormat')}
+              </Button>
+            </AlertDescription>
+          </Alert>
+        )}
+        {!discord && (
+          <div className="grid grid-cols-1 content-start gap-2 sm:col-span-2">
+            <Label htmlFor="nt-secret">{t('notifications.secret')}</Label>
+            <Input id="nt-secret" type="password" value={form.secret} onChange={(e) => set('secret', e.target.value)} autoComplete="new-password" />
+            <p className="text-xs text-muted-foreground">{endpoint?.hasSecret ? t('notifications.secretKeepHint') : t('notifications.secretHint')}</p>
           </div>
+        )}
+        <div className="flex items-center gap-2 sm:col-span-2">
+          <Checkbox id="nt-enabled" checked={form.enabled} onCheckedChange={(v) => set('enabled', v === true)} />
+          <Label htmlFor="nt-enabled" className="font-normal">
+            {t('notifications.enabledToggle')}
+          </Label>
+        </div>
 
-          <ErrorAlert error={save.error} className="mb-4" />
+        <div className="grid grid-cols-1 content-start gap-2">
+          <Label htmlFor="nt-format">{t('notifications.format')}</Label>
+          <Select value={form.format} onValueChange={(value) => setFormat(value as WebhookFormat)}>
+            <SelectTrigger id="nt-format" className="w-full" data-testid="notification-format">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="bigarr">{t('notifications.formatBigarr')}</SelectItem>
+              <SelectItem value="radarr">{t('notifications.formatRadarr')}</SelectItem>
+              <SelectItem value="sonarr">{t('notifications.formatSonarr')}</SelectItem>
+              <SelectItem value="discord">{t('notifications.formatDiscord')}</SelectItem>
+            </SelectContent>
+          </Select>
+        </div>
+        {!hasView(form.format) && (
+          <div className="grid grid-cols-1 content-start gap-2">
+            <Label htmlFor="nt-media">{t('notifications.media')}</Label>
+            <Select value={form.media} onValueChange={(value) => setMedia(value as NotificationMedia)}>
+              <SelectTrigger id="nt-media" className="w-full" data-testid="notification-media">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">{t('notifications.mediaAll')}</SelectItem>
+                <SelectItem value="films">{t('notifications.mediaFilms')}</SelectItem>
+                <SelectItem value="series">{t('notifications.mediaSeries')}</SelectItem>
+              </SelectContent>
+            </Select>
+            <p className="text-xs text-muted-foreground">{t('notifications.mediaHint')}</p>
+          </div>
+        )}
+        {hasView(form.format) && (
+          <div className="grid grid-cols-1 content-start gap-2">
+            <Label htmlFor="nt-view">{t('notifications.view')}</Label>
+            <Select value={form.viewKind} onValueChange={(value) => set('viewKind', value as ViewKind)}>
+              <SelectTrigger id="nt-view" className="w-full" data-testid="notification-view">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="default">{t('connect.viewDefault')}</SelectItem>
+                <SelectItem value="all">{t('connect.viewAll')}</SelectItem>
+                <SelectItem value="version">{t('notifications.viewVersion')}</SelectItem>
+              </SelectContent>
+            </Select>
+          </div>
+        )}
+        <p className="text-xs text-muted-foreground sm:col-span-2">
+          {form.format === 'radarr'
+            ? t('notifications.formatRadarrHint')
+            : form.format === 'sonarr'
+              ? t('notifications.formatSonarrHint')
+              : discord
+                ? t('notifications.formatDiscordHint')
+                : t('notifications.formatBigarrHint')}
+        </p>
+        {hasView(form.format) && form.viewKind === 'version' && (
+          <div className="grid grid-cols-1 content-start gap-2 sm:col-span-2">
+            <Label htmlFor="nt-version">{t('connect.versionName')}</Label>
+            <Input id="nt-version" value={form.versionName} onChange={(e) => set('versionName', e.target.value)} placeholder={t('connect.versionNamePlaceholder')} />
+            <p className="text-xs text-muted-foreground">
+              {t('notifications.viewVersionHint')} <code>{view}</code>
+            </p>
+          </div>
+        )}
 
-          <DialogFooter className="items-center sm:justify-between">
-            <Button type="button" variant="outline" onClick={() => test.mutate()} disabled={test.isPending || !canSubmit} data-testid="notification-test">
-              <FlaskConicalIcon className={test.isPending ? 'animate-pulse' : undefined} />
-              {test.isPending ? t('notifications.testing') : t('notifications.test')}
-            </Button>
-            <div className="flex gap-2">
-              <Button type="button" variant="ghost" onClick={onClose}>
-                {t('common.cancel')}
-              </Button>
-              <Button type="submit" disabled={save.isPending || !canSubmit} data-testid="notification-save">
-                {t('common.save')}
-              </Button>
+        {discord && (
+          <>
+            <div className="grid grid-cols-1 content-start gap-2">
+              <Label htmlFor="nt-discord-username">{t('notifications.discordUsername')}</Label>
+              <Input id="nt-discord-username" value={form.discord.username} onChange={(e) => setDiscord('username', e.target.value)} placeholder="Bigarr" />
+              <p className="text-xs text-muted-foreground">{t('notifications.discordUsernameHint')}</p>
             </div>
-          </DialogFooter>
-        </form>
-      </DialogContent>
-    </Dialog>
+            <div className="grid grid-cols-1 content-start gap-2">
+              <Label htmlFor="nt-discord-author">{t('notifications.discordAuthor')}</Label>
+              <Input id="nt-discord-author" value={form.discord.author} onChange={(e) => setDiscord('author', e.target.value)} placeholder="Bigarr" />
+              <p className="text-xs text-muted-foreground">{t('notifications.discordAuthorHint')}</p>
+            </div>
+            <div className="grid grid-cols-1 content-start gap-2 sm:col-span-2">
+              <Label htmlFor="nt-discord-avatar">{t('notifications.discordAvatar')}</Label>
+              <Input id="nt-discord-avatar" value={form.discord.avatar} onChange={(e) => setDiscord('avatar', e.target.value)} placeholder="https://example.org/avatar.png" />
+              <p className="text-xs text-muted-foreground">{t('notifications.discordAvatarHint')}</p>
+            </div>
+            <DiscordPreviewPanel
+              settings={discordSettings()}
+              onTemplates={(templates) => setDiscord('templates', templates)}
+              events={form.events}
+              hears={hearsType}
+              types={types.data}
+              fields={(kind) =>
+                kind === 'grab' ? (
+                  <DiscordFieldSet
+                    legend={t('notifications.discordGrabFields')}
+                    options={discordGrabFields}
+                    chosen={form.discord.grabFields}
+                    onToggle={(field) => setDiscord('grabFields', toggle(form.discord.grabFields, field, discordGrabFields))}
+                  />
+                ) : kind === 'import' ? (
+                  <DiscordFieldSet
+                    legend={t('notifications.discordImportFields')}
+                    options={discordImportFields}
+                    chosen={form.discord.importFields}
+                    onToggle={(field) => setDiscord('importFields', toggle(form.discord.importFields, field, discordImportFields))}
+                  />
+                ) : (
+                  <DiscordFieldSet
+                    legend={t('notifications.discordManualInteractionFields')}
+                    options={discordManualInteractionFields}
+                    chosen={form.discord.manualInteractionFields}
+                    onToggle={(field) => setDiscord('manualInteractionFields', toggle(form.discord.manualInteractionFields, field, discordManualInteractionFields))}
+                  />
+                )
+              }
+            />
+          </>
+        )}
+
+        <fieldset className="grid grid-cols-1 content-start gap-2 sm:col-span-2">
+          <legend className="text-sm font-medium">{t('notifications.tagsLegend')}</legend>
+          <p className="text-xs text-muted-foreground">{form.tags.length === 0 ? t('notifications.allFilmsHint') : t('notifications.someTagsHint')}</p>
+          {allTags.data?.length === 0 && <p className="text-xs text-muted-foreground">{t('notifications.noTags')}</p>}
+          <div className="flex flex-wrap gap-x-4 gap-y-2" data-testid="notification-tags">
+            {allTags.data?.map((tag) => (
+              <label key={tag.id} className="flex items-center gap-2 text-sm font-normal">
+                <Checkbox checked={form.tags.includes(tag.id)} onCheckedChange={() => toggleTag(tag.id)} />
+                {tag.label}
+              </label>
+            ))}
+          </div>
+        </fieldset>
+
+        <fieldset className="grid grid-cols-1 content-start gap-2 sm:col-span-2">
+          <legend className="text-sm font-medium">{t('notifications.eventsLegend')}</legend>
+          <p className="text-xs text-muted-foreground">
+            {form.events.length === 0 ? t('notifications.allEventsHint') : t('notifications.someEventsHint', { count: form.events.length })}
+            {form.format === 'radarr' && <> {t('notifications.radarrEventsHint')}</>}
+            {form.format === 'sonarr' && <> {t('notifications.sonarrEventsHint')}</>}
+            {discord && <> {t('notifications.discordEventsHint')}</>}
+          </p>
+          <div className="grid gap-x-4 gap-y-2 sm:grid-cols-2" data-testid="notification-events">
+            {types.data?.map((type) => {
+              const heard = heardBy(type, form.format, form.media)
+              const sent = sentAs(type, form.format) && heard
+              return (
+                <label key={type.type} className={cn('flex items-start gap-2 text-sm font-normal', !sent && 'opacity-50')}>
+                  <Checkbox className="mt-0.5" checked={sent && form.events.includes(type.type)} disabled={!sent} onCheckedChange={() => toggleEvent(type.type)} />
+                  <span>
+                    <span className="font-medium">{type.type}</span>
+                    {form.format === 'radarr' && (
+                      <span className="ml-1 text-xs text-muted-foreground">
+                        {type.radarrEventType ? t('notifications.radarrAs', { type: type.radarrEventType }) : t('notifications.notInRadarr')}
+                      </span>
+                    )}
+                    {form.format === 'sonarr' && (
+                      <span className="ml-1 text-xs text-muted-foreground">
+                        {type.sonarrEventType ? t('notifications.radarrAs', { type: type.sonarrEventType }) : t('notifications.notInSonarr')}
+                      </span>
+                    )}
+                    {discord && !type.sentToDiscord && <span className="ml-1 text-xs text-muted-foreground">{t('notifications.notInDiscord')}</span>}
+                    {!heard && (
+                      <span className="ml-1 text-xs text-muted-foreground">{type.media === 'films' ? t('notifications.onlyAboutFilms') : t('notifications.onlyAboutSeries')}</span>
+                    )}
+                    <span className="block text-xs text-muted-foreground">
+                      {type.description}
+                      {type.ignoresTags && form.tags.length > 0 && <> · {t('notifications.ignoresTags')}</>}
+                    </span>
+                  </span>
+                </label>
+              )
+            })}
+          </div>
+        </fieldset>
+      </div>
+    </EntryDialog>
   )
 }
 
@@ -741,11 +708,7 @@ function DeliveriesDialog({ endpoint, onClose }: { endpoint: NotificationEndpoin
                 </TableRow>
               ))}
               {deliveries.data?.length === 0 && (
-                <TableRow>
-                  <TableCell colSpan={6} className="text-muted-foreground">
-                    {t('notifications.noDeliveries')}
-                  </TableCell>
-                </TableRow>
+                <EmptyRow colSpan={6}>{t('notifications.noDeliveries')}</EmptyRow>
               )}
             </TableBody>
           </Table>

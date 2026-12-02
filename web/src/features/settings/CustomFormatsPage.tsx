@@ -20,7 +20,6 @@ import { TableFrame } from '@/components/TableFrame'
 import { PageHeader } from '@/components/PageHeader'
 import { IconAction } from '@/components/IconAction'
 import { ErrorAlert } from '@/components/ErrorAlert'
-import { ConfirmDialog } from '@/components/ConfirmDialog'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -32,6 +31,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { toastError } from '@/lib/toastError'
+import { EmptyRow, RemoveDialog, useRemoval } from '@/features/settings/crud'
 
 const formatStyle = 'border-violet-600/30 bg-violet-500/10 text-violet-700 dark:border-violet-400/30 dark:text-violet-300'
 const matchStyle = 'border-emerald-600/30 bg-emerald-500/10 text-emerald-700 dark:border-emerald-400/30 dark:text-emerald-300'
@@ -51,23 +51,12 @@ export function CustomFormatsPage() {
   const [editing, setEditing] = useState<CustomFormat | 'new' | null>(null)
   const [importOpen, setImportOpen] = useState(false)
   const [viewing, setViewing] = useState<CustomFormat | null>(null)
-  const [pendingRemove, setPendingRemove] = useState<CustomFormat | null>(null)
   const invalidate = () => {
     void queryClient.invalidateQueries({ queryKey: ['customFormats'] })
     void queryClient.invalidateQueries({ queryKey: ['qualityProfiles'] })
   }
 
-  const remove = useMutation({
-    mutationFn: (id: number) => customFormats.remove(id),
-    onSuccess: () => {
-      setPendingRemove(null)
-      invalidate()
-    },
-    onError: (e) => {
-      setPendingRemove(null)
-      toastError(e, t('customFormats.deleteFailed'))
-    },
-  })
+  const removal = useRemoval<CustomFormat>({ remove: customFormats.remove, onRemoved: invalidate, failed: t('customFormats.deleteFailed') })
 
   const profileList = profiles.data ?? []
 
@@ -134,7 +123,7 @@ export function CustomFormatsPage() {
                     <IconAction label={t('customFormats.view')} onClick={() => setViewing(f)}>
                       <CodeIcon />
                     </IconAction>
-                    <IconAction label={t('customFormats.delete')} onClick={() => setPendingRemove(f)} destructive>
+                    <IconAction label={t('customFormats.delete')} onClick={() => removal.ask(f)} destructive>
                       <Trash2Icon />
                     </IconAction>
                   </div>
@@ -142,11 +131,7 @@ export function CustomFormatsPage() {
               </TableRow>
             ))}
             {list.data?.length === 0 && (
-              <TableRow>
-                <TableCell colSpan={3 + profileList.length} className="text-muted-foreground">
-                  {t('customFormats.empty')}
-                </TableCell>
-              </TableRow>
+              <EmptyRow colSpan={3 + profileList.length}>{t('customFormats.empty')}</EmptyRow>
             )}
           </TableBody>
         </Table>
@@ -185,14 +170,11 @@ export function CustomFormatsPage() {
         </DialogContent>
       </Dialog>
 
-      <ConfirmDialog
-        open={pendingRemove !== null}
-        onOpenChange={(open) => !open && setPendingRemove(null)}
+      <RemoveDialog
+        removal={removal}
         title={t('customFormats.deleteTitle')}
-        description={t('customFormats.confirmDelete', { name: pendingRemove?.name ?? '' })}
+        description={t('customFormats.confirmDelete', { name: removal.pending?.name ?? '' })}
         confirmLabel={t('customFormats.delete')}
-        onConfirm={() => { if (pendingRemove) remove.mutate(pendingRemove.id) }}
-        disabled={remove.isPending}
       />
     </>
   )

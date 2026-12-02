@@ -9,12 +9,9 @@ import { formatDateTime } from '@/i18n'
 import { toast } from 'sonner'
 import { KEY_MASK, mediaServers, type MediaServer, type MediaServerKind, type MediaServerRequest, type MediaServerTestResult } from '@/api/client'
 import { IconAction } from '@/components/IconAction'
-import { ErrorAlert } from '@/components/ErrorAlert'
-import { ConfirmDialog } from '@/components/ConfirmDialog'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
-import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
@@ -22,6 +19,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { PlayRulesCard } from '@/features/playback/PlayRulesCard'
 import { sameDestination } from '@/lib/address'
 import { toastError } from '@/lib/toastError'
+import { EmptyRow, EnabledBadge, EntryDialog, RemoveDialog, TestButton, useRemoval } from '@/features/settings/crud'
 
 const kinds: MediaServerKind[] = ['plex', 'jellyfin', 'emby']
 
@@ -48,20 +46,9 @@ export function MediaServersPage() {
   const queryClient = useQueryClient()
   const list = useQuery({ queryKey: ['mediaServers'], queryFn: mediaServers.list })
   const [editing, setEditing] = useState<MediaServer | 'new' | null>(null)
-  const [pendingRemove, setPendingRemove] = useState<MediaServer | null>(null)
   const invalidate = () => queryClient.invalidateQueries({ queryKey: ['mediaServers'] })
 
-  const remove = useMutation({
-    mutationFn: (id: number) => mediaServers.remove(id),
-    onSuccess: async () => {
-      setPendingRemove(null)
-      await invalidate()
-    },
-    onError: (e) => {
-      setPendingRemove(null)
-      toastError(e, t('mediaServers.removeFailed'))
-    },
-  })
+  const removal = useRemoval<MediaServer>({ remove: mediaServers.remove, onRemoved: invalidate, failed: t('mediaServers.removeFailed') })
   const test = useMutation({
     mutationFn: (id: number) => mediaServers.testSaved(id),
     onSuccess: (result) => toast.success(testSummary(t, result)),
@@ -110,15 +97,7 @@ export function MediaServersPage() {
                 <TableCell className="align-top">{t(`mediaServers.kinds.${server.kind}`)}</TableCell>
                 <TableCell className="align-top">
                   <span className="flex flex-wrap gap-1">
-                    {server.enabled ? (
-                      <Badge variant="outline" className="border-emerald-600/30 bg-emerald-500/15 text-emerald-700 dark:border-emerald-400/30 dark:text-emerald-300">
-                        {t('mediaServers.enabled')}
-                      </Badge>
-                    ) : (
-                      <Badge variant="outline" className="border-border bg-muted text-muted-foreground">
-                        {t('mediaServers.disabled')}
-                      </Badge>
-                    )}
+                    <EnabledBadge enabled={server.enabled} on={t('mediaServers.enabled')} off={t('mediaServers.disabled')} />
                     {server.isFailing && (
                       <Badge variant="outline" className="border-red-600/30 bg-red-500/15 text-red-700 dark:border-red-400/30 dark:text-red-300">
                         {t('mediaServers.failing')}
@@ -141,7 +120,7 @@ export function MediaServersPage() {
                     <IconAction label={t('mediaServers.edit')} onClick={() => setEditing(server)}>
                       <PencilIcon />
                     </IconAction>
-                    <IconAction label={t('mediaServers.delete')} onClick={() => setPendingRemove(server)} destructive>
+                    <IconAction label={t('mediaServers.delete')} onClick={() => removal.ask(server)} destructive>
                       <Trash2Icon />
                     </IconAction>
                   </div>
@@ -149,11 +128,7 @@ export function MediaServersPage() {
               </TableRow>
             ))}
             {list.data?.length === 0 && (
-              <TableRow>
-                <TableCell colSpan={5} className="text-muted-foreground">
-                  {t('mediaServers.empty')}
-                </TableCell>
-              </TableRow>
+              <EmptyRow colSpan={5}>{t('mediaServers.empty')}</EmptyRow>
             )}
           </TableBody>
         </Table>
@@ -168,14 +143,11 @@ export function MediaServersPage() {
         />
       )}
 
-      <ConfirmDialog
-        open={pendingRemove !== null}
-        onOpenChange={(open) => !open && setPendingRemove(null)}
+      <RemoveDialog
+        removal={removal}
         title={t('mediaServers.deleteTitle')}
-        description={t('mediaServers.confirmDelete', { name: pendingRemove?.name ?? '' })}
+        description={t('mediaServers.confirmDelete', { name: removal.pending?.name ?? '' })}
         confirmLabel={t('mediaServers.delete')}
-        onConfirm={() => { if (pendingRemove) remove.mutate(pendingRemove.id) }}
-        disabled={remove.isPending}
       />
 
       <PlayRulesCard />
@@ -238,113 +210,98 @@ function MediaServerDialog({ server, onClose, onSaved }: { server: MediaServer |
   }
 
   return (
-    <Dialog open onOpenChange={(open) => !open && onClose()}>
-      <DialogContent className="sm:max-w-2xl">
-        <form onSubmit={submit} data-testid="media-server-form">
-          <DialogHeader>
-            <DialogTitle>{server ? t('mediaServers.editTitle', { name: server.name }) : t('mediaServers.new')}</DialogTitle>
-          </DialogHeader>
+    <EntryDialog
+      title={server ? t('mediaServers.editTitle', { name: server.name }) : t('mediaServers.new')}
+      formTestId="media-server-form"
+      onClose={onClose}
+      onSubmit={submit}
+      error={save.error}
+      footerStart={<TestButton onClick={() => test.mutate()} pending={test.isPending} disabled={!canSubmit} label={t('mediaServers.test')} pendingLabel={t('mediaServers.testing')} testId="media-server-test" />}
+      submitLabel={t('mediaServers.save')}
+      submitDisabled={save.isPending || !canSubmit}
+      submitTestId="media-server-save"
+    >
+      <div className="my-6 grid gap-4 sm:grid-cols-2">
+        <div className="grid grid-cols-1 content-start gap-2">
+          <Label htmlFor="ms-name">{t('mediaServers.name')}</Label>
+          <Input id="ms-name" value={form.name} onChange={(e) => set('name', e.target.value)} placeholder="Plex" autoFocus />
+        </div>
 
-          <div className="my-6 grid gap-4 sm:grid-cols-2">
-            <div className="grid grid-cols-1 content-start gap-2">
-              <Label htmlFor="ms-name">{t('mediaServers.name')}</Label>
-              <Input id="ms-name" value={form.name} onChange={(e) => set('name', e.target.value)} placeholder="Plex" autoFocus />
-            </div>
-
-            <div className="grid grid-cols-1 content-start gap-2">
-              <Label htmlFor="ms-kind">{t('mediaServers.kind')}</Label>
-              <Select value={form.kind} onValueChange={(value) => set('kind', value as MediaServerKind)}>
-                <SelectTrigger id="ms-kind" className="w-full">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  {kinds.map((kind) => (
-                    <SelectItem key={kind} value={kind}>
-                      {t(`mediaServers.kinds.${kind}`)}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
-
-            <div className="grid grid-cols-1 content-start gap-2 sm:col-span-2">
-              <Label htmlFor="ms-url">{t('mediaServers.url')}</Label>
-              <Input id="ms-url" value={form.url} onChange={(e) => set('url', e.target.value)} placeholder={form.kind === 'plex' ? 'http://plex:32400' : 'http://jellyfin:8096'} />
-              <p className="text-xs text-muted-foreground">{t('mediaServers.urlHint')}</p>
-            </div>
-
-            <div className="grid grid-cols-1 content-start gap-2 sm:col-span-2">
-              <Label htmlFor="ms-token">{t('mediaServers.token')}</Label>
-              <Input
-                id="ms-token"
-                type="password"
-                value={form.token}
-                onChange={(e) => set('token', e.target.value)}
-                onFocus={() => form.token === KEY_MASK && set('token', '')}
-                autoComplete="new-password"
-              />
-              <p className="text-xs text-muted-foreground">{addressMoved && !form.token ? t('mediaServers.tokenAddressChanged') : form.kind === 'plex' ? t('mediaServers.tokenHintPlex') : t('mediaServers.tokenHintApiKey')}</p>
-            </div>
-
-            <div className="flex flex-col gap-2 sm:col-span-2">
-              <Label>{t('mediaServers.pathMappings')}</Label>
-              <p className="text-xs text-muted-foreground">{t('mediaServers.pathMappingsHint')}</p>
-              {form.pathMappings.map((mapping, index) => (
-                <div key={mappingKeys[index]} className="flex flex-wrap items-center gap-2">
-                  <Input
-                    className="min-w-40 flex-1"
-                    value={mapping.from}
-                    onChange={(e) => setMapping(index, 'from', e.target.value)}
-                    placeholder="/data"
-                    aria-label={t('mediaServers.from')}
-                  />
-                  <span className="text-muted-foreground">→</span>
-                  <Input
-                    className="min-w-40 flex-1"
-                    value={mapping.to}
-                    onChange={(e) => setMapping(index, 'to', e.target.value)}
-                    placeholder="/mnt/media"
-                    aria-label={t('mediaServers.to')}
-                  />
-                  <Button type="button" variant="ghost" size="icon" onClick={() => removeMapping(index)} aria-label={t('mediaServers.removeMapping')}>
-                    <Trash2Icon />
-                  </Button>
-                </div>
+        <div className="grid grid-cols-1 content-start gap-2">
+          <Label htmlFor="ms-kind">{t('mediaServers.kind')}</Label>
+          <Select value={form.kind} onValueChange={(value) => set('kind', value as MediaServerKind)}>
+            <SelectTrigger id="ms-kind" className="w-full">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {kinds.map((kind) => (
+                <SelectItem key={kind} value={kind}>
+                  {t(`mediaServers.kinds.${kind}`)}
+                </SelectItem>
               ))}
-              <div>
-                <Button type="button" variant="outline" size="sm" onClick={addMapping}>
-                  <PlusIcon />
-                  {t('mediaServers.addMapping')}
-                </Button>
-              </div>
+            </SelectContent>
+          </Select>
+        </div>
+
+        <div className="grid grid-cols-1 content-start gap-2 sm:col-span-2">
+          <Label htmlFor="ms-url">{t('mediaServers.url')}</Label>
+          <Input id="ms-url" value={form.url} onChange={(e) => set('url', e.target.value)} placeholder={form.kind === 'plex' ? 'http://plex:32400' : 'http://jellyfin:8096'} />
+          <p className="text-xs text-muted-foreground">{t('mediaServers.urlHint')}</p>
+        </div>
+
+        <div className="grid grid-cols-1 content-start gap-2 sm:col-span-2">
+          <Label htmlFor="ms-token">{t('mediaServers.token')}</Label>
+          <Input
+            id="ms-token"
+            type="password"
+            value={form.token}
+            onChange={(e) => set('token', e.target.value)}
+            onFocus={() => form.token === KEY_MASK && set('token', '')}
+            autoComplete="new-password"
+          />
+          <p className="text-xs text-muted-foreground">{addressMoved && !form.token ? t('mediaServers.tokenAddressChanged') : form.kind === 'plex' ? t('mediaServers.tokenHintPlex') : t('mediaServers.tokenHintApiKey')}</p>
+        </div>
+
+        <div className="flex flex-col gap-2 sm:col-span-2">
+          <Label>{t('mediaServers.pathMappings')}</Label>
+          <p className="text-xs text-muted-foreground">{t('mediaServers.pathMappingsHint')}</p>
+          {form.pathMappings.map((mapping, index) => (
+            <div key={mappingKeys[index]} className="flex flex-wrap items-center gap-2">
+              <Input
+                className="min-w-40 flex-1"
+                value={mapping.from}
+                onChange={(e) => setMapping(index, 'from', e.target.value)}
+                placeholder="/data"
+                aria-label={t('mediaServers.from')}
+              />
+              <span className="text-muted-foreground">→</span>
+              <Input
+                className="min-w-40 flex-1"
+                value={mapping.to}
+                onChange={(e) => setMapping(index, 'to', e.target.value)}
+                placeholder="/mnt/media"
+                aria-label={t('mediaServers.to')}
+              />
+              <Button type="button" variant="ghost" size="icon" onClick={() => removeMapping(index)} aria-label={t('mediaServers.removeMapping')}>
+                <Trash2Icon />
+              </Button>
             </div>
-
-            <div className="flex items-center gap-2 sm:col-span-2">
-              <Checkbox id="ms-enabled" checked={form.enabled} onCheckedChange={(value) => set('enabled', value === true)} />
-              <Label htmlFor="ms-enabled" className="font-normal">
-                {t('mediaServers.enabledToggle')}
-              </Label>
-            </div>
-          </div>
-
-          <ErrorAlert error={save.error} className="mb-4" />
-
-          <DialogFooter className="items-center sm:justify-between">
-            <Button type="button" variant="outline" onClick={() => test.mutate()} disabled={test.isPending || !canSubmit} data-testid="media-server-test">
-              <FlaskConicalIcon className={test.isPending ? 'animate-pulse' : undefined} />
-              {test.isPending ? t('mediaServers.testing') : t('mediaServers.test')}
+          ))}
+          <div>
+            <Button type="button" variant="outline" size="sm" onClick={addMapping}>
+              <PlusIcon />
+              {t('mediaServers.addMapping')}
             </Button>
-            <div className="flex gap-2">
-              <Button type="button" variant="ghost" onClick={onClose}>
-                {t('common.cancel')}
-              </Button>
-              <Button type="submit" disabled={save.isPending || !canSubmit} data-testid="media-server-save">
-                {t('mediaServers.save')}
-              </Button>
-            </div>
-          </DialogFooter>
-        </form>
-      </DialogContent>
-    </Dialog>
+          </div>
+        </div>
+
+        <div className="flex items-center gap-2 sm:col-span-2">
+          <Checkbox id="ms-enabled" checked={form.enabled} onCheckedChange={(value) => set('enabled', value === true)} />
+          <Label htmlFor="ms-enabled" className="font-normal">
+            {t('mediaServers.enabledToggle')}
+          </Label>
+        </div>
+      </div>
+    </EntryDialog>
   )
 }

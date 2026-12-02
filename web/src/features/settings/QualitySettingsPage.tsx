@@ -16,18 +16,16 @@ import {
 import { TableFrame } from '@/components/TableFrame'
 import { PageTitle } from '@/components/PageHeader'
 import { IconAction } from '@/components/IconAction'
-import { ErrorAlert } from '@/components/ErrorAlert'
-import { ConfirmDialog } from '@/components/ConfirmDialog'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
-import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { toastError } from '@/lib/toastError'
+import { EntryDialog, RemoveDialog, useRemoval } from '@/features/settings/crud'
 
 /** Quality profiles and definitions: ranks live inside a profile, sizes on the definitions. */
 export function QualitySettingsPage() {
@@ -36,20 +34,9 @@ export function QualitySettingsPage() {
   const profiles = useQuery({ queryKey: ['qualityProfiles'], queryFn: quality.profiles })
   const definitions = useQuery({ queryKey: ['qualityDefinitions'], queryFn: quality.definitions })
   const [editing, setEditing] = useState<number | 'new' | null>(null)
-  const [pendingRemove, setPendingRemove] = useState<QualityProfile | null>(null)
   const invalidate = () => queryClient.invalidateQueries({ queryKey: ['qualityProfiles'] })
 
-  const remove = useMutation({
-    mutationFn: (id: number) => quality.removeProfile(id),
-    onSuccess: async () => {
-      setPendingRemove(null)
-      await invalidate()
-    },
-    onError: (e) => {
-      setPendingRemove(null)
-      toastError(e, t('quality.saveFailed'))
-    },
-  })
+  const removal = useRemoval<QualityProfile>({ remove: quality.removeProfile, onRemoved: invalidate, failed: t('quality.saveFailed') })
 
   return (
     <>
@@ -98,7 +85,7 @@ export function QualitySettingsPage() {
                         <PencilIcon />
                       </IconAction>
                       {!p.isSystem && (
-                        <IconAction label={t('quality.delete')} onClick={() => setPendingRemove(p)} destructive>
+                        <IconAction label={t('quality.delete')} onClick={() => removal.ask(p)} destructive>
                           <Trash2Icon />
                         </IconAction>
                       )}
@@ -117,14 +104,11 @@ export function QualitySettingsPage() {
         <ProfileDialog key={editing === 'new' ? 'new' : editing} profileId={editing === 'new' ? null : editing} onClose={() => setEditing(null)} onSaved={() => void invalidate()} />
       )}
 
-      <ConfirmDialog
-        open={pendingRemove !== null}
-        onOpenChange={(open) => !open && setPendingRemove(null)}
+      <RemoveDialog
+        removal={removal}
         title={t('quality.deleteTitle')}
-        description={t('quality.confirmDelete', { name: pendingRemove?.name ?? '' })}
+        description={t('quality.confirmDelete', { name: removal.pending?.name ?? '' })}
         confirmLabel={t('quality.delete')}
-        onConfirm={() => { if (pendingRemove) remove.mutate(pendingRemove.id) }}
-        disabled={remove.isPending}
       />
     </>
   )
@@ -208,150 +192,141 @@ function ProfileDialog({ profileId, onClose, onSaved }: { profileId: number | nu
   }
 
   return (
-    <Dialog open onOpenChange={(open) => !open && onClose()}>
-      <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-3xl">
-        <form onSubmit={submit} data-testid="profile-form">
-          <DialogHeader>
-            <DialogTitle>{profileId === null ? t('quality.newProfile') : t('quality.editProfile', { name: source.data?.name ?? '' })}</DialogTitle>
-          </DialogHeader>
+    <EntryDialog
+      title={profileId === null ? t('quality.newProfile') : t('quality.editProfile', { name: source.data?.name ?? '' })}
+      className="max-h-[90dvh] overflow-y-auto sm:max-w-3xl"
+      formTestId="profile-form"
+      onClose={onClose}
+      onSubmit={submit}
+      error={save.error}
+      submitLabel={t('quality.save')}
+      submitDisabled={!form || save.isPending || !form.name.trim() || !cutoffValid}
+      submitTestId="profile-save"
+    >
+      {!form && (
+        <div className="my-6 flex flex-col gap-2">
+          <Skeleton className="h-8 w-full" />
+          <Skeleton className="h-8 w-2/3" />
+        </div>
+      )}
 
-          {!form && (
-            <div className="my-6 flex flex-col gap-2">
-              <Skeleton className="h-8 w-full" />
-              <Skeleton className="h-8 w-2/3" />
+      {form && (
+        <div className="my-6 grid gap-4 sm:grid-cols-2">
+          <div className="grid grid-cols-1 content-start gap-2">
+            <Label htmlFor="profile-name">{t('quality.name')}</Label>
+            <Input id="profile-name" value={form.name} onChange={(e) => set('name', e.target.value)} autoFocus />
+          </div>
+          <div className="grid grid-cols-1 content-start gap-2">
+            <Label htmlFor="profile-kind">{t('quality.kind')}</Label>
+            <Select value={form.kind} onValueChange={(value) => set('kind', value as ProfileKind)}>
+              <SelectTrigger id="profile-kind" className="w-full" data-testid="profile-kind">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {(['movies', 'series', 'both'] as const).map((kind) => (
+                  <SelectItem key={kind} value={kind}>
+                    {t(`quality.kinds.${kind}`)}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+            <p className="text-xs text-muted-foreground">
+              {source.data && source.data.id > 0 ? t('quality.kindInUse', { films: source.data.versionCount, series: source.data.seriesVersionCount }) : t('quality.kindHint')}
+            </p>
+          </div>
+          <div className="grid grid-cols-1 content-start gap-2">
+            <Label htmlFor="profile-language">{t('quality.language')}</Label>
+            <Input id="profile-language" value={form.preferredLanguage} onChange={(e) => set('preferredLanguage', e.target.value)} placeholder="en" maxLength={8} />
+            <p className="text-xs text-muted-foreground">{t('quality.languageHint')}</p>
+          </div>
+
+          <div className="grid grid-cols-1 content-start gap-2 sm:col-span-2">
+            <Label>{t('quality.qualities')}</Label>
+            <p className="text-xs text-muted-foreground">{t('quality.qualitiesHint')}</p>
+            <ul className="divide-y rounded-md border" data-testid="profile-items">
+              {[...form.items].reverse().map((item, reversedIndex) => {
+                const index = form.items.length - 1 - reversedIndex
+                const label = itemLabel(item, definitions.data)
+                return (
+                  <li key={itemKey(item)} className="flex items-center gap-3 px-3 py-1.5">
+                    <Checkbox id={`item-${itemKey(item)}`} checked={item.allowed} onCheckedChange={(v) => setAllowed(index, v === true)} />
+                    <Label htmlFor={`item-${itemKey(item)}`} className="flex-1 font-normal">
+                      {label}
+                      {item.groupName && (
+                        <span className="ml-2 text-xs text-muted-foreground">
+                          {item.qualityIds.map((id) => definitions.data?.find((d) => d.id === id)?.name ?? id).join(' · ')}
+                        </span>
+                      )}
+                    </Label>
+                    <Button type="button" variant="ghost" size="icon-xs" onClick={() => move(index, 1)} disabled={index === form.items.length - 1} aria-label={t('quality.moveUp')}>
+                      <ArrowUpIcon />
+                    </Button>
+                    <Button type="button" variant="ghost" size="icon-xs" onClick={() => move(index, -1)} disabled={index === 0} aria-label={t('quality.moveDown')}>
+                      <ArrowDownIcon />
+                    </Button>
+                  </li>
+                )
+              })}
+            </ul>
+          </div>
+
+          <div className="grid grid-cols-1 content-start gap-2">
+            <Label htmlFor="profile-cutoff">{t('quality.cutoff')}</Label>
+            <Select value={cutoffValid ? String(form.cutoff) : ''} onValueChange={(value) => set('cutoff', Number(value))}>
+              <SelectTrigger id="profile-cutoff" className="w-full">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {[...allowedItems].reverse().map((item) => (
+                  <SelectItem key={itemKey(item)} value={String(itemKey(item))}>
+                    {itemLabel(item, definitions.data)}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+            <p className="text-xs text-muted-foreground">{t('quality.cutoffHint')}</p>
+          </div>
+
+          <div className="flex flex-col gap-3">
+            <div className="flex items-center gap-2 pt-6">
+              <Checkbox id="profile-upgrade" checked={form.upgradeAllowed} onCheckedChange={(v) => set('upgradeAllowed', v === true)} />
+              <Label htmlFor="profile-upgrade" className="font-normal">
+                {t('quality.upgradeAllowed')}
+              </Label>
             </div>
-          )}
+          </div>
 
-          {form && (
-            <div className="my-6 grid gap-4 sm:grid-cols-2">
-              <div className="grid grid-cols-1 content-start gap-2">
-                <Label htmlFor="profile-name">{t('quality.name')}</Label>
-                <Input id="profile-name" value={form.name} onChange={(e) => set('name', e.target.value)} autoFocus />
-              </div>
-              <div className="grid grid-cols-1 content-start gap-2">
-                <Label htmlFor="profile-kind">{t('quality.kind')}</Label>
-                <Select value={form.kind} onValueChange={(value) => set('kind', value as ProfileKind)}>
-                  <SelectTrigger id="profile-kind" className="w-full" data-testid="profile-kind">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {(['movies', 'series', 'both'] as const).map((kind) => (
-                      <SelectItem key={kind} value={kind}>
-                        {t(`quality.kinds.${kind}`)}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-                <p className="text-xs text-muted-foreground">
-                  {source.data && source.data.id > 0 ? t('quality.kindInUse', { films: source.data.versionCount, series: source.data.seriesVersionCount }) : t('quality.kindHint')}
-                </p>
-              </div>
-              <div className="grid grid-cols-1 content-start gap-2">
-                <Label htmlFor="profile-language">{t('quality.language')}</Label>
-                <Input id="profile-language" value={form.preferredLanguage} onChange={(e) => set('preferredLanguage', e.target.value)} placeholder="en" maxLength={8} />
-                <p className="text-xs text-muted-foreground">{t('quality.languageHint')}</p>
-              </div>
+          <div className="grid grid-cols-1 content-start gap-2">
+            <Label htmlFor="profile-min-score">{t('quality.minFormatScore')}</Label>
+            <Input id="profile-min-score" type="number" value={form.minFormatScore} onChange={(e) => set('minFormatScore', number(e.target.value, 0))} />
+            <p className="text-xs text-muted-foreground">{t('quality.minFormatScoreHint')}</p>
+          </div>
+          <div className="grid grid-cols-1 content-start gap-2">
+            <Label htmlFor="profile-cutoff-score">{t('quality.cutoffFormatScore')}</Label>
+            <Input id="profile-cutoff-score" type="number" value={form.cutoffFormatScore} onChange={(e) => set('cutoffFormatScore', number(e.target.value, 0))} />
+            <p className="text-xs text-muted-foreground">{t('quality.cutoffFormatScoreHint')}</p>
+          </div>
+          <div className="grid grid-cols-1 content-start gap-2">
+            <Label htmlFor="profile-upgrade-score">{t('quality.minUpgradeFormatScore')}</Label>
+            <Input id="profile-upgrade-score" type="number" min={0} value={form.minUpgradeFormatScore} onChange={(e) => set('minUpgradeFormatScore', number(e.target.value, 0))} />
+            <p className="text-xs text-muted-foreground">{t('quality.minUpgradeFormatScoreHint')}</p>
+          </div>
 
-              <div className="grid grid-cols-1 content-start gap-2 sm:col-span-2">
-                <Label>{t('quality.qualities')}</Label>
-                <p className="text-xs text-muted-foreground">{t('quality.qualitiesHint')}</p>
-                <ul className="divide-y rounded-md border" data-testid="profile-items">
-                  {[...form.items].reverse().map((item, reversedIndex) => {
-                    const index = form.items.length - 1 - reversedIndex
-                    const label = itemLabel(item, definitions.data)
-                    return (
-                      <li key={itemKey(item)} className="flex items-center gap-3 px-3 py-1.5">
-                        <Checkbox id={`item-${itemKey(item)}`} checked={item.allowed} onCheckedChange={(v) => setAllowed(index, v === true)} />
-                        <Label htmlFor={`item-${itemKey(item)}`} className="flex-1 font-normal">
-                          {label}
-                          {item.groupName && (
-                            <span className="ml-2 text-xs text-muted-foreground">
-                              {item.qualityIds.map((id) => definitions.data?.find((d) => d.id === id)?.name ?? id).join(' · ')}
-                            </span>
-                          )}
-                        </Label>
-                        <Button type="button" variant="ghost" size="icon-xs" onClick={() => move(index, 1)} disabled={index === form.items.length - 1} aria-label={t('quality.moveUp')}>
-                          <ArrowUpIcon />
-                        </Button>
-                        <Button type="button" variant="ghost" size="icon-xs" onClick={() => move(index, -1)} disabled={index === 0} aria-label={t('quality.moveDown')}>
-                          <ArrowDownIcon />
-                        </Button>
-                      </li>
-                    )
-                  })}
-                </ul>
-              </div>
-
-              <div className="grid grid-cols-1 content-start gap-2">
-                <Label htmlFor="profile-cutoff">{t('quality.cutoff')}</Label>
-                <Select value={cutoffValid ? String(form.cutoff) : ''} onValueChange={(value) => set('cutoff', Number(value))}>
-                  <SelectTrigger id="profile-cutoff" className="w-full">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {[...allowedItems].reverse().map((item) => (
-                      <SelectItem key={itemKey(item)} value={String(itemKey(item))}>
-                        {itemLabel(item, definitions.data)}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-                <p className="text-xs text-muted-foreground">{t('quality.cutoffHint')}</p>
-              </div>
-
-              <div className="flex flex-col gap-3">
-                <div className="flex items-center gap-2 pt-6">
-                  <Checkbox id="profile-upgrade" checked={form.upgradeAllowed} onCheckedChange={(v) => set('upgradeAllowed', v === true)} />
-                  <Label htmlFor="profile-upgrade" className="font-normal">
-                    {t('quality.upgradeAllowed')}
-                  </Label>
-                </div>
-              </div>
-
-              <div className="grid grid-cols-1 content-start gap-2">
-                <Label htmlFor="profile-min-score">{t('quality.minFormatScore')}</Label>
-                <Input id="profile-min-score" type="number" value={form.minFormatScore} onChange={(e) => set('minFormatScore', number(e.target.value, 0))} />
-                <p className="text-xs text-muted-foreground">{t('quality.minFormatScoreHint')}</p>
-              </div>
-              <div className="grid grid-cols-1 content-start gap-2">
-                <Label htmlFor="profile-cutoff-score">{t('quality.cutoffFormatScore')}</Label>
-                <Input id="profile-cutoff-score" type="number" value={form.cutoffFormatScore} onChange={(e) => set('cutoffFormatScore', number(e.target.value, 0))} />
-                <p className="text-xs text-muted-foreground">{t('quality.cutoffFormatScoreHint')}</p>
-              </div>
-              <div className="grid grid-cols-1 content-start gap-2">
-                <Label htmlFor="profile-upgrade-score">{t('quality.minUpgradeFormatScore')}</Label>
-                <Input id="profile-upgrade-score" type="number" min={0} value={form.minUpgradeFormatScore} onChange={(e) => set('minUpgradeFormatScore', number(e.target.value, 0))} />
-                <p className="text-xs text-muted-foreground">{t('quality.minUpgradeFormatScoreHint')}</p>
-              </div>
-
-              <div className="grid grid-cols-1 content-start gap-2 sm:col-span-2">
-                <Label>{t('quality.formatScores')}</Label>
-                <p className="text-xs text-muted-foreground">{t('quality.formatScoresHint')}</p>
-                {formats.data?.length === 0 && <p className="text-sm text-muted-foreground">{t('quality.noFormats')}</p>}
-                {formats.data && formats.data.length > 0 && (
-                  <ul className="divide-y rounded-md border" data-testid="profile-format-scores">
-                    {formats.data.map((f) => (
-                      <FormatScoreRow key={f.id} format={f} value={form.formatScores.find((s) => s.customFormatId === f.id)?.score ?? 0} onChange={(v) => setScore(f.id, v)} />
-                    ))}
-                  </ul>
-                )}
-              </div>
-            </div>
-          )}
-
-          <ErrorAlert error={save.error} className="mb-4" />
-
-          <DialogFooter>
-            <Button type="button" variant="ghost" onClick={onClose}>
-              {t('common.cancel')}
-            </Button>
-            <Button type="submit" disabled={!form || save.isPending || !form.name.trim() || !cutoffValid} data-testid="profile-save">
-              {t('quality.save')}
-            </Button>
-          </DialogFooter>
-        </form>
-      </DialogContent>
-    </Dialog>
+          <div className="grid grid-cols-1 content-start gap-2 sm:col-span-2">
+            <Label>{t('quality.formatScores')}</Label>
+            <p className="text-xs text-muted-foreground">{t('quality.formatScoresHint')}</p>
+            {formats.data?.length === 0 && <p className="text-sm text-muted-foreground">{t('quality.noFormats')}</p>}
+            {formats.data && formats.data.length > 0 && (
+              <ul className="divide-y rounded-md border" data-testid="profile-format-scores">
+                {formats.data.map((f) => (
+                  <FormatScoreRow key={f.id} format={f} value={form.formatScores.find((s) => s.customFormatId === f.id)?.score ?? 0} onChange={(v) => setScore(f.id, v)} />
+                ))}
+              </ul>
+            )}
+          </div>
+        </div>
+      )}
+    </EntryDialog>
   )
 }
 
