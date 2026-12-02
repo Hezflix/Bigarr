@@ -200,7 +200,8 @@ public static partial class DiscordWebhook
     /// <summary>
     /// A template filled with an event's values: every <c>{placeholder}</c> the kind knows replaced, a format applied to
     /// a number (<c>{episode:00}</c>), an unknown token left as it is. A part that ends up blank is left out; so is a
-    /// field whose value is blank or whose placeholders are all empty, as Radarr leaves out empty fields. Not cut yet:
+    /// field whose value is blank or whose placeholders are all empty, as Radarr leaves out empty fields. A blank box
+    /// (<see cref="DiscordTemplateField.IsBlank()"/>) is kept, as a zero-width space Discord accepts. Not cut yet:
     /// <see cref="Fit"/> does that.
     /// </summary>
     public static DiscordRendered Render(DiscordTemplate template, DiscordTemplateValues values)
@@ -213,6 +214,13 @@ public static partial class DiscordWebhook
         for (var i = 0; i < templateFields.Count; i++)
         {
             var field = templateFields[i];
+            if (field.IsBlank())
+            {
+                fields.Add(new DiscordField(BlankText, BlankText, field.Inline));
+                sources.Add(i);
+                continue;
+            }
+
             var value = Fill(field.Value, values.Values, out var known, out var filled);
             var name = Fill(field.Name, values.Values, out _, out _);
             if (string.IsNullOrWhiteSpace(value) || string.IsNullOrWhiteSpace(name) || (known > 0 && filled == 0))
@@ -328,7 +336,7 @@ public static partial class DiscordWebhook
                 : t.Description?.Length > DescriptionLimit ? $"the description is longer than {DescriptionLimit} characters"
                 : t.Author?.Length > AuthorLimit ? $"the author is longer than {AuthorLimit} characters"
                 : t.Fields?.Count > FieldCountLimit ? $"it has more than {FieldCountLimit} fields, as many as Discord shows"
-                : t.Fields?.Any(f => string.IsNullOrWhiteSpace(f.Name) || string.IsNullOrWhiteSpace(f.Value)) == true ? "a field has no label or no value"
+                : t.Fields?.Any(f => !f.IsBlank() && (string.IsNullOrWhiteSpace(f.Name) || string.IsNullOrWhiteSpace(f.Value))) == true ? "a field has a label and no value, or a value and no label"
                 : t.Fields?.Any(f => f.Name.Length > FieldNameLimit) == true ? $"a field's label is longer than {FieldNameLimit} characters"
                 : t.Fields?.Any(f => f.Value.Length > FieldValueLimit) == true ? $"a field's value is longer than {FieldValueLimit} characters"
                 : null;
@@ -340,6 +348,9 @@ public static partial class DiscordWebhook
 
         return null;
     }
+
+    /// <summary>What a blank box shows in its label and value: a zero-width space, as Discord refuses an empty field.</summary>
+    public const string BlankText = "\u200b";
 
     /// <summary>The request and issue messages, laid out as Seerr's: they mention the people concerned.</summary>
     public static bool IsSeerr(DiscordMessageKind kind) => kind is DiscordMessageKind.Request or DiscordMessageKind.Issue or DiscordMessageKind.IssueComment;

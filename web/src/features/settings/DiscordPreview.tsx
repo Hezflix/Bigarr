@@ -1,6 +1,6 @@
 import { type FocusEvent, type ReactNode, useEffect, useMemo, useRef, useState } from 'react'
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
-import { ArrowDownIcon, ArrowUpIcon, PlusIcon, RotateCcwIcon, Trash2Icon, XIcon } from 'lucide-react'
+import { ArrowDownIcon, ArrowUpIcon, PlusIcon, SquareDashedIcon, RotateCcwIcon, Trash2Icon, XIcon } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import {
   type DiscordEmbed,
@@ -24,11 +24,14 @@ import { cn } from 'cn'
 import {
   addField,
   applyPreset,
+  blankField,
+  blankText,
   colorToHex,
   editTemplate,
   hexToColor,
   hiddenFields,
   insertToken,
+  isBlankField,
   maxTemplateFields,
   moveField,
   removeField,
@@ -173,6 +176,14 @@ export function DiscordPreviewPanel({
                   setPart({ type: 'field', index: fieldCount })
                 }
           }
+          onAddBlank={
+            fieldCount >= maxTemplateFields
+              ? undefined
+              : () => {
+                  edit((tpl) => addField(tpl, blankField()))
+                  setPart({ type: 'field', index: fieldCount })
+                }
+          }
         />
       )}
 
@@ -233,6 +244,7 @@ function TemplateToolbar({
   onColor,
   onReset,
   onAddField,
+  onAddBlank,
 }: {
   customised: boolean
   template: DiscordTemplate
@@ -241,6 +253,7 @@ function TemplateToolbar({
   onColor: (color: number | null) => void
   onReset: () => void
   onAddField?: () => void
+  onAddBlank?: () => void
 }) {
   const { t } = useTranslation()
   return (
@@ -274,6 +287,18 @@ function TemplateToolbar({
         <Button type="button" size="xs" variant="outline" onClick={onAddField} disabled={!onAddField} title={onAddField ? undefined : t('notifications.discordTemplate.maxFields')} data-testid="discord-template-add-field">
           <PlusIcon />
           {t('notifications.discordTemplate.addField')}
+        </Button>
+        <Button
+          type="button"
+          size="xs"
+          variant="outline"
+          onClick={onAddBlank}
+          disabled={!onAddBlank}
+          title={onAddBlank ? t('notifications.discordTemplate.blankHint') : t('notifications.discordTemplate.maxFields')}
+          data-testid="discord-template-add-blank"
+        >
+          <SquareDashedIcon />
+          {t('notifications.discordTemplate.addBlank')}
         </Button>
         {customised && (
           <Button type="button" size="xs" variant="outline" onClick={onReset} data-testid="discord-template-reset">
@@ -415,32 +440,40 @@ function PartEditor({
 
       {part.type === 'field' && field && (
         <div className="grid gap-2">
-          <div className="grid gap-1">
-            <Label htmlFor="discord-template-field-name">{t('notifications.discordTemplate.fieldName')}</Label>
-            <Input
-              id="discord-template-field-name"
-              value={field.name}
-              maxLength={256}
-              aria-invalid={!field.name.trim()}
-              onChange={(e) => onChange((tpl) => updateField(tpl, part.index, { name: e.target.value }))}
-              data-testid="discord-template-field-name"
-              {...register((text) => onChange((tpl) => updateField(tpl, part.index, { name: text })))}
-            />
-          </div>
-          <div className="grid gap-1">
-            <Label htmlFor="discord-template-field-value">{t('notifications.discordTemplate.fieldValue')}</Label>
-            <textarea
-              id="discord-template-field-value"
-              className={cn(textStyle, 'min-h-16')}
-              value={field.value}
-              maxLength={1024}
-              aria-invalid={!field.value.trim()}
-              onChange={(e) => onChange((tpl) => updateField(tpl, part.index, { value: e.target.value }))}
-              data-testid="discord-template-field-value"
-              {...register((text) => onChange((tpl) => updateField(tpl, part.index, { value: text })), true)}
-            />
-          </div>
-          {(!field.name.trim() || !field.value.trim()) && <p className="text-xs text-destructive">{t('notifications.discordTemplate.required')}</p>}
+          {isBlankField(field) ? (
+            <p className="text-xs text-muted-foreground" data-testid="discord-template-blank">
+              {t('notifications.discordTemplate.blankHint')}
+            </p>
+          ) : (
+            <>
+              <div className="grid gap-1">
+                <Label htmlFor="discord-template-field-name">{t('notifications.discordTemplate.fieldName')}</Label>
+                <Input
+                  id="discord-template-field-name"
+                  value={field.name}
+                  maxLength={256}
+                  aria-invalid={!field.name.trim()}
+                  onChange={(e) => onChange((tpl) => updateField(tpl, part.index, { name: e.target.value }))}
+                  data-testid="discord-template-field-name"
+                  {...register((text) => onChange((tpl) => updateField(tpl, part.index, { name: text })))}
+                />
+              </div>
+              <div className="grid gap-1">
+                <Label htmlFor="discord-template-field-value">{t('notifications.discordTemplate.fieldValue')}</Label>
+                <textarea
+                  id="discord-template-field-value"
+                  className={cn(textStyle, 'min-h-16')}
+                  value={field.value}
+                  maxLength={1024}
+                  aria-invalid={!field.value.trim()}
+                  onChange={(e) => onChange((tpl) => updateField(tpl, part.index, { value: e.target.value }))}
+                  data-testid="discord-template-field-value"
+                  {...register((text) => onChange((tpl) => updateField(tpl, part.index, { value: text })), true)}
+                />
+              </div>
+              {(!field.name.trim() || !field.value.trim()) && <p className="text-xs text-destructive">{t('notifications.discordTemplate.required')}</p>}
+            </>
+          )}
           <div className="flex flex-wrap items-center gap-2">
             <label className="mr-auto flex items-center gap-2 text-sm font-normal">
               <Checkbox checked={field.inline} onCheckedChange={(checked) => onChange((tpl) => updateField(tpl, part.index, { inline: checked === true }))} data-testid="discord-template-field-inline" />
@@ -490,7 +523,7 @@ function PartEditor({
         </div>
       )}
 
-      {part.type !== 'thumbnail' && part.type !== 'image' && (
+      {part.type !== 'thumbnail' && part.type !== 'image' && !isBlankField(field) && (
         <div className="grid gap-1.5">
           <p className="text-xs text-muted-foreground">{t('notifications.discordTemplate.placeholders')}</p>
           <div className="flex max-h-40 flex-wrap gap-1 overflow-y-auto" data-testid="discord-template-placeholders">
@@ -634,6 +667,18 @@ function Embed({ embed, edit }: { embed: DiscordEmbed; edit?: MessageEdit }) {
             <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
               {fields.map((field, i) => {
                 const index = edit?.fieldSources[i] ?? i
+                if (field.name === blankText && field.value === blankText) {
+                  return (
+                    <Part key={`${index}|blank`} edit={edit} part={{ type: 'field', index }} label={t('notifications.discordTemplate.blank')} className={field.inline ? 'min-w-0' : 'min-w-0 sm:col-span-3'}>
+                      <div
+                        className={cn('min-h-10 rounded', edit && 'flex items-center justify-center border border-dashed border-[#4e5058] text-xs text-[#949ba4]')}
+                        data-testid="discord-blank-field"
+                      >
+                        {edit && t('notifications.discordTemplate.blank')}
+                      </div>
+                    </Part>
+                  )
+                }
                 return (
                   <Part
                     key={`${index}|${field.name}|${field.value}`}

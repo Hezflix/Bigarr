@@ -1820,6 +1820,9 @@
       "colorDefault": "Event's color",
       "reset": "Reset to default",
       "addField": "Field",
+      "addBlank": "Blank box",
+      "blank": "Blank box",
+      "blankHint": "A blank box keeps its place empty, so the next field starts on the line below. Tick Side by side to keep it on the line.",
       "newField": "New field",
       "maxFields": "Discord shows 25 fields at most.",
       "part": {

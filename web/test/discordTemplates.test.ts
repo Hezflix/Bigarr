@@ -3,11 +3,13 @@ import type { DiscordTemplate } from '../src/api/client'
 import {
   addField,
   applyPreset,
+  blankField,
   colorToHex,
   editTemplate,
   hexToColor,
   hiddenFields,
   insertToken,
+  isBlankField,
   maxTemplateFields,
   moveField,
   removeField,
@@ -126,5 +128,16 @@ describe('colors and parts', () => {
     expect(sameTemplate(standard, { ...standard, fields: [...fields] })).toBe(true)
     expect(sameTemplate(standard, updateField(standard, 0, { inline: false }))).toBe(false)
     expect(sameTemplate(standard, undefined)).toBe(false)
+  })
+})
+
+describe('blank boxes', () => {
+  test('a blank box has no label and no value and sits on the line, a field with either is not one', () => {
+    expect(blankField()).toEqual({ name: '', value: '', inline: true })
+    expect(isBlankField(blankField())).toBe(true)
+    expect(isBlankField({ name: ' ', value: '', inline: false })).toBe(true)
+    expect(isBlankField({ name: 'Size', value: '', inline: true })).toBe(false)
+    expect(isBlankField({ name: '', value: '{size}', inline: true })).toBe(false)
+    expect(isBlankField(undefined)).toBe(false)
   })
 })
