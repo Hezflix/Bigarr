@@ -11,7 +11,7 @@ namespace Bigarr.Api.Features.Notifications.Discord;
 /// <param name="Payload">The body a delivery would post to Discord, cut to Discord's limits.</param>
 /// <param name="Kind">The kind of message a template can rewrite; null for one with fixed wording (renames, versions, health, test).</param>
 /// <param name="FieldSources">For each field of the payload, the index of the template field it comes from (the default template's when not rewritten).</param>
-/// <param name="Values">The sample's placeholder values; null where the sample has none.</param>
+/// <param name="Values">The sample's placeholder values; a made-up one where the sample has none.</param>
 /// <param name="Gathered">A season pack's episode imports gathered into one message, rather than one episode import.</param>
 public sealed record DiscordPreviewResponse(
     string EventType,

@@ -85,6 +85,16 @@ public static partial class DiscordWebhook
         return JsonSerializer.Serialize(payload, Json);
     }
 
+    /// <summary>A template filled with an event's values, as a message: the settings' name and avatar, the mentions of a request or issue, cut to Discord's limits.</summary>
+    public static DiscordPayload Templated(DiscordTemplate template, DiscordTemplateValues values, DiscordSettings? settings, DiscordContext? context)
+    {
+        ArgumentNullException.ThrowIfNull(template);
+        ArgumentNullException.ThrowIfNull(values);
+        var s = (settings ?? DiscordSettings.Default).Normalized();
+        var rendered = new DiscordPayload(null, s.Username, s.Avatar, [Render(template, values).Embed]);
+        return Fit(IsSeerr(values.Kind) ? Mention(rendered, context?.Mentions) : rendered);
+    }
+
     /// <summary>The message for one event, cut to Discord's limits, or null when the Discord format posts nothing for it.</summary>
     public static DiscordPayload? Payload(DomainEvent domainEvent, DiscordSettings? settings, DiscordContext? context = null)
     {
@@ -101,8 +111,7 @@ public static partial class DiscordWebhook
         // A message the user rewrote; the others are built as Radarr, Sonarr and Seerr build them.
         if (s.Templates is { Count: > 0 } && TemplateValues(domainEvent, s, context) is { } values && s.Template(values.Kind) is { } template)
         {
-            var rendered = new DiscordPayload(null, s.Username, s.Avatar, [Render(template, values).Embed]);
-            return Fit(IsSeerr(values.Kind) ? Mention(rendered, context.Mentions) : rendered);
+            return Templated(template, values, s, context);
         }
 
         if (RequestEmbed(domainEvent, at, context) is { } seerr)
