@@ -1,5 +1,9 @@
 using Bigarr.Api.Features.Import;
+using Bigarr.Domain.Acquisition;
+using Bigarr.Domain.Indexers;
+using Bigarr.Domain.Library;
 using Bigarr.Domain.Movies;
+using Bigarr.Parsing.Qualities;
 
 namespace Bigarr.Api.Tests.Import;
 
@@ -57,6 +61,31 @@ public sealed class ImportLanguagesTests
     {
         Assert.Equal(multi, Bigarr.Parsing.Parser.HasMultipleLanguages(name));
     }
+
+    [Fact]
+    public void A_pack_file_says_multi_when_the_pack_does()
+    {
+        // The pack's files carry their own names, without the pack's MULTi.
+        const string file = "Blue.Mountain.State.S01E01.1080p.WEBRip.x265-KFL.mkv";
+        var pack = new Grab { ReleaseTitle = "Blue.Mountain.State.2010.S01.COMPLETE.MULTi.VFF.1080p.WEBRip.x265-KFL" };
+
+        Assert.True(SeriesImportService.SaysMulti(Plan(Path.GetFileNameWithoutExtension(file), pack), file));
+        Assert.False(SeriesImportService.SaysMulti(Plan(Path.GetFileNameWithoutExtension(file), null), file));
+    }
+
+    private static SeriesImportPlan Plan(string releaseTitle, Grab? grab) => new(
+        "/downloads/" + releaseTitle + ".mkv",
+        1,
+        1,
+        [1],
+        releaseTitle,
+        new QualityModel(Bigarr.Parsing.Qualities.Quality.WEBRip1080p),
+        "KFL",
+        ["French"],
+        IndexerFlags.None,
+        grab,
+        Force: false,
+        TransferMode.Move);
 
     [Theory]
     [InlineData("Show.S01E01.MULTi.1080p.WEB.H264-GRP", true)]

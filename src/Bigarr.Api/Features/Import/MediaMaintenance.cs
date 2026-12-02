@@ -63,6 +63,7 @@ public sealed class MediaMaintenance(BigarrDbContext db, MediaManagementService 
             probed++;
         }
 
+        var packTitles = await GrabTitlesAsync(episodes.Take(episodeShare), ct);
         foreach (var file in episodes.Take(episodeShare))
         {
             ct.ThrowIfCancellationRequested();
@@ -74,7 +75,7 @@ public sealed class MediaMaintenance(BigarrDbContext db, MediaManagementService 
                 continue;
             }
 
-            Read(file, info);
+            Read(file, info, packTitles);
             probed++;
         }
 
@@ -161,6 +162,7 @@ public sealed class MediaMaintenance(BigarrDbContext db, MediaManagementService 
 
         var now = time.GetUtcNow().UtcDateTime;
         var read = 0;
+        var packTitles = await GrabTitlesAsync(files, ct);
         foreach (var file in files)
         {
             var info = await ProbeAsync(Path.Combine(file.Version.RootFolder.Path, file.Version.FolderName, file.RelativePath), file.OriginalReleaseTitle, ct);
@@ -170,7 +172,7 @@ public sealed class MediaMaintenance(BigarrDbContext db, MediaManagementService 
                 continue;
             }
 
-            Read(file, info);
+            Read(file, info, packTitles);
             read++;
         }
 
@@ -196,17 +198,28 @@ public sealed class MediaMaintenance(BigarrDbContext db, MediaManagementService 
             multi: Parsing.Parser.HasMultipleLanguages(file.OriginalReleaseTitle ?? string.Empty) || Parsing.Parser.HasMultipleLanguages(Path.GetFileName(file.RelativePath)));
     }
 
-    /// <summary>The episode file twin of <see cref="Read(Domain.Movies.MediaFile, Domain.Movies.MediaInfo)"/>.</summary>
-    private static void Read(Domain.Tv.EpisodeFile file, Domain.Movies.MediaInfo info)
+    /// <summary>
+    /// The episode file twin of <see cref="Read(Domain.Movies.MediaFile, Domain.Movies.MediaInfo)"/>. A pack's files
+    /// carry their own names, so the name of the release it came from (<paramref name="grabTitles"/>) says MULTI too.
+    /// </summary>
+    private static void Read(Domain.Tv.EpisodeFile file, Domain.Movies.MediaInfo info, IReadOnlyDictionary<int, string> grabTitles)
     {
         file.MediaInfo = info;
         file.MediaInfoFromArr = false;
         file.MediaInfoTriedAt = null;
+        var release = file.GrabId is { } grabId ? grabTitles.GetValueOrDefault(grabId) : null;
         file.Languages = ImportService.WithAudioLanguages(
             file.Languages,
             info,
             userChose: false,
-            multi: Parsing.Episodes.Parser.HasMultipleLanguages(file.OriginalReleaseTitle ?? string.Empty) || Parsing.Episodes.Parser.HasMultipleLanguages(Path.GetFileName(file.RelativePath)));
+            multi: new[] { file.OriginalReleaseTitle, Path.GetFileName(file.RelativePath), release }.Any(n => n is not null && Parsing.Episodes.Parser.HasMultipleLanguages(n)));
+    }
+
+    /// <summary>The release names of the grabs these episode files came from, by grab id.</summary>
+    private async Task<Dictionary<int, string>> GrabTitlesAsync(IEnumerable<Domain.Tv.EpisodeFile> files, CancellationToken ct)
+    {
+        var ids = files.Where(f => f.GrabId is not null).Select(f => f.GrabId!.Value).Distinct().ToList();
+        return ids.Count == 0 ? [] : await db.Grabs.AsNoTracking().Where(g => ids.Contains(g.Id)).ToDictionaryAsync(g => g.Id, g => g.ReleaseTitle, ct);
     }
 
     private async Task<Domain.Movies.MediaInfo?> ProbeAsync(string path, string? releaseTitle, CancellationToken ct) =>
