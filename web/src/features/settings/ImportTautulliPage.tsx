@@ -2,8 +2,7 @@ import { useEffect, useState, type FormEvent } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
 import { useTranslation } from 'react-i18next'
-import { toast } from 'sonner'
-import { ApiError, mediaServers, tautulliImport, type TautulliImportPreview, type TautulliImportStatus } from '@/api/client'
+import { mediaServers, tautulliImport, type TautulliImportPreview, type TautulliImportStatus } from '@/api/client'
 import { PathPicker } from '@/components/PathPicker'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
@@ -13,6 +12,8 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { DatabaseUploadField, ImportFigure, importNumber, ImportReport, isImportBusy, useDatabaseUpload, useImportRun } from '@/features/settings/importWizard'
 import { Toggle } from '@/components/Toggle'
 import { formatDate } from '@/i18n'
+import { errorMessage } from '@/lib/errorMessage'
+import { toastError } from '@/lib/toastError'
 
 /** The picker also lists these files, so the database can be clicked rather than typed. */
 const TAUTULLI_DB_EXTENSIONS = ['.db', '.sqlite']
@@ -146,7 +147,7 @@ function SourceStep({
 
       {previewMutation.error && (
         <Alert variant="destructive">
-          <AlertDescription>{previewMutation.error instanceof ApiError ? previewMutation.error.message : t('importTautulli.previewFailed')}</AlertDescription>
+          <AlertDescription>{errorMessage(previewMutation.error, t('importTautulli.previewFailed'))}</AlertDescription>
         </Alert>
       )}
       <div>
@@ -166,7 +167,7 @@ function PreviewStep({ preview, path, serverId, onBack, onStarted }: { preview: 
   const start = useMutation({
     mutationFn: () => tautulliImport.start({ path, mediaServerId: serverId, askPlex }),
     onSuccess: onStarted,
-    onError: (e) => toast.error(e instanceof ApiError ? e.message : t('importTautulli.startFailed')),
+    onError: (e) => toastError(e, t('importTautulli.startFailed')),
   })
 
   const range = preview.firstPlayAt && preview.lastPlayAt ? `${formatDate(preview.firstPlayAt)} – ${formatDate(preview.lastPlayAt)}` : t('common.none')

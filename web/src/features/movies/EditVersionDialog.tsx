@@ -1,7 +1,7 @@
 import { type FormEvent, useState } from 'react'
 import { useMutation, useQuery } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
-import { ApiError, movies, profilesFor, quality, type MinimumAvailability, type Movie, type Version, type VersionMode } from '@/api/client'
+import { movies, profilesFor, quality, type MinimumAvailability, type Movie, type Version, type VersionMode } from '@/api/client'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
@@ -10,6 +10,7 @@ import { Label } from '@/components/ui/label'
 import { AvailabilitySelect } from '@/components/AvailabilitySelect'
 import { IdSelect } from '@/components/IdSelect'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
+import { errorMessage } from '@/lib/errorMessage'
 
 
 /**
@@ -70,7 +71,7 @@ export function EditVersionDialog({ movie, version, onClose, onSaved }: { movie:
           </div>
           {save.error && (
             <Alert variant="destructive">
-              <AlertDescription>{save.error instanceof ApiError ? save.error.message : t('common.unexpectedError')}</AlertDescription>
+              <AlertDescription>{errorMessage(save.error, t('common.unexpectedError'))}</AlertDescription>
             </Alert>
           )}
           <DialogFooter>

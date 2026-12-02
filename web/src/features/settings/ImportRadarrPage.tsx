@@ -2,8 +2,7 @@ import { useMemo, useState } from 'react'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
 import { useTranslation } from 'react-i18next'
-import { toast } from 'sonner'
-import { ApiError, migration, type RadarrImportPreview, type RadarrImportRequest, type RadarrImportStatus } from '@/api/client'
+import { migration, type RadarrImportPreview, type RadarrImportRequest, type RadarrImportStatus } from '@/api/client'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -11,6 +10,7 @@ import { Label } from '@/components/ui/label'
 import { ConnectForm, ImportIssues, ImportReport, isImportBusy, useImportRun } from '@/features/settings/importWizard'
 import { mappingComplete, ProfileMappingTable, RootFolderMappingTable, slugPattern, suggestedMapping } from '@/features/settings/RadarrMapping'
 import { Toggle } from '@/components/Toggle'
+import { toastError } from '@/lib/toastError'
 
 type Step = 'connect' | 'map'
 
@@ -130,7 +130,7 @@ function MappingStep({ preview, url, apiKey, onBack, onStarted }: { preview: Rad
       return migration.start(body)
     },
     onSuccess: onStarted,
-    onError: (e) => toast.error(e instanceof ApiError ? e.message : t('importRadarr.startFailed')),
+    onError: (e) => toastError(e, t('importRadarr.startFailed')),
   })
 
   const usedTags = preview.tags.filter((tag) => tag.movies > 0)

@@ -4,7 +4,7 @@ import { Link, useSearch } from '@tanstack/react-router'
 import { ChevronRightIcon, ClapperboardIcon, EyeOffIcon, InfoIcon, Link2Icon, Link2OffIcon, RotateCcwIcon, TriangleAlertIcon } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
-import { ApiError, seriesFilms, type SeriesFilmReviewRow, type SeriesFilmState } from '@/api/client'
+import { seriesFilms, type SeriesFilmReviewRow, type SeriesFilmState } from '@/api/client'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -15,6 +15,7 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { cn } from '@/lib/utils'
 import { FileCompare, FilesCell, type Keep, Plan, planFor } from './SpecialsFilmsFiles'
+import { toastError } from '@/lib/toastError'
 
 type StateFilter = 'all' | SeriesFilmState
 type EvidenceFilter = 'all' | 'flagged' | 'likely'
@@ -78,7 +79,7 @@ export function SpecialsFilmsPage() {
     void queryClient.invalidateQueries({ queryKey: ['seriesFilmsSummary'] })
     void queryClient.invalidateQueries({ queryKey: ['seriesFilms'] })
   }
-  const fail = (e: unknown) => toast.error(e instanceof ApiError ? e.message : t('common.unexpectedError'))
+  const fail = (e: unknown) => toastError(e, t('common.unexpectedError'))
   const dismiss = useMutation({ mutationFn: (r: SeriesFilmReviewRow) => seriesFilms.dismiss(r.seriesId, r.episodeId), onSuccess: refresh, onError: fail })
   const restore = useMutation({ mutationFn: (r: SeriesFilmReviewRow) => seriesFilms.restore(r.seriesId, r.episodeId), onSuccess: refresh, onError: fail })
   const unlink = useMutation({
@@ -436,7 +437,7 @@ function LinkDialog({
       onDone()
       onClose()
     },
-    onError: (e) => toast.error(e instanceof ApiError ? e.message : t('common.unexpectedError')),
+    onError: (e) => toastError(e, t('common.unexpectedError')),
   })
 
   return (

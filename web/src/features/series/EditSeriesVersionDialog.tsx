@@ -1,7 +1,7 @@
 import { type FormEvent, useState } from 'react'
 import { useMutation, useQuery } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
-import { ApiError, profilesFor, quality, series as seriesApi, type Series, type SeriesVersion } from '@/api/client'
+import { profilesFor, quality, series as seriesApi, type Series, type SeriesVersion } from '@/api/client'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
@@ -9,6 +9,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { IdSelect } from '@/components/IdSelect'
+import { errorMessage } from '@/lib/errorMessage'
 
 /**
  * A series version's settings: name, quality profile, season folders, new seasons. Monitoring, constraints and the
@@ -73,7 +74,7 @@ export function EditSeriesVersionDialog({ series: s, version, onClose, onSaved }
           </div>
           {save.error && (
             <Alert variant="destructive">
-              <AlertDescription>{save.error instanceof ApiError ? save.error.message : t('common.unexpectedError')}</AlertDescription>
+              <AlertDescription>{errorMessage(save.error, t('common.unexpectedError'))}</AlertDescription>
             </Alert>
           )}
           <DialogFooter>

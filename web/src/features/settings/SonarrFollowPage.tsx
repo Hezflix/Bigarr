@@ -5,7 +5,6 @@ import { CopyIcon, FlaskConicalIcon, PencilIcon, PlusIcon, RefreshCwIcon, Trash2
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 import {
-  ApiError,
   KEY_MASK,
   shadow,
   sonarrMigration,
@@ -38,6 +37,8 @@ import { Toggle } from '@/components/Toggle'
 import { failingStyle, offStyle, okStyle } from '@/features/settings/followStyles'
 import { formatDateTime } from '@/i18n'
 import { sameDestination } from '@/lib/address'
+import { errorMessage } from '@/lib/errorMessage'
+import { toastError } from '@/lib/toastError'
 
 const emptyForm = (): FollowedSonarrRequest => ({
   name: '',
@@ -74,7 +75,6 @@ export function SonarrFollowPage() {
   const [editing, setEditing] = useState<FollowedSonarr | 'new' | null>(null)
   const [pendingRemove, setPendingRemove] = useState<FollowedSonarr | null>(null)
   const invalidate = () => queryClient.invalidateQueries({ queryKey: ['shadow'] })
-  const fail = (e: unknown, fallback: string) => toast.error(e instanceof ApiError ? e.message : fallback)
 
   const sync = useMutation({
     mutationFn: (id: number) => shadow.sonarrs.sync(id),
@@ -84,14 +84,14 @@ export function SonarrFollowPage() {
       await queryClient.invalidateQueries({ queryKey: ['compareSeries'] })
     },
     onError: async (e) => {
-      fail(e, t('sonarrFollow.syncFailed'))
+      toastError(e, t('sonarrFollow.syncFailed'))
       await invalidate()
     },
   })
   const test = useMutation({
     mutationFn: (id: number) => shadow.sonarrs.testSaved(id),
     onSuccess: (result) => toast.success(t('sonarrFollow.testOk', { version: result.version ?? '?', series: result.series })),
-    onError: (e) => fail(e, t('sonarrFollow.testFailed')),
+    onError: (e) => toastError(e, t('sonarrFollow.testFailed')),
   })
   const remove = useMutation({
     mutationFn: (id: number) => shadow.sonarrs.remove(id),
@@ -101,7 +101,7 @@ export function SonarrFollowPage() {
     },
     onError: (e) => {
       setPendingRemove(null)
-      fail(e, t('sonarrFollow.removeFailed'))
+      toastError(e, t('sonarrFollow.removeFailed'))
     },
   })
 
@@ -327,7 +327,7 @@ function FollowedSonarrDialog({ sonarr, onClose, onSaved }: { sonarr: FollowedSo
   const test = useMutation({
     mutationFn: () => (sonarr ? shadow.sonarrs.testSaved(sonarr.id, payload()) : shadow.sonarrs.test(payload())),
     onSuccess: (result: FollowedSonarrTest) => toast.success(t('sonarrFollow.testOk', { version: result.version ?? '?', series: result.series })),
-    onError: (e) => toast.error(e instanceof ApiError ? e.message : t('sonarrFollow.testFailed')),
+    onError: (e) => toastError(e, t('sonarrFollow.testFailed')),
   })
 
   const versionValid = slugPattern.test(form.versionName.trim())
@@ -387,7 +387,7 @@ function FollowedSonarrDialog({ sonarr, onClose, onSaved }: { sonarr: FollowedSo
               </div>
               {load.error && (
                 <Alert variant="destructive">
-                  <AlertDescription>{load.error instanceof ApiError ? load.error.message : t('importSonarr.previewFailed')}</AlertDescription>
+                  <AlertDescription>{errorMessage(load.error, t('importSonarr.previewFailed'))}</AlertDescription>
                 </Alert>
               )}
               {preview ? (
@@ -412,7 +412,7 @@ function FollowedSonarrDialog({ sonarr, onClose, onSaved }: { sonarr: FollowedSo
 
           {save.error && (
             <Alert variant="destructive" className="mb-4">
-              <AlertDescription>{save.error instanceof ApiError ? save.error.message : t('common.unexpectedError')}</AlertDescription>
+              <AlertDescription>{errorMessage(save.error, t('common.unexpectedError'))}</AlertDescription>
             </Alert>
           )}
 

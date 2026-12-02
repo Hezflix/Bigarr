@@ -4,7 +4,7 @@ import { Link } from '@tanstack/react-router'
 import { cn } from 'cn'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
-import { ApiError, search, wanted, type WantedItem } from '@/api/client'
+import { search, wanted, type WantedItem } from '@/api/client'
 import { TableCell, TableHead, TableRow } from '@/components/ui/table'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { AutomaticSearchButton } from '@/features/search/SearchButtons'
@@ -12,6 +12,7 @@ import { toastSearchError, toastSearchResults } from '@/features/search/searchOu
 import { WantedFrame, wantedPageSize, WantedTitle, WantedVersionCells, WantedVersionHeads, type WantedFilterChoice } from '@/features/wanted/wantedTable'
 import { useSchedulerEnabled } from '@/hooks/useSchedulerEnabled'
 import { formatDateTime } from '@/i18n'
+import { toastError } from '@/lib/toastError'
 
 /** What the library still wants: missing versions and files below their profile cutoff, with the search backoff. */
 export function WantedPage() {
@@ -40,7 +41,7 @@ export function WantedPage() {
   const searchAll = useMutation({
     mutationFn: () => wanted.searchAll(kind),
     onSuccess: (result) => toast.success(t('wanted.queued', { count: result.queued })),
-    onError: (e) => toast.error(e instanceof ApiError ? e.message : t('search.failed')),
+    onError: (e) => toastError(e, t('search.failed')),
   })
 
   const data = list.data

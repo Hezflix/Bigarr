@@ -5,7 +5,7 @@ import { cn } from 'cn'
 import { ExternalLinkIcon, RefreshCwIcon } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
-import { ApiError, rss, type RssRelease } from '@/api/client'
+import { rss, type RssRelease } from '@/api/client'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -18,6 +18,7 @@ import { ReasonText, VersionLine } from '@/features/search/ReasonsDisplay'
 import { versionFits } from '@/features/search/rejectionReasons'
 import { approvedStyle as grabStyle } from '@/features/search/releaseTable'
 import { formatAge, formatBytes, formatDateTime } from '@/i18n'
+import { toastError } from '@/lib/toastError'
 
 const pickStyle = 'border-violet-600/30 bg-violet-500/15 text-violet-700 dark:border-violet-400/30 dark:text-violet-300'
 const attributedStyle = 'border-blue-600/30 bg-blue-500/15 text-blue-700 dark:border-blue-400/30 dark:text-blue-300'
@@ -45,7 +46,7 @@ export function ReleasesPage() {
       await invalidate()
     },
     onError: async (e) => {
-      toast.error(e instanceof ApiError ? e.message : t('rss.syncFailed'))
+      toastError(e, t('rss.syncFailed'))
       await invalidate()
     },
   })

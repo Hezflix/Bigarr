@@ -2,8 +2,7 @@ import { useMemo, useState } from 'react'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
 import { useTranslation } from 'react-i18next'
-import { toast } from 'sonner'
-import { ApiError, sonarrMigration, type SonarrImportPreview, type SonarrImportRequest, type SonarrImportStatus } from '@/api/client'
+import { sonarrMigration, type SonarrImportPreview, type SonarrImportRequest, type SonarrImportStatus } from '@/api/client'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -20,6 +19,7 @@ import {
   type MappingLabels,
 } from '@/features/settings/RadarrMapping'
 import { Toggle } from '@/components/Toggle'
+import { toastError } from '@/lib/toastError'
 
 type Step = 'connect' | 'map'
 
@@ -144,7 +144,7 @@ function MappingStep({ preview, url, apiKey, onBack, onStarted }: { preview: Son
       return sonarrMigration.start(body)
     },
     onSuccess: onStarted,
-    onError: (e) => toast.error(e instanceof ApiError ? e.message : t('importRadarr.startFailed')),
+    onError: (e) => toastError(e, t('importRadarr.startFailed')),
   })
 
   const usedTags = preview.tags.filter((tag) => tag.movies > 0)

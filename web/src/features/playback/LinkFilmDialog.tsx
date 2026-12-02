@@ -4,7 +4,7 @@ import { CheckIcon, LoaderIcon, SearchIcon, SparklesIcon } from 'lucide-react'
 import { cn } from 'cn'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
-import { ApiError, movies, playback, type LinkSuggestion, type MovieSummary, type PlaybackItemRef } from '@/api/client'
+import { movies, playback, type LinkSuggestion, type MovieSummary, type PlaybackItemRef } from '@/api/client'
 import { NullableIdSelect } from '@/components/IdSelect'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -12,6 +12,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Skeleton } from '@/components/ui/skeleton'
+import { toastError } from '@/lib/toastError'
 
 /** How many films the list shows: enough to pick from, short enough to scan. */
 const shownFilms = 30
@@ -79,7 +80,7 @@ function LinkFilmForm({ item, onClose, onLinked }: { item: PlaybackItemRef; onCl
       onClose()
       onLinked?.()
     },
-    onError: (e) => toast.error(e instanceof ApiError ? e.message : t('playback.link.failed')),
+    onError: (e) => toastError(e, t('playback.link.failed')),
   })
 
   return (

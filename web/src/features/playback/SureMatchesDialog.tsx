@@ -3,13 +3,14 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { ArrowRightIcon } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
-import { ApiError, playback, type SureMatch } from '@/api/client'
+import { playback, type SureMatch } from '@/api/client'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Skeleton } from '@/components/ui/skeleton'
 import { allChecked, checkedPairs } from './sureMatches'
+import { toastError } from '@/lib/toastError'
 
 /**
  * The films not linked whose film is sure, listed before anything is linked: each row, checked by default, says what
@@ -54,7 +55,7 @@ function SureMatchesForm({ onClose }: { onClose: () => void }) {
       })
       onClose()
     },
-    onError: (e) => toast.error(e instanceof ApiError ? e.message : t('playback.link.failed')),
+    onError: (e) => toastError(e, t('playback.link.failed')),
   })
 
   return (

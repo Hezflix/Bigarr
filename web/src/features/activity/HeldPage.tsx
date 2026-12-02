@@ -3,7 +3,7 @@ import { Link } from '@tanstack/react-router'
 import { DownloadIcon, XIcon } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
-import { ApiError, heldReleases, type HeldRelease } from '@/api/client'
+import { heldReleases, type HeldRelease } from '@/api/client'
 import { Poster } from '@/components/Poster'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -11,6 +11,7 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { formatAge, formatBytes, formatDateTime } from '@/i18n'
+import { toastError } from '@/lib/toastError'
 
 /** Releases RSS or a search matched on a show's alternative order only: Activity → Held for review. */
 export function HeldPage() {
@@ -51,7 +52,7 @@ function HeldReleasesTable({ releases, showSeries }: { releases: HeldRelease[]; 
     void queryClient.invalidateQueries({ queryKey: ['queue'] })
     void queryClient.invalidateQueries({ queryKey: ['health'] })
   }
-  const fail = (e: unknown) => toast.error(e instanceof ApiError ? e.message : t('held.failed'))
+  const fail = (e: unknown) => toastError(e, t('held.failed'))
   const grab = useMutation({
     mutationFn: (release: HeldRelease) => heldReleases.grab(release.id),
     onSuccess: (result, release) => {

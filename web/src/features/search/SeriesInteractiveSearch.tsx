@@ -4,7 +4,7 @@ import { cn } from 'cn'
 import { PencilLineIcon, SearchIcon } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
-import { ApiError, queue, search, series as seriesApi, type Series, type SeriesRelease, type SeriesVersion } from '@/api/client'
+import { queue, search, series as seriesApi, type Series, type SeriesRelease, type SeriesVersion } from '@/api/client'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -42,6 +42,8 @@ import { formatAge } from '@/i18n'
 import { type PendingSeriesGrab, SeriesGrabDialog } from './SeriesGrabDialog'
 import { OnDiskSize } from './OnDiskSize'
 import { directGrabEpisodeIds, pickableEpisodes, prefillEpisodeIds, scopeSizes, type SeriesSearchScope } from './seriesGrabScope'
+import { errorMessage } from '@/lib/errorMessage'
+import { toastError } from '@/lib/toastError'
 
 export type { SeriesSearchScope }
 
@@ -121,7 +123,7 @@ export function SeriesSearchDialog({ series, scope, onClose }: { series: Series;
       await query.refetch()
       setFlash(releaseKey(release))
     },
-    onError: (e) => toast.error(e instanceof ApiError ? e.message : t('search.grabFailed')),
+    onError: (e) => toastError(e, t('search.grabFailed')),
   })
 
   // The grab button sends a release to Bigarr's match right away, whatever the version's verdict: the row already shows
@@ -219,7 +221,7 @@ export function SeriesSearchDialog({ series, scope, onClose }: { series: Series;
 
         {query.error && (
           <Alert variant="destructive">
-            <AlertDescription>{query.error instanceof ApiError ? query.error.message : t('search.failed')}</AlertDescription>
+            <AlertDescription>{errorMessage(query.error, t('search.failed'))}</AlertDescription>
           </Alert>
         )}
 

@@ -6,7 +6,6 @@ import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 import { seriesFiles, type EpisodeFile, type Series, type UnmatchedEpisodeFile } from '@/api/client'
 import { episodeCode } from '@/lib/episodeCode'
-import { errorMessage } from '@/lib/errorMessage'
 import {
   AlertDialog,
   AlertDialogAction,
@@ -29,6 +28,8 @@ import { EpisodePicker } from '@/features/import/SeriesManualImportDialog'
 import { EditFileDialog } from '@/features/library/EditFileDialog'
 import { ProbeDialog } from '@/features/library/ProbeDialog'
 import { formatBytes, formatDate } from '@/i18n'
+import { errorMessage } from '@/lib/errorMessage'
+import { toastError } from '@/lib/toastError'
 
 /**
  * Rename a version's episode files to the current templates (Sonarr's preview rename): every file, or one season; the
@@ -52,7 +53,7 @@ export function RenameSeriesDialog({ series: s, versionId, onClose, onDone }: { 
       onDone()
       onClose()
     },
-    onError: (error) => toast.error(errorMessage(error, t('common.unexpectedError'))),
+    onError: (error) => toastError(error, t('common.unexpectedError')),
   })
 
   return (
@@ -145,7 +146,7 @@ export function EpisodeFileActions({ seriesId, file, onChanged }: { seriesId: nu
       setConfirm(false)
       onChanged()
     },
-    onError: (error) => toast.error(errorMessage(error, t('common.unexpectedError'))),
+    onError: (error) => toastError(error, t('common.unexpectedError')),
   })
 
   return (

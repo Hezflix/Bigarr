@@ -1,8 +1,7 @@
 import { useState } from 'react'
 import { useMutation, useQuery } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
-import { toast } from 'sonner'
-import { ApiError, movies, type VersionSelector } from '@/api/client'
+import { movies, type VersionSelector } from '@/api/client'
 import {
   AlertDialog,
   AlertDialogAction,
@@ -18,6 +17,8 @@ import { Checkbox } from '@/components/ui/checkbox'
 import { Label } from '@/components/ui/label'
 import { Skeleton } from '@/components/ui/skeleton'
 import { ResultList, type BulkItemResult } from './BulkResults'
+import { errorMessage } from '@/lib/errorMessage'
+import { toastError } from '@/lib/toastError'
 
 /** What a bulk delete answers, for films or series. */
 export type DeleteAnswer = { dryRun: boolean; recycleBin: string | null; results: BulkItemResult[] }
@@ -64,7 +65,7 @@ export function BulkDeleteDialog<R extends DeleteAnswer>({ open, onOpenChange, m
       onOpenChange(false)
       onDeleted(response)
     },
-    onError: (e) => toast.error(e instanceof ApiError ? e.message : t('common.unexpectedError')),
+    onError: (e) => toastError(e, t('common.unexpectedError')),
   })
 
   const summary = plan.data ? summarize(plan.data.results) : null
@@ -111,7 +112,7 @@ export function BulkDeleteDialog<R extends DeleteAnswer>({ open, onOpenChange, m
             )}
             {plan.error && (
               <Alert variant="destructive">
-                <AlertDescription>{plan.error instanceof ApiError ? plan.error.message : t('common.unexpectedError')}</AlertDescription>
+                <AlertDescription>{errorMessage(plan.error, t('common.unexpectedError'))}</AlertDescription>
               </Alert>
             )}
             {plan.data && summary && (

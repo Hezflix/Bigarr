@@ -27,7 +27,6 @@ import {
   profilesFor,
 } from '@/api/client'
 import { episodeCode } from '@/lib/episodeCode'
-import { errorMessage } from '@/lib/errorMessage'
 import { Poster } from '@/components/Poster'
 import {
   AlertDialog,
@@ -77,6 +76,8 @@ import { OrderUndoBanner, ReassignFileDialog, SeriesOrderDialog, orderLabel } fr
 import { useRecordRecent } from '@/features/palette/recent'
 import { usePaletteActions } from '@/features/palette/actions'
 import { readMediaInfo, versionActions } from '@/features/palette/pageActions'
+import { errorMessage } from '@/lib/errorMessage'
+import { toastError } from '@/lib/toastError'
 
 export function SeriesDetailPage() {
   const { t } = useTranslation()
@@ -116,7 +117,7 @@ export function SeriesDetailPage() {
   const rescan = useMutation({
     mutationFn: () => seriesApi.rescan(id),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ['seriesRescan', id] }),
-    onError: (error) => toast.error(errorMessage(error, t('common.unexpectedError'))),
+    onError: (error) => toastError(error, t('common.unexpectedError')),
   })
   const rescanState = rescanStatus.data?.state
   const rescanning = rescanState === 'running' || rescanState === 'queued'
@@ -133,7 +134,7 @@ export function SeriesDetailPage() {
       toast.success(t('seriesDetail.refreshed'))
       invalidate()
     },
-    onError: (error) => toast.error(errorMessage(error, t('common.unexpectedError'))),
+    onError: (error) => toastError(error, t('common.unexpectedError')),
   })
   const remove = useMutation({
     mutationFn: () => seriesApi.remove(id, deleteFiles),
@@ -181,7 +182,7 @@ export function SeriesDetailPage() {
                   toastEpisodeSearch(t, results)
                   void queryClient.invalidateQueries({ queryKey: ['queue'] })
                 },
-                (error) => toast.error(errorMessage(error, t('search.failed'))),
+                (error) => toastError(error, t('search.failed')),
               )
             }),
           },
@@ -395,12 +396,12 @@ function VersionBar({ series: s, version, onChoose, onChanged, onEdit }: { serie
   const toggle = useMutation({
     mutationFn: () => seriesApi.updateVersion(s.id, version.id, { monitored: !version.monitored }),
     onSuccess: onChanged,
-    onError: (error) => toast.error(errorMessage(error, t('common.unexpectedError'))),
+    onError: (error) => toastError(error, t('common.unexpectedError')),
   })
   const promote = useMutation({
     mutationFn: () => seriesApi.promote(s.id, version.id),
     onSuccess: onChanged,
-    onError: (error) => toast.error(errorMessage(error, t('common.unexpectedError'))),
+    onError: (error) => toastError(error, t('common.unexpectedError')),
   })
 
   return (
@@ -901,7 +902,7 @@ function SeasonBlock({ series: s, season, version, episodes, files, loading, sho
         ? seriesApi.setEpisodes(s.id, version.id, episodes.map((e) => e.id), !monitored)
         : seriesApi.setSeason(s.id, version.id, season.seasonNumber, !monitored),
     onSuccess: onChanged,
-    onError: (error) => toast.error(errorMessage(error, t('common.unexpectedError'))),
+    onError: (error) => toastError(error, t('common.unexpectedError')),
   })
 
   return (
@@ -1035,7 +1036,7 @@ function EpisodeTable({
       )
     },
     onSettled: onChanged,
-    onError: (error) => toast.error(errorMessage(error, t('common.unexpectedError'))),
+    onError: (error) => toastError(error, t('common.unexpectedError')),
   })
 
   const contextOf = (e: Episode) => ({ file: files.get(e.id), monitored: e.versions.find((v) => v.versionId === version.id)?.monitored ?? false })
@@ -1414,6 +1415,6 @@ async function searchMissingEpisodes(t: TFunction, seriesId: number, episodeIds?
     const result = await seriesWanted.search(targetIds)
     toast.success(t('wanted.queued', { count: result.queued }))
   } catch (error) {
-    toast.error(errorMessage(error, t('common.unexpectedError')))
+    toastError(error, t('common.unexpectedError'))
   }
 }

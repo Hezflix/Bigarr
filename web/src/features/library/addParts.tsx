@@ -1,7 +1,6 @@
 import type { FormEvent, ReactNode } from 'react'
 import { Loader2Icon } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
-import { ApiError } from '@/api/client'
 import { Poster } from '@/components/Poster'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
@@ -9,6 +8,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { IdSelect } from '@/components/IdSelect'
+import { errorMessage } from '@/lib/errorMessage'
 
 /** The pieces of the one add form (`TitleForm`): the dialog around it, labelled fields, the version name and the error line. */
 
@@ -116,7 +116,7 @@ export function AddError({ error }: { error: unknown }) {
   if (!error) return null
   return (
     <Alert variant="destructive">
-      <AlertDescription>{error instanceof ApiError ? error.message : t('common.unexpectedError')}</AlertDescription>
+      <AlertDescription>{errorMessage(error, t('common.unexpectedError'))}</AlertDescription>
     </Alert>
   )
 }

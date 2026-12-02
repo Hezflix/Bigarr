@@ -6,7 +6,6 @@ import { FilmIcon, LayersIcon, TvIcon, type LucideIcon } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 import {
-  ApiError,
   filmColonReplacements,
   mediaManagement,
   multiEpisodeStyles,
@@ -33,6 +32,8 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip
 import { useDebounced } from '@/hooks/useDebounced'
 import { useSchedulerEnabled } from '@/hooks/useSchedulerEnabled'
 import { dirtyScopes, firstScopeWithError, scopes, type Scope } from './mediaManagementTabs'
+import { errorMessage } from '@/lib/errorMessage'
+import { toastError } from '@/lib/toastError'
 
 
 const scopeIcons: Record<Scope, LucideIcon> = { films: FilmIcon, series: TvIcon, both: LayersIcon }
@@ -59,7 +60,7 @@ export function MediaManagementPage() {
       )}
       {error && (
         <Alert variant="destructive">
-          <AlertDescription>{error instanceof ApiError ? error.message : t('common.unexpectedError')}</AlertDescription>
+          <AlertDescription>{errorMessage(error, t('common.unexpectedError'))}</AlertDescription>
         </Alert>
       )}
       {query.data && seriesNaming.data && <MediaManagementForm film={query.data} series={seriesNaming.data} />}
@@ -341,12 +342,12 @@ function MediaManagementForm({ film, series }: { film: MediaManagement; series: 
       return saved
     },
     onSuccess: () => toast.success(t('mediaManagement.saved')),
-    onError: (e) => toast.error(e instanceof ApiError ? e.message : t('mediaManagement.saveFailed')),
+    onError: (e) => toastError(e, t('mediaManagement.saveFailed')),
   })
   const backfill = useMutation({
     mutationFn: mediaManagement.backfill,
     onSuccess: (result) => toast.success(t('mediaManagement.backfillDone', { count: result.probed, remaining: result.remaining })),
-    onError: (e) => toast.error(e instanceof ApiError ? e.message : t('common.unexpectedError')),
+    onError: (e) => toastError(e, t('common.unexpectedError')),
   })
 
   const fileErrors = filmPreview.data?.fileErrors ?? []

@@ -5,7 +5,7 @@ import { cn } from 'cn'
 import { ChevronDownIcon, FolderInputIcon, RefreshCwIcon, RotateCcwIcon, Trash2Icon, WifiIcon, WifiOffIcon } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
-import { ApiError, queue as queueApi, type Queue, type QueueEpisode, type QueueItem, type StatusMessage } from '@/api/client'
+import { queue as queueApi, type Queue, type QueueEpisode, type QueueItem, type StatusMessage } from '@/api/client'
 import { episodeCode } from '@/lib/episodeCode'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import {
@@ -30,6 +30,8 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip
 import { ManualImportDialog } from '@/features/import/ManualImportDialog'
 import { SeriesManualImportDialog } from '@/features/import/SeriesManualImportDialog'
 import { formatBytes, formatDateTime } from '@/i18n'
+import { errorMessage } from '@/lib/errorMessage'
+import { toastError } from '@/lib/toastError'
 
 const statusStyles: Record<QueueItem['status'], string> = {
   downloading: 'border-blue-600/30 bg-blue-500/15 text-blue-700 dark:border-blue-400/30 dark:text-blue-300',
@@ -121,13 +123,13 @@ export function QueuePage() {
       toast.success(t('queue.importQueued'))
       await queryClient.invalidateQueries({ queryKey: ['queue'] })
     },
-    onError: (e) => toast.error(e instanceof ApiError ? e.message : t('queue.retryImportFailed')),
+    onError: (e) => toastError(e, t('queue.retryImportFailed')),
   })
 
   const refresh = useMutation({
     mutationFn: queueApi.refresh,
     onSuccess: (snapshot) => queryClient.setQueryData(['queue'], snapshot),
-    onError: (e) => toast.error(e instanceof ApiError ? e.message : t('queue.refreshFailed')),
+    onError: (e) => toastError(e, t('queue.refreshFailed')),
   })
 
   const q = query.data
@@ -202,7 +204,7 @@ export function QueuePage() {
 
       {query.error && (
         <Alert variant="destructive">
-          <AlertDescription>{query.error instanceof ApiError ? query.error.message : t('common.unexpectedError')}</AlertDescription>
+          <AlertDescription>{errorMessage(query.error, t('common.unexpectedError'))}</AlertDescription>
         </Alert>
       )}
 
@@ -409,7 +411,7 @@ function RemoveDialog({ item, onClose }: { item: QueueItem; onClose: () => void 
       if (item.movieId) await queryClient.invalidateQueries({ queryKey: ['movie', item.movieId] })
       await queryClient.invalidateQueries({ queryKey: ['movies'] })
     },
-    onError: (e) => toast.error(e instanceof ApiError ? e.message : t('queue.removeFailed')),
+    onError: (e) => toastError(e, t('queue.removeFailed')),
   })
 
   return (

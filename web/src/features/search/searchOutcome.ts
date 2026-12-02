@@ -1,6 +1,7 @@
 import type { TFunction } from 'i18next'
 import { toast } from 'sonner'
-import { ApiError, type AutomaticSearchResult } from '@/api/client'
+import type { AutomaticSearchResult } from '@/api/client'
+import { toastError } from '@/lib/toastError'
 
 /** One toast per version: the release grabbed, or why nothing was. */
 export function toastSearchResults(t: TFunction, results: AutomaticSearchResult[]) {
@@ -30,5 +31,5 @@ export function toastSearchResults(t: TFunction, results: AutomaticSearchResult[
 }
 
 export function toastSearchError(t: TFunction, error: unknown) {
-  toast.error(error instanceof ApiError ? error.message : t('search.failed'))
+  toastError(error, t('search.failed'))
 }

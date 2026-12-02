@@ -5,7 +5,6 @@ import { ChevronDownIcon, XIcon } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 import {
-  ApiError,
   series as seriesApi,
   seriesFiles,
   type Episode,
@@ -28,6 +27,7 @@ import { titleFromFileName } from '@/features/import/titleGuess'
 import { VersionSelect } from '@/features/import/VersionSelect'
 import { ImportFileCell, ImportFooter, ImportListingState, ImportPathForm, ImportQualityCell, ImportReleaseGroupCell, type TransferChoice, useBottomHold, useImportProgress } from '@/features/import/manualImportParts'
 import { ReasonList } from '@/features/search/ReasonsDisplay'
+import { toastError } from '@/lib/toastError'
 
 /** `selected`: the row is ticked; it is imported once it also has a version and episodes. */
 type Selection = { selected: boolean; seriesId: number | null; versionId: number | null; episodeIds: number[]; qualityId: number; extras: string[]; releaseGroup: string | null }
@@ -141,7 +141,7 @@ export function SeriesManualImportDialog({ grabId, path: initialPath, seriesId, 
     },
     onError: (e) => {
       counter.end()
-      toast.error(e instanceof ApiError ? e.message : t('manualImport.importFailed'))
+      toastError(e, t('manualImport.importFailed'))
     },
   })
 

@@ -5,7 +5,7 @@ import { CheckIcon, Loader2Icon } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { PathPicker } from '@/components/PathPicker'
 import { QualitySelect } from '@/components/QualitySelect'
-import { ApiError, type ManualImportExtra, manualImport, type TransferMode, transferModes } from '@/api/client'
+import { type ManualImportExtra, manualImport, type TransferMode, transferModes } from '@/api/client'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -19,6 +19,7 @@ import { TableCell } from '@/components/ui/table'
 import { extraSummary } from '@/features/import/extraFiles'
 import { isApplePlatform, isImportShortcut, isPathShortcut } from '@/features/palette/keys'
 import { formatBytes } from '@/i18n'
+import { errorMessage } from '@/lib/errorMessage'
 
 /** What the film and series manual imports share: everything about the file itself, nothing about what it is matched to. */
 
@@ -77,7 +78,7 @@ export function ImportListingState({ fetching, error, empty }: { fetching: boole
 
       {!!error && (
         <Alert variant="destructive">
-          <AlertDescription>{error instanceof ApiError ? error.message : t('manualImport.loadFailed')}</AlertDescription>
+          <AlertDescription>{errorMessage(error, t('manualImport.loadFailed'))}</AlertDescription>
         </Alert>
       )}
 

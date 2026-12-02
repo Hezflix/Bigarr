@@ -23,6 +23,7 @@ import { Label } from '@/components/ui/label'
 import { formatDateTime } from '@/i18n'
 import { runExternalSignIn } from '../auth/externalSignIn'
 import { externalSignInMessage } from '../auth/externalSignInMessage'
+import { toastError } from '@/lib/toastError'
 
 /** How people sign in: the password always, an outside account (Plex) beside it once linked and turned on. */
 export function SecurityPage() {
@@ -59,7 +60,7 @@ function ProviderCard({ provider }: { provider: ExternalLoginSettings }) {
   const toggle = useMutation({
     mutationFn: (enabled: boolean) => externalLogin.setEnabled(provider.key, enabled),
     onSuccess: refresh,
-    onError: (e) => toast.error(e instanceof ApiError ? e.message : t('common.unexpectedError')),
+    onError: (e) => toastError(e, t('common.unexpectedError')),
   })
   const link = useMutation({
     mutationFn: () => runExternalSignIn(() => externalLogin.startLink(provider.key)),
@@ -78,7 +79,7 @@ function ProviderCard({ provider }: { provider: ExternalLoginSettings }) {
       setConfirmUnlink(false)
       await refresh()
     },
-    onError: (e) => toast.error(e instanceof ApiError ? e.message : t('common.unexpectedError')),
+    onError: (e) => toastError(e, t('common.unexpectedError')),
   })
 
   const linked = provider.link

@@ -4,7 +4,7 @@ import { FlaskConicalIcon, PencilIcon, PlusIcon, Trash2Icon } from 'lucide-react
 import type { TFunction } from 'i18next'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
-import { ApiError, downloadClients, KEY_MASK, type DownloadClient, type DownloadClientImplementation, type DownloadClientRequest, type DownloadClientTestResult } from '@/api/client'
+import { downloadClients, KEY_MASK, type DownloadClient, type DownloadClientImplementation, type DownloadClientRequest, type DownloadClientTestResult } from '@/api/client'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import {
   AlertDialog,
@@ -25,6 +25,8 @@ import { Label } from '@/components/ui/label'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
+import { errorMessage } from '@/lib/errorMessage'
+import { toastError } from '@/lib/toastError'
 
 const implementations: DownloadClientImplementation[] = ['qBittorrent', 'mock']
 
@@ -72,7 +74,6 @@ export function DownloadClientsPage() {
   const [editing, setEditing] = useState<DownloadClient | 'new' | null>(null)
   const [pendingRemove, setPendingRemove] = useState<DownloadClient | null>(null)
   const invalidate = () => queryClient.invalidateQueries({ queryKey: ['downloadClients'] })
-  const fail = (e: unknown, fallback: string) => toast.error(e instanceof ApiError ? e.message : fallback)
 
   const remove = useMutation({
     mutationFn: (id: number) => downloadClients.remove(id),
@@ -82,13 +83,13 @@ export function DownloadClientsPage() {
     },
     onError: (e) => {
       setPendingRemove(null)
-      fail(e, t('downloadClients.removeFailed'))
+      toastError(e, t('downloadClients.removeFailed'))
     },
   })
   const test = useMutation({
     mutationFn: (id: number) => downloadClients.testSaved(id),
     onSuccess: (result) => toast.success(testSummary(t, result)),
-    onError: (e) => fail(e, t('downloadClients.testFailed')),
+    onError: (e) => toastError(e, t('downloadClients.testFailed')),
   })
 
   return (
@@ -263,7 +264,7 @@ function DownloadClientDialog({ client, onClose, onSaved }: { client: DownloadCl
   const test = useMutation({
     mutationFn: () => downloadClients.test(payload(), client?.id),
     onSuccess: (result) => toast.success(testSummary(t, result)),
-    onError: (e) => toast.error(e instanceof ApiError ? e.message : t('downloadClients.testFailed')),
+    onError: (e) => toastError(e, t('downloadClients.testFailed')),
   })
 
   const submit = (e: FormEvent) => {
@@ -368,7 +369,7 @@ function DownloadClientDialog({ client, onClose, onSaved }: { client: DownloadCl
 
           {save.error && (
             <Alert variant="destructive" className="mb-4">
-              <AlertDescription>{save.error instanceof ApiError ? save.error.message : t('common.unexpectedError')}</AlertDescription>
+              <AlertDescription>{errorMessage(save.error, t('common.unexpectedError'))}</AlertDescription>
             </Alert>
           )}
 

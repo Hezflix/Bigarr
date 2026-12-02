@@ -6,7 +6,7 @@ import type { TFunction } from 'i18next'
 import { useTranslation } from 'react-i18next'
 import { formatTime } from '@/i18n'
 import { toast } from 'sonner'
-import { ApiError, indexers, KEY_MASK, type Indexer, type IndexerImplementation, type IndexerRequest, type IndexerTestResult } from '@/api/client'
+import { indexers, KEY_MASK, type Indexer, type IndexerImplementation, type IndexerRequest, type IndexerTestResult } from '@/api/client'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import {
   AlertDialog,
@@ -28,6 +28,8 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { sameDestination } from '@/lib/address'
+import { errorMessage } from '@/lib/errorMessage'
+import { toastError } from '@/lib/toastError'
 
 const DEFAULT_CATEGORIES = [2000, 2010, 2020, 2030, 2040, 2045, 2050, 2060, 2070, 2080]
 
@@ -94,7 +96,6 @@ export function IndexersSettingsPage() {
   const [editing, setEditing] = useState<Indexer | 'new' | null>(null)
   const [pendingRemove, setPendingRemove] = useState<Indexer | null>(null)
   const invalidate = () => queryClient.invalidateQueries({ queryKey: ['indexers'] })
-  const fail = (e: unknown, fallback: string) => toast.error(e instanceof ApiError ? e.message : fallback)
 
   const remove = useMutation({
     mutationFn: (id: number) => indexers.remove(id),
@@ -104,7 +105,7 @@ export function IndexersSettingsPage() {
     },
     onError: (e) => {
       setPendingRemove(null)
-      fail(e, t('indexers.removeFailed'))
+      toastError(e, t('indexers.removeFailed'))
     },
   })
   const test = useMutation({
@@ -114,7 +115,7 @@ export function IndexersSettingsPage() {
       void invalidate()
     },
     onError: (e) => {
-      fail(e, t('indexers.testFailed'))
+      toastError(e, t('indexers.testFailed'))
       void invalidate()
     },
   })
@@ -337,7 +338,7 @@ function IndexerDialog({ indexer, onClose, onSaved }: { indexer: Indexer | null;
       if (!tvCategories.trim() && result.tvCategories?.length) setTvCategories(result.tvCategories.join(', '))
       if (!animeCategories.trim() && result.animeCategories?.length) setAnimeCategories(result.animeCategories.join(', '))
     },
-    onError: (e) => toast.error(e instanceof ApiError ? e.message : t('indexers.testFailed')),
+    onError: (e) => toastError(e, t('indexers.testFailed')),
   })
 
   const submit = (e: FormEvent) => {
@@ -525,7 +526,7 @@ function IndexerDialog({ indexer, onClose, onSaved }: { indexer: Indexer | null;
 
           {save.error && (
             <Alert variant="destructive" className="mb-4">
-              <AlertDescription>{save.error instanceof ApiError ? save.error.message : t('common.unexpectedError')}</AlertDescription>
+              <AlertDescription>{errorMessage(save.error, t('common.unexpectedError'))}</AlertDescription>
             </Alert>
           )}
 

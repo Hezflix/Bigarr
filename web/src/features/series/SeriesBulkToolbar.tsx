@@ -2,9 +2,7 @@ import { useMemo, useState } from 'react'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { ChevronDownIcon, EyeIcon, EyeOffIcon, Trash2Icon } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
-import { toast } from 'sonner'
 import {
-  ApiError,
   series as seriesApi,
   type NewItemMonitoring,
   type QualityProfile,
@@ -21,6 +19,7 @@ import type { BulkReport } from '@/features/library/BulkResults'
 import { BulkBar, TagsPopover, useTargetPhrase } from '@/features/library/BulkToolbar'
 import { targetVersions, type VersionName } from '@/features/library/core'
 import type { SeriesRow } from './seriesView'
+import { toastError } from '@/lib/toastError'
 
 const newItemOptions: NewItemMonitoring[] = ['all', 'none']
 
@@ -59,7 +58,7 @@ export function SeriesBulkToolbar({ library, shown, filtered, selected, onSelect
     void queryClient.invalidateQueries({ queryKey: ['series'] })
     void queryClient.invalidateQueries({ queryKey: ['seriesDetail'] })
   }
-  const onError = (e: Error) => toast.error(e instanceof ApiError ? e.message : t('bulk.failed'))
+  const onError = (e: Error) => toastError(e, t('bulk.failed'))
 
   const update = useMutation({
     mutationFn: ({ body }: { body: Omit<SeriesBulkUpdateRequest, 'seriesIds' | 'versions'>; action: string }) => seriesApi.bulkUpdate({ seriesIds: ids, versions: target, ...body }),
