@@ -335,7 +335,7 @@ public sealed class SeriesImportService(
             languages,
             mediaInfo,
             userChose: plan.Grab?.LanguagesOverride is { Count: > 0 },
-            multi: Bigarr.Parsing.Episodes.Parser.HasMultipleLanguages(plan.ReleaseTitle) || Bigarr.Parsing.Episodes.Parser.HasMultipleLanguages(source.Name));
+            multi: SaysMulti(plan, source.Name));
 
         if (languages.Count == 0 && ImportService.OriginalLanguageName(series.OriginalLanguage) is { } original)
         {
@@ -881,6 +881,13 @@ public sealed class SeriesImportService(
     /// A file's languages: those the user gave at grab time (an override from the interactive search), else the file
     /// name's, else the release title's.
     /// </summary>
+    /// <summary>
+    /// Whether the file's release says MULTI: the file's own name, the title the plan carries, or the grab's release
+    /// name, since a pack's files carry their own names (often without the pack's MULTI).
+    /// </summary>
+    public static bool SaysMulti(SeriesImportPlan plan, string fileName) =>
+        new[] { plan.ReleaseTitle, fileName, plan.Grab?.ReleaseTitle }.Any(n => n is not null && Bigarr.Parsing.Episodes.Parser.HasMultipleLanguages(n));
+
     public static List<string> LanguagesFor(Grab? grab, ParsedEpisodeInfo? file, ParsedEpisodeInfo? release) =>
         grab?.LanguagesOverride is { Count: > 0 } chosen ? [.. chosen]
         : LanguagesOf(file) is { Count: > 0 } fileLanguages ? fileLanguages

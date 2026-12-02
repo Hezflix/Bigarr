@@ -259,13 +259,19 @@ public sealed class MediaBackfillTests : IDisposable
         var reader = new FakeMediaInfoReader();
         reader.AudioLanguages.AddRange(["French", "English"]);
         using var factory = new BackfillApiFactory(clock, reader);
-        var (seriesId, _) = await SeedSeriesAsync(factory, 2);
+        var (seriesId, _) = await SeedSeriesAsync(factory, 3);
         using (var scope = factory.Services.CreateScope())
         {
             var db = scope.ServiceProvider.GetRequiredService<BigarrDbContext>();
             var seeded = await db.EpisodeFiles.OrderBy(f => f.Id).ToListAsync();
             (seeded[0].OriginalReleaseTitle, seeded[0].Languages) = ("Read.Show.S01E01.MULTi.1080p.WEB.H264-GRP", ["French"]);
             (seeded[1].OriginalReleaseTitle, seeded[1].Languages) = ("Read.Show.S01E02.1080p.WEB.H264-GRP", ["Japanese"]);
+
+            // A pack's file: its own name has no MULTi, the pack's release name has.
+            var pack = new Bigarr.Domain.Acquisition.Grab { ReleaseTitle = "Read.Show.2010.S01.COMPLETE.MULTi.VFF.1080p.WEBRip.x265-KFL" };
+            db.Grabs.Add(pack);
+            await db.SaveChangesAsync();
+            (seeded[2].OriginalReleaseTitle, seeded[2].Languages, seeded[2].GrabId) = ("Read.Show.S01E03.1080p.WEBRip.x265-KFL", ["French"], pack.Id);
             await db.SaveChangesAsync();
         }
 
@@ -278,6 +284,7 @@ public sealed class MediaBackfillTests : IDisposable
             var read = await db.EpisodeFiles.AsNoTracking().OrderBy(f => f.Id).Select(f => f.Languages).ToListAsync();
             Assert.Equal(["French", "English"], read[0]);
             Assert.Equal(["Japanese"], read[1]); // languages already there and no MULTI: left as they are
+            Assert.Equal(["French", "English"], read[2]); // the pack it came from says MULTi
         }
     }
 
