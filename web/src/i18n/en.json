@@ -63,6 +63,10 @@
     "unexpectedError": "Unexpected error, please try again.",
     "subtitle": "Sign in to manage your library."
   },
+  "alsoKnownAs": {
+    "summary_one": "Also known as ({{count}})",
+    "summary_other": "Also known as ({{count}})"
+  },
   "common": {
     "loading": "Loading…",
     "cancel": "Cancel",
