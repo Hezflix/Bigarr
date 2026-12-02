@@ -6,6 +6,7 @@ import { useTranslation } from 'react-i18next'
 import { playback, type MediaItemKind, type Play, type PlaySortKey, type StreamDecision } from '@/api/client'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
+import { Pager } from '@/components/Pager'
 import { Input } from '@/components/ui/input'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Skeleton } from '@/components/ui/skeleton'
@@ -198,15 +199,7 @@ export function PlaysPage() {
       {data && data.records.length > 0 && (
         <>
           <PlaysTable plays={data.records} sort={sort} onSort={onSort} onSelect={setSelected} />
-          <div className="flex items-center justify-end gap-2 text-sm text-muted-foreground">
-            <span className="tabular-nums">{t('playback.pageOf', { page, pages, total: data.totalRecords })}</span>
-            <Button variant="outline" size="sm" disabled={page <= 1} onClick={() => setPage(page - 1)}>
-              {t('playback.previous')}
-            </Button>
-            <Button variant="outline" size="sm" disabled={page >= pages} onClick={() => setPage(page + 1)}>
-              {t('playback.next')}
-            </Button>
-          </div>
+          <Pager always labelFirst page={page} pages={pages} onPage={setPage} label={t('playback.pageOf', { page, pages, total: data.totalRecords })} />
         </>
       )}
       <PlayDetailDialog play={selected} onClose={() => setSelected(null)} />

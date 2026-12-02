@@ -9,6 +9,7 @@ import { toast } from 'sonner'
 import { ApiError, auth, canManageRequests, type ForwardStatus, isAdmin, type MediaRequest, type RequestMediaType, requests } from '@/api/client'
 import { Poster } from '@/components/Poster'
 import { Button } from '@/components/ui/button'
+import { Pager } from '@/components/Pager'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Skeleton } from '@/components/ui/skeleton'
 import { formatDateTime } from '@/i18n'
@@ -99,17 +100,7 @@ export function RequestsPage() {
         </ul>
       )}
 
-      {pages > 1 && (
-        <div className="flex items-center justify-between gap-2 text-sm">
-          <Button variant="outline" size="sm" disabled={page <= 1} onClick={() => navigate({ to: '/requests', search: { ...search, page: page - 1 } })}>
-            {t('common.previous')}
-          </Button>
-          <span className="text-muted-foreground">{t('common.page', { page, pages })}</span>
-          <Button variant="outline" size="sm" disabled={page >= pages} onClick={() => navigate({ to: '/requests', search: { ...search, page: page + 1 } })}>
-            {t('common.next')}
-          </Button>
-        </div>
-      )}
+      <Pager className="justify-between" page={page} pages={pages} onPage={(next) => navigate({ to: '/requests', search: { ...search, page: next } })} />
 
       {approving && <ApproveDialog request={approving} onClose={() => setApproving(null)} />}
       {declining && <DeclineDialog request={declining} onClose={() => setDeclining(null)} />}

@@ -4,6 +4,7 @@ import type { WantedFilter } from '@/api/client'
 import { Poster } from '@/components/Poster'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
+import { Pager } from '@/components/Pager'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
@@ -60,7 +61,7 @@ export function WantedFrame({
   filter: WantedFilterChoice
   onFilter: (filter: WantedFilterChoice) => void
   page: number
-  onPage: (update: (page: number) => number) => void
+  onPage: (page: number) => void
   /** Undefined until the first page has loaded. */
   total: number | undefined
   loading: boolean
@@ -123,17 +124,7 @@ export function WantedFrame({
               <TableBody>{children}</TableBody>
             </Table>
           </div>
-          {pages > 1 && (
-            <div className="flex items-center justify-end gap-2 text-sm">
-              <Button type="button" variant="outline" size="sm" onClick={() => onPage((p) => Math.max(1, p - 1))} disabled={page <= 1}>
-                {t('common.previous')}
-              </Button>
-              <span className="text-muted-foreground">{t('common.page', { page, pages })}</span>
-              <Button type="button" variant="outline" size="sm" onClick={() => onPage((p) => Math.min(pages, p + 1))} disabled={page >= pages}>
-                {t('common.next')}
-              </Button>
-            </div>
-          )}
+          <Pager page={page} pages={pages} onPage={onPage} />
         </>
       )}
     </>

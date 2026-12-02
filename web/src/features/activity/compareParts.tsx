@@ -2,7 +2,6 @@ import { useState } from 'react'
 import { cn } from 'cn'
 import { useTranslation } from 'react-i18next'
 import { Badge } from '@/components/ui/badge'
-import { Button } from '@/components/ui/button'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 
@@ -181,23 +180,6 @@ export function CompareByVersion<O extends string>({
           ))}
         </TableBody>
       </Table>
-    </div>
-  )
-}
-
-/** Previous, "page 2 of 5", next; nothing while everything fits on one page. */
-export function ComparePager({ page, pages, onPage }: { page: number; pages: number; onPage: (page: number) => void }) {
-  const { t } = useTranslation()
-  if (pages <= 1) return null
-  return (
-    <div className="flex items-center gap-2">
-      <Button type="button" variant="outline" size="sm" onClick={() => onPage(Math.max(1, page - 1))} disabled={page <= 1}>
-        {t('compare.previous')}
-      </Button>
-      <span className="text-sm text-muted-foreground tabular-nums">{t('compare.page', { page, pages })}</span>
-      <Button type="button" variant="outline" size="sm" onClick={() => onPage(Math.min(pages, page + 1))} disabled={page >= pages}>
-        {t('compare.next')}
-      </Button>
     </div>
   )
 }

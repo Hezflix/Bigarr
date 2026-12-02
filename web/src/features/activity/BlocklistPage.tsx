@@ -8,6 +8,7 @@ import { ApiError, blocklist } from '@/api/client'
 import { Poster } from '@/components/Poster'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
+import { Pager } from '@/components/Pager'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
@@ -157,17 +158,7 @@ export function BlocklistPage() {
               </TableBody>
             </Table>
           </div>
-          {pages > 1 && (
-            <div className="flex items-center justify-end gap-2 text-sm">
-              <Button type="button" variant="outline" size="sm" onClick={() => setPage((p) => Math.max(1, p - 1))} disabled={page <= 1}>
-                {t('common.previous')}
-              </Button>
-              <span className="text-muted-foreground">{t('common.page', { page, pages })}</span>
-              <Button type="button" variant="outline" size="sm" onClick={() => setPage((p) => Math.min(pages, p + 1))} disabled={page >= pages}>
-                {t('common.next')}
-              </Button>
-            </div>
-          )}
+          <Pager page={page} pages={pages} onPage={setPage} />
         </>
       )}
     </>

@@ -12,7 +12,8 @@ import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { compareAgreement } from '@/features/activity/compareModel'
-import { CompareByVersion, comparePageSize, ComparePager, ComparePeriodSelect, CompareSummary, CompareVersionSelect, CompareWindowSelect, useComparePage } from '@/features/activity/compareParts'
+import { Pager } from '@/components/Pager'
+import { CompareByVersion, comparePageSize, ComparePeriodSelect, CompareSummary, CompareVersionSelect, CompareWindowSelect, useComparePage } from '@/features/activity/compareParts'
 import { formatGap, TimingNote } from '@/features/activity/TimingNote'
 import { ReasonList } from '@/features/search/ReasonsDisplay'
 import { approvedStyle } from '@/features/search/releaseTable'
@@ -113,7 +114,7 @@ export function SonarrComparePage() {
           ) : (
             <SeriesCompareTable rows={data.rows} />
           )}
-          <ComparePager page={page} pages={pages} onPage={setPage} />
+          <Pager className="justify-start" page={page} pages={pages} onPage={setPage} />
         </>
       )}
     </>
