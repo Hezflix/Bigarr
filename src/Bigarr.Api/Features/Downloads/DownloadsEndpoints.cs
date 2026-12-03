@@ -1,5 +1,6 @@
 using Bigarr.Api.Infrastructure.Auth;
 using Bigarr.Api.Infrastructure.Downloads.Mock;
+using Bigarr.Api.Infrastructure.Events;
 using Microsoft.AspNetCore.Http.HttpResults;
 
 namespace Bigarr.Api.Features.Downloads;
@@ -93,7 +94,8 @@ public static class DownloadsEndpoints
         group.MapPost("/refresh", async Task<Ok<QueueResponse>> (QueuePoller poller, CancellationToken ct) => TypedResults.Ok(await poller.PollAsync(ct)));
 
         // text/event-stream: the current snapshot first, then one event per poll.
-        group.MapGet("/events", (QueueState state, CancellationToken ct) => TypedResults.ServerSentEvents(state.SubscribeAsync(ct), eventType: "queue"));
+        group.MapGet("/events", (QueueState state, IHostApplicationLifetime lifetime, CancellationToken ct) =>
+            TypedResults.ServerSentEvents(ServerSentEventStreams.UntilAppStops(state.SubscribeAsync, lifetime, ct), eventType: "queue"));
 
         group.MapDelete("/{grabId:int}", async Task<Results<NoContent, ProblemHttpResult>> (
             int grabId, bool removeFromClient, bool deleteFiles, bool blocklist, QueueService queue, CancellationToken ct) =>
