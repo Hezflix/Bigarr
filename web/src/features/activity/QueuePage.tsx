@@ -7,6 +7,7 @@ import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 import { queue as queueApi, type Queue, type QueueEpisode, type QueueItem, type StatusMessage } from '@/api/client'
 import { episodeCode } from '@/lib/episodeCode'
+import { ErrorAlert } from '@/components/ErrorAlert'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import {
   AlertDialog,
@@ -30,7 +31,6 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip
 import { ManualImportDialog } from '@/features/import/ManualImportDialog'
 import { SeriesManualImportDialog } from '@/features/import/SeriesManualImportDialog'
 import { formatBytes, formatDateTime } from '@/i18n'
-import { errorMessage } from '@/lib/errorMessage'
 import { toastError } from '@/lib/toastError'
 
 const statusStyles: Record<QueueItem['status'], string> = {
@@ -202,11 +202,7 @@ export function QueuePage() {
         </div>
       )}
 
-      {query.error && (
-        <Alert variant="destructive">
-          <AlertDescription>{errorMessage(query.error, t('common.unexpectedError'))}</AlertDescription>
-        </Alert>
-      )}
+      <ErrorAlert error={query.error} />
 
       {q && q.items.length === 0 && (
         <p className="text-sm text-muted-foreground" data-testid="queue-empty">

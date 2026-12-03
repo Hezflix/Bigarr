@@ -6,8 +6,8 @@ import { useTranslation } from 'react-i18next'
 import { formatDateTime } from '@/i18n'
 import { toast } from 'sonner'
 import { KEY_MASK, mediaServers, type MediaServer, type MediaServerKind, type MediaServerRequest, type MediaServerTestResult } from '@/api/client'
+import { ErrorAlert } from '@/components/ErrorAlert'
 import { ConfirmDialog } from '@/components/ConfirmDialog'
-import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
@@ -19,7 +19,6 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { PlayRulesCard } from '@/features/playback/PlayRulesCard'
 import { sameDestination } from '@/lib/address'
-import { errorMessage } from '@/lib/errorMessage'
 import { toastError } from '@/lib/toastError'
 
 const kinds: MediaServerKind[] = ['plex', 'jellyfin', 'emby']
@@ -354,11 +353,7 @@ function MediaServerDialog({ server, onClose, onSaved }: { server: MediaServer |
             </div>
           </div>
 
-          {save.error && (
-            <Alert variant="destructive" className="mb-4">
-              <AlertDescription>{errorMessage(save.error, t('common.unexpectedError'))}</AlertDescription>
-            </Alert>
-          )}
+          <ErrorAlert error={save.error} className="mb-4" />
 
           <DialogFooter className="items-center sm:justify-between">
             <Button type="button" variant="outline" onClick={() => test.mutate()} disabled={test.isPending || !canSubmit} data-testid="media-server-test">

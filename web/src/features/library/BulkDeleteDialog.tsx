@@ -12,12 +12,11 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from '@/components/ui/alert-dialog'
-import { Alert, AlertDescription } from '@/components/ui/alert'
+import { ErrorAlert } from '@/components/ErrorAlert'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Label } from '@/components/ui/label'
 import { Skeleton } from '@/components/ui/skeleton'
 import { ResultList, type BulkItemResult } from './BulkResults'
-import { errorMessage } from '@/lib/errorMessage'
 import { toastError } from '@/lib/toastError'
 
 /** What a bulk delete answers, for films or series. */
@@ -110,11 +109,7 @@ export function BulkDeleteDialog<R extends DeleteAnswer>({ open, onOpenChange, m
                 <Skeleton className="h-4 w-1/2" />
               </div>
             )}
-            {plan.error && (
-              <Alert variant="destructive">
-                <AlertDescription>{errorMessage(plan.error, t('common.unexpectedError'))}</AlertDescription>
-              </Alert>
-            )}
+            <ErrorAlert error={plan.error} />
             {plan.data && summary && (
               <ul className="flex list-disc flex-col gap-1 pl-4 marker:text-muted-foreground">
                 {summary.versions === 0 && <li>{t('bulk.delete.nothing')}</li>}

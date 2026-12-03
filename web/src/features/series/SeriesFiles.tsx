@@ -6,8 +6,8 @@ import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 import { seriesFiles, type EpisodeFile, type Series, type UnmatchedEpisodeFile } from '@/api/client'
 import { episodeCode } from '@/lib/episodeCode'
+import { ErrorAlert } from '@/components/ErrorAlert'
 import { ConfirmDialog } from '@/components/ConfirmDialog'
-import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
@@ -19,7 +19,6 @@ import { EpisodePicker } from '@/features/import/SeriesManualImportDialog'
 import { EditFileDialog } from '@/features/library/EditFileDialog'
 import { ProbeDialog } from '@/features/library/ProbeDialog'
 import { formatBytes, formatDate } from '@/i18n'
-import { errorMessage } from '@/lib/errorMessage'
 import { toastError } from '@/lib/toastError'
 
 /**
@@ -241,11 +240,7 @@ export function EpisodeFileDetails({ seriesId, fileId }: { seriesId: number; fil
   return (
     <>
       {detail.isPending && <Skeleton className="h-40 w-full" />}
-      {detail.error && (
-        <Alert variant="destructive">
-          <AlertDescription>{errorMessage(detail.error, t('common.unexpectedError'))}</AlertDescription>
-        </Alert>
-      )}
+      <ErrorAlert error={detail.error} />
       {f && (
         <dl className="grid grid-cols-[8rem_1fr] gap-x-3 gap-y-1.5 text-sm">
           {rows
@@ -327,11 +322,7 @@ export function AssignUnmatchedDialog({ seriesId, file, onClose, onDone }: { ser
               <span className="text-xs text-muted-foreground">{t('seriesFiles.assignReplaceHint')}</span>
             </span>
           </label>
-          {assign.error && (
-            <Alert variant="destructive">
-              <AlertDescription>{errorMessage(assign.error, t('common.unexpectedError'))}</AlertDescription>
-            </Alert>
-          )}
+          <ErrorAlert error={assign.error} />
         </div>
         <DialogFooter>
           <Button type="button" variant="ghost" onClick={onClose}>

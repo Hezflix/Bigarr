@@ -5,7 +5,7 @@ import { PencilLineIcon, SearchIcon } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 import { queue, search, series as seriesApi, type Series, type SeriesRelease, type SeriesVersion } from '@/api/client'
-import { Alert, AlertDescription } from '@/components/ui/alert'
+import { ErrorAlert } from '@/components/ErrorAlert'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
@@ -42,7 +42,6 @@ import { formatAge } from '@/i18n'
 import { type PendingSeriesGrab, SeriesGrabDialog } from './SeriesGrabDialog'
 import { OnDiskSize } from './OnDiskSize'
 import { directGrabEpisodeIds, pickableEpisodes, prefillEpisodeIds, scopeSizes, type SeriesSearchScope } from './seriesGrabScope'
-import { errorMessage } from '@/lib/errorMessage'
 import { toastError } from '@/lib/toastError'
 
 export type { SeriesSearchScope }
@@ -219,11 +218,7 @@ export function SeriesSearchDialog({ series, scope, onClose }: { series: Series;
 
         {(query.isFetching || submitted === null) && !data && <SearchSkeleton />}
 
-        {query.error && (
-          <Alert variant="destructive">
-            <AlertDescription>{errorMessage(query.error, t('search.failed'))}</AlertDescription>
-          </Alert>
-        )}
+        <ErrorAlert error={query.error} fallback={t('search.failed')} />
 
         {data && <IndexerErrors errors={data.indexerErrors} />}
 

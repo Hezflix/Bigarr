@@ -4,6 +4,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link, useNavigate, useParams } from '@tanstack/react-router'
 import { cn } from 'cn'
 import { BookmarkIcon, ChevronRightIcon, ClapperboardIcon, Columns3Icon, Link2Icon, FilePenLineIcon, FileVideoIcon, FilterIcon, FolderInputIcon, FolderSearchIcon, ListChecksIcon, ListOrderedIcon, PencilIcon, PlusIcon, RefreshCwIcon, StarIcon, TextSearchIcon, Trash2Icon, WrenchIcon, ZapIcon } from 'lucide-react'
+import { ErrorAlert } from '@/components/ErrorAlert'
 import { AlsoKnownAs } from '@/components/AlsoKnownAs'
 import { otherTitles } from '@/components/otherTitles'
 import { useTranslation } from 'react-i18next'
@@ -67,7 +68,6 @@ import { OrderUndoBanner, ReassignFileDialog, SeriesOrderDialog, orderLabel } fr
 import { useRecordRecent } from '@/features/palette/recent'
 import { usePaletteActions } from '@/features/palette/actions'
 import { readMediaInfo, versionActions } from '@/features/palette/pageActions'
-import { errorMessage } from '@/lib/errorMessage'
 import { toastError } from '@/lib/toastError'
 
 export function SeriesDetailPage() {
@@ -334,11 +334,7 @@ export function SeriesDetailPage() {
         destructive
       >
         <DeleteFilesOption checked={deleteFiles} onChange={setDeleteFiles} hint={t('seriesFiles.deleteSeriesFilesHint')} />
-        {remove.error && (
-          <Alert variant="destructive">
-            <AlertDescription>{errorMessage(remove.error, t('common.unexpectedError'))}</AlertDescription>
-          </Alert>
-        )}
+        <ErrorAlert error={remove.error} />
       </ConfirmDialog>
 
       {version && <VersionBar series={s} version={version} onChoose={setChosenVersion} onChanged={invalidate} onEdit={() => setEditOpen(true)} />}
@@ -580,11 +576,7 @@ function ConstraintsDialog({ series: s, version, onClose, onDone }: { series: Se
               </>
             )}
           </div>
-          {save.error && (
-            <Alert variant="destructive" className="mb-4">
-              <AlertDescription>{errorMessage(save.error, t('common.unexpectedError'))}</AlertDescription>
-            </Alert>
-          )}
+          <ErrorAlert error={save.error} className="mb-4" />
           <DialogFooter>
             <Button type="button" variant="ghost" onClick={onClose}>
               {t('common.cancel')}
@@ -617,11 +609,7 @@ function ApplyMonitoringDialog({ series: s, version, open, onOpenChange, onDone 
           <DialogDescription>{t('seriesDetail.applyMonitoringHint', { version: version.name })}</DialogDescription>
         </DialogHeader>
         <MonitoringSelect value={option} onChange={setOption} ariaLabel={t('addSeries.monitor')} />
-        {apply.error && (
-          <Alert variant="destructive">
-            <AlertDescription>{errorMessage(apply.error, t('common.unexpectedError'))}</AlertDescription>
-          </Alert>
-        )}
+        <ErrorAlert error={apply.error} />
         <DialogFooter>
           <Button type="button" variant="ghost" onClick={() => onOpenChange(false)}>
             {t('common.cancel')}
@@ -677,11 +665,7 @@ function AddVersionDialog({ series: s, open, onOpenChange, onDone }: { series: S
             <Label htmlFor="series-version-new-monitor">{t('addSeries.monitor')}</Label>
             <MonitoringSelect id="series-version-new-monitor" value={monitor} onChange={setMonitor} />
           </div>
-          {add.error && (
-            <Alert variant="destructive">
-              <AlertDescription>{errorMessage(add.error, t('common.unexpectedError'))}</AlertDescription>
-            </Alert>
-          )}
+          <ErrorAlert error={add.error} />
           <DialogFooter>
             <Button type="button" variant="ghost" onClick={() => onOpenChange(false)}>
               {t('common.cancel')}
@@ -730,11 +714,7 @@ function DeleteVersionDialog({ series: s, version, open, onOpenChange, onDone }:
         </div>
       )}
       <DeleteFilesOption checked={deleteFiles} onChange={setDeleteFiles} hint={t('seriesFiles.deleteVersionFilesHint')} />
-      {remove.error && (
-        <Alert variant="destructive">
-          <AlertDescription>{errorMessage(remove.error, t('common.unexpectedError'))}</AlertDescription>
-        </Alert>
-      )}
+      <ErrorAlert error={remove.error} />
     </ConfirmDialog>
   )
 }
