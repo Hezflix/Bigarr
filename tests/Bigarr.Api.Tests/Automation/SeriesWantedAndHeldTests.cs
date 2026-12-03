@@ -167,7 +167,9 @@ public sealed class SeriesWantedAndHeldTests(SeriesApiFactory factory) : IClassF
             Assert.Equal(left.Title, sent.ReleaseTitle);
             Assert.Equal(EpisodeNumbering.Order, sent.Numbering);
             var history = (await client.GetFromJsonAsync<List<HistoryEventResponse>>($"/api/v1/history?seriesId={series.Id}&eventType=Grabbed", Json))!;
-            Assert.Equal("held", Assert.Single(history, h => h.SourceTitle == left.Title).Data["trigger"]);
+            var grabbed = Assert.Single(history, h => h.SourceTitle == left.Title);
+            Assert.Equal("held", grabbed.Data["trigger"]);
+            Assert.Equal($"https://tracker.invalid/details/{Uri.EscapeDataString(left.Title)}", grabbed.Data["nzbInfoUrl"]);
             Assert.Equal(HttpStatusCode.NotFound, (await client.PostAsync($"/api/v1/series/held/{left.Id}/grab", null)).StatusCode);
         }
         finally
@@ -250,6 +252,7 @@ public sealed class SeriesWantedAndHeldTests(SeriesApiFactory factory) : IClassF
         var feed = titles.Select(title => (indexer, new ReleaseInfo
         {
             Guid = $"held://{title}",
+            InfoUrl = $"https://tracker.invalid/details/{Uri.EscapeDataString(title)}",
             Title = title,
             IndexerId = indexer.Id,
             IndexerName = indexer.Name,
