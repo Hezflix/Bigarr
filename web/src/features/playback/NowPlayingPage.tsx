@@ -4,6 +4,7 @@ import { Link } from '@tanstack/react-router'
 import { AudioLinesIcon, CaptionsIcon, ChevronDownIcon, FilmIcon, GaugeIcon, LayoutGridIcon, ListIcon, LoaderIcon, PackageIcon, PauseIcon, PlayIcon, SquareIcon } from 'lucide-react'
 import { cn } from 'cn'
 import { useTranslation } from 'react-i18next'
+import { PageHeader } from '@/components/PageHeader'
 import { playback, type PlaybackSession, type PlaybackServerStatus, type PlexTranscode } from '@/api/client'
 import { IconAction } from '@/components/IconAction'
 import { UserAvatar } from '@/components/UserAvatar'
@@ -84,8 +85,7 @@ export function NowPlayingPage() {
 
   return (
     <>
-      <div className="flex flex-wrap items-center gap-3">
-        <h1 className="text-2xl font-semibold tracking-tight">{t('playback.nowTitle')}</h1>
+      <PageHeader title={t('playback.nowTitle')}>
         {data && data.sessions.length > 0 && <Badge variant="secondary">{t('playback.streams', { count: data.sessions.length })}</Badge>}
         <fieldset className="ml-auto shrink-0" aria-label={t('playback.view')}>
           <div className="flex rounded-md border p-0.5">
@@ -99,7 +99,7 @@ export function NowPlayingPage() {
             </Button>
           </div>
         </fieldset>
-      </div>
+      </PageHeader>
 
       {query.isPending && <Skeleton className="h-40 w-full" />}
       {query.error && (

@@ -20,6 +20,7 @@ import {
   type TransferMode,
   transferModes,
 } from '@/api/client'
+import { PageTitle } from '@/components/PageHeader'
 import { ErrorAlert } from '@/components/ErrorAlert'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
@@ -48,7 +49,7 @@ export function MediaManagementPage() {
   return (
     <>
       <div>
-        <h1 className="text-2xl font-semibold tracking-tight">{t('mediaManagement.title')}</h1>
+        <PageTitle>{t('mediaManagement.title')}</PageTitle>
         <p className="mt-1 max-w-3xl text-sm text-muted-foreground">{t('mediaManagement.hint')}</p>
       </div>
       {!error && (query.isPending || seriesNaming.isPending) && (

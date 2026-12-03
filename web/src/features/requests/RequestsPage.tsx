@@ -5,6 +5,7 @@ import { cn } from 'cn'
 import { CheckIcon, RotateCwIcon, SendIcon, TriangleAlertIcon, UndoIcon, XIcon } from 'lucide-react'
 import type { TFunction } from 'i18next'
 import { useTranslation } from 'react-i18next'
+import { PageTitle } from '@/components/PageHeader'
 import { auth, canManageRequests, type ForwardStatus, isAdmin, type MediaRequest, type RequestMediaType, requests } from '@/api/client'
 import { Poster } from '@/components/Poster'
 import { Button } from '@/components/ui/button'
@@ -45,7 +46,7 @@ export function RequestsPage() {
   return (
     <div className="flex min-w-0 flex-col gap-4" data-testid="requests-page">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <h1 className="text-2xl font-semibold tracking-tight">{approver ? t('requests.title') : t('requests.mine')}</h1>
+        <PageTitle>{approver ? t('requests.title') : t('requests.mine')}</PageTitle>
         <Select value={search.type ?? 'all'} onValueChange={(v) => go({ type: v === 'all' ? undefined : (v as RequestMediaType) })}>
           <SelectTrigger className="w-40" aria-label={t('requests.filters.type')} data-testid="requests-type">
             <SelectValue />

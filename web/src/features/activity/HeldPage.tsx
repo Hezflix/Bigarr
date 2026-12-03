@@ -3,6 +3,7 @@ import { Link } from '@tanstack/react-router'
 import { DownloadIcon, XIcon } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
+import { PageTitle } from '@/components/PageHeader'
 import { heldReleases, type HeldRelease } from '@/api/client'
 import { Poster } from '@/components/Poster'
 import { Badge } from '@/components/ui/badge'
@@ -20,7 +21,7 @@ export function HeldPage() {
 
   return (
     <>
-      <h1 className="text-2xl font-semibold tracking-tight">{t('held.title')}</h1>
+      <PageTitle>{t('held.title')}</PageTitle>
       <p className="max-w-3xl text-sm text-muted-foreground">{t('held.hint')}</p>
       {list.isPending && <Skeleton className="h-24 w-full" />}
       {list.data && list.data.length === 0 && <p className="text-sm text-muted-foreground">{t('held.empty')}</p>}

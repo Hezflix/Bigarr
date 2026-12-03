@@ -4,6 +4,7 @@ import { useNavigate, useSearch } from '@tanstack/react-router'
 import { cn } from 'cn'
 import { FilmIcon, HistoryIcon, InboxIcon, type LucideIcon, TvIcon } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
+import { PageTitle } from '@/components/PageHeader'
 import { migration, seerrImport, sonarrMigration, tautulliImport, type RadarrImportState } from '@/api/client'
 import { ImportRadarrPage } from '@/features/settings/ImportRadarrPage'
 import { ImportSeerrPage } from '@/features/settings/ImportSeerrPage'
@@ -65,7 +66,7 @@ export function ImportPage() {
 
   return (
     <>
-      <h1 className="text-2xl font-semibold tracking-tight">{t('import.title')}</h1>
+      <PageTitle>{t('import.title')}</PageTitle>
       <p className="max-w-3xl text-sm text-muted-foreground">{t('import.intro')}</p>
       <div role="tablist" aria-label={t('import.title')} onKeyDown={onKeyDown} className="grid grid-cols-4 gap-1 rounded-lg border bg-muted/40 p-1" data-testid="import-tabs">
         {importSources.map((source) => (

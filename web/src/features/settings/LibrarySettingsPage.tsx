@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState, type FormEvent } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { FolderInputIcon, LinkIcon, Trash2Icon } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
+import { PageTitle } from '@/components/PageHeader'
 import { movies, rootFolders, series as seriesApi, type MediaKind, type RootFolder, type UnmappedFolder } from '@/api/client'
 import { IconAction } from '@/components/IconAction'
 import { ErrorAlert } from '@/components/ErrorAlert'
@@ -63,7 +64,7 @@ export function LibrarySettingsPage() {
 
   return (
     <>
-      <h1 className="text-2xl font-semibold tracking-tight">{t('settings.library')}</h1>
+      <PageTitle>{t('settings.library')}</PageTitle>
 
       <section className="flex flex-col gap-3">
         <h2 className="text-xl font-semibold tracking-tight">{t('settings.rootFolders')}</h2>

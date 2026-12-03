@@ -4,6 +4,7 @@ import { Link } from '@tanstack/react-router'
 import { cn } from 'cn'
 import { CalendarDaysIcon, ChevronLeftIcon, ChevronRightIcon, Disc3Icon, MonitorPlayIcon, TicketIcon, type LucideIcon } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
+import { PageHeader } from '@/components/PageHeader'
 import { auth, calendar, type CalendarEpisode, type CalendarMovie, type ReleaseType } from '@/api/client'
 import { episodeCode } from '@/lib/episodeCode'
 import { Button } from '@/components/ui/button'
@@ -117,8 +118,7 @@ export function CalendarPage() {
 
   return (
     <>
-      <div className="flex flex-wrap items-center gap-3">
-        <h1 className="text-2xl font-semibold tracking-tight">{t('calendar.title')}</h1>
+      <PageHeader title={t('calendar.title')}>
         <div className="flex w-full flex-wrap items-center gap-2 sm:ml-auto sm:w-auto">
           <Button type="button" variant="outline" size="sm" onClick={() => setAnchor(new Date())} data-testid="calendar-today">
             <CalendarDaysIcon />
@@ -157,7 +157,7 @@ export function CalendarPage() {
             ))}
           </div>
         </div>
-      </div>
+      </PageHeader>
 
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-xs" data-testid="calendar-legend">
         {tones.map((tone) => (

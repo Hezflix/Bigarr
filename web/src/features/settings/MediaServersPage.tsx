@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { FlaskConicalIcon, PencilIcon, PlusIcon, RefreshCwIcon, Trash2Icon } from 'lucide-react'
 import type { TFunction } from 'i18next'
 import { useTranslation } from 'react-i18next'
+import { PageHeader } from '@/components/PageHeader'
 import { formatDateTime } from '@/i18n'
 import { toast } from 'sonner'
 import { KEY_MASK, mediaServers, type MediaServer, type MediaServerKind, type MediaServerRequest, type MediaServerTestResult } from '@/api/client'
@@ -79,13 +80,12 @@ export function MediaServersPage() {
 
   return (
     <>
-      <div className="flex flex-wrap items-center gap-3">
-        <h1 className="text-2xl font-semibold tracking-tight">{t('mediaServers.title')}</h1>
+      <PageHeader title={t('mediaServers.title')}>
         <Button type="button" size="sm" className="ml-auto" onClick={() => setEditing('new')} data-testid="add-media-server">
           <PlusIcon />
           {t('mediaServers.add')}
         </Button>
-      </div>
+      </PageHeader>
       <p className="max-w-3xl text-sm text-muted-foreground">{t('mediaServers.hint')}</p>
 
       <div className="overflow-x-auto rounded-lg border">

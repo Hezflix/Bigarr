@@ -4,6 +4,7 @@ import { Link } from '@tanstack/react-router'
 import { BanIcon, CircleCheckIcon, InfoIcon, KeyRoundIcon, PencilIcon } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
+import { PageHeader } from '@/components/PageHeader'
 import { users, type RequestQuotaSettings, type UserNotifications, type UserPermissions, type UserRole, type UserSummary } from '@/api/client'
 import { UserAvatar } from '@/components/UserAvatar'
 import { ConfirmDialog } from '@/components/ConfirmDialog'
@@ -33,9 +34,7 @@ export function UsersPage() {
 
   return (
     <>
-      <div className="flex flex-wrap items-center gap-3">
-        <h1 className="text-2xl font-semibold tracking-tight">{t('users.title')}</h1>
-      </div>
+      <PageHeader title={t('users.title')} />
       <p className="max-w-3xl text-sm text-muted-foreground">{t('users.hint')}</p>
 
       <NewUsersCard />

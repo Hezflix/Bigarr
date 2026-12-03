@@ -3,6 +3,7 @@ import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
 import { ActivityIcon, ClockIcon, UsersIcon, ZapIcon } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
+import { PageTitle } from '@/components/PageHeader'
 import { playback, type PlaybackStats, type TopEntry } from '@/api/client'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
@@ -67,7 +68,7 @@ export function StatsPage() {
   return (
     <>
       <div className="flex flex-wrap items-center gap-2">
-        <h1 className="mr-auto text-2xl font-semibold tracking-tight">{t('playback.statsTitle')}</h1>
+        <PageTitle className="mr-auto">{t('playback.statsTitle')}</PageTitle>
         <UserPicker users={users.data ?? []} value={userId} onChange={setUserId} />
         <Segmented
           value={days}

@@ -5,6 +5,7 @@ import { cn } from 'cn'
 import { ChevronDownIcon, FolderInputIcon, RefreshCwIcon, RotateCcwIcon, Trash2Icon, WifiIcon, WifiOffIcon } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
+import { PageHeader } from '@/components/PageHeader'
 import { queue as queueApi, type Queue, type QueueEpisode, type QueueItem, type StatusMessage } from '@/api/client'
 import { episodeCode } from '@/lib/episodeCode'
 import { IconAction } from '@/components/IconAction'
@@ -138,8 +139,7 @@ export function QueuePage() {
 
   return (
     <>
-      <div className="flex flex-wrap items-center gap-3">
-        <h1 className="text-2xl font-semibold tracking-tight">{t('queue.title')}</h1>
+      <PageHeader title={t('queue.title')}>
         <div className="ml-auto flex flex-wrap items-center gap-3">
           <Tooltip>
             <TooltipTrigger asChild>
@@ -172,7 +172,7 @@ export function QueuePage() {
             {refresh.isPending ? t('queue.refreshing') : t('queue.refresh')}
           </Button>
         </div>
-      </div>
+      </PageHeader>
 
       {q && (
         <p className="text-sm text-muted-foreground" data-testid="queue-status">

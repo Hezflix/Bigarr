@@ -4,6 +4,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link, useNavigate, useParams } from '@tanstack/react-router'
 import { cn } from 'cn'
 import { BookmarkIcon, ChevronRightIcon, ClapperboardIcon, Columns3Icon, Link2Icon, FilePenLineIcon, FileVideoIcon, FilterIcon, FolderInputIcon, FolderSearchIcon, ListChecksIcon, ListOrderedIcon, PencilIcon, PlusIcon, RefreshCwIcon, StarIcon, TextSearchIcon, Trash2Icon, WrenchIcon, ZapIcon } from 'lucide-react'
+import { PageTitle } from '@/components/PageHeader'
 import { ErrorAlert } from '@/components/ErrorAlert'
 import { AlsoKnownAs } from '@/components/AlsoKnownAs'
 import { otherTitles } from '@/components/otherTitles'
@@ -247,10 +248,10 @@ export function SeriesDetailPage() {
         <Poster url={s.posterUrl} title={s.title} size="large" />
         <div className="flex min-w-0 flex-1 flex-col gap-3">
           <div>
-            <h1 className="flex flex-wrap items-baseline gap-2 text-2xl font-semibold tracking-tight">
+            <PageTitle className="flex flex-wrap items-baseline gap-2">
               {s.title}
               {s.year && <span className="text-lg font-normal text-muted-foreground">({s.year})</span>}
-            </h1>
+            </PageTitle>
             {s.originalTitle && s.originalTitle !== s.title && <p className="text-sm text-muted-foreground">{s.originalTitle}</p>}
             <AlsoKnownAs titles={otherTitles(s.title, s.originalTitle, s.alternativeTitles)} />
           </div>

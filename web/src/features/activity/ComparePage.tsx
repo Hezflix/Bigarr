@@ -3,6 +3,7 @@ import { useQuery } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
 import { RefreshCwIcon } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
+import { PageHeader } from '@/components/PageHeader'
 import { shadow, type CompareOutcome } from '@/api/client'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
@@ -44,8 +45,7 @@ export function ComparePage() {
 
   return (
     <>
-      <div className="flex flex-wrap items-center gap-3">
-        <h1 className="text-2xl font-semibold tracking-tight">{t('compare.title')}</h1>
+      <PageHeader title={t('compare.title')}>
         <div className="ml-auto flex flex-wrap items-center gap-2">
           <ComparePeriodSelect value={days} onChange={resetPage(setDays)} testId="compare-period" />
           <CompareVersionSelect value={version} onChange={resetPage(setVersion)} versions={data?.versions} testId="compare-version" />
@@ -61,7 +61,7 @@ export function ComparePage() {
             <RefreshCwIcon className={query.isFetching ? 'animate-spin' : undefined} />
           </Button>
         </div>
-      </div>
+      </PageHeader>
       <p className="max-w-3xl text-sm text-muted-foreground">{t('compare.intro')}</p>
 
       {data && !data.shadowEnabled && (

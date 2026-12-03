@@ -2,6 +2,7 @@ import type { ReactNode } from 'react'
 import { Link } from '@tanstack/react-router'
 import { CheckSquareIcon, PlusIcon } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
+import { PageTitle } from '@/components/PageHeader'
 import { Button } from '@/components/ui/button'
 
 type Props = {
@@ -26,7 +27,7 @@ export function LibraryHeader({ title, count, countTestId, addLabel, selecting =
   const { t } = useTranslation()
   return (
     <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-      <h1 className="text-2xl font-semibold tracking-tight">{title}</h1>
+      <PageTitle>{title}</PageTitle>
       {count !== null && (
         <span className="text-sm text-muted-foreground tabular-nums" data-testid={countTestId}>
           {count}

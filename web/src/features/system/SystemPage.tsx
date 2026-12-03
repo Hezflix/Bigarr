@@ -4,6 +4,7 @@ import { cn } from 'cn'
 import { ArchiveIcon, CirclePauseIcon, DownloadIcon, HeartPulseIcon, HistoryIcon, PlayIcon, RefreshCwIcon, Trash2Icon } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
+import { PageHeader } from '@/components/PageHeader'
 import { backups, health, system, tasks, type Backup, type BackupSettings, type HealthIssueType, type ScheduledTask } from '@/api/client'
 import { IconAction } from '@/components/IconAction'
 import { ConfirmDialog } from '@/components/ConfirmDialog'
@@ -66,9 +67,7 @@ export function SystemPage() {
 
   return (
     <>
-      <div className="flex flex-wrap items-center gap-3">
-        <h1 className="text-2xl font-semibold tracking-tight">{t('system.title')}</h1>
-      </div>
+      <PageHeader title={t('system.title')} />
 
       <Card data-testid="health-card">
         <CardHeader className="flex flex-row flex-wrap items-center gap-3">

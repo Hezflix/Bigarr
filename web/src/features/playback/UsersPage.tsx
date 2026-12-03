@@ -5,6 +5,7 @@ import { cn } from 'cn'
 import { ArrowDownIcon, ArrowUpDownIcon, ArrowUpIcon, PencilIcon, SearchIcon } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
+import { PageHeader } from '@/components/PageHeader'
 import { playback, type PlaybackUser } from '@/api/client'
 import { UserAvatar } from '@/components/UserAvatar'
 import { Alert, AlertDescription } from '@/components/ui/alert'
@@ -36,13 +37,12 @@ export function UsersPage() {
 
   return (
     <>
-      <div className="flex flex-wrap items-center gap-3">
-        <h1 className="text-2xl font-semibold tracking-tight">{t('playback.usersTitle')}</h1>
+      <PageHeader title={t('playback.usersTitle')}>
         <div className="relative ml-auto w-full sm:w-64">
           <SearchIcon className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
           <Input type="search" value={search} onChange={(e) => setSearch(e.target.value)} placeholder={t('playback.searchUser')} aria-label={t('playback.searchUser')} className="pl-8" data-page-search />
         </div>
-      </div>
+      </PageHeader>
       {users.isPending && <Skeleton className="h-40 w-full" />}
       {users.error && (
         <Alert variant="destructive">

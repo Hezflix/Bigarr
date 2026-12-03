@@ -4,6 +4,7 @@ import { FlaskConicalIcon, PencilIcon, PlusIcon, Trash2Icon } from 'lucide-react
 import type { TFunction } from 'i18next'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
+import { PageHeader } from '@/components/PageHeader'
 import { downloadClients, KEY_MASK, type DownloadClient, type DownloadClientImplementation, type DownloadClientRequest, type DownloadClientTestResult } from '@/api/client'
 import { IconAction } from '@/components/IconAction'
 import { ErrorAlert } from '@/components/ErrorAlert'
@@ -84,13 +85,12 @@ export function DownloadClientsPage() {
 
   return (
     <>
-      <div className="flex flex-wrap items-center gap-3">
-        <h1 className="text-2xl font-semibold tracking-tight">{t('downloadClients.title')}</h1>
+      <PageHeader title={t('downloadClients.title')}>
         <Button type="button" size="sm" className="ml-auto" onClick={() => setEditing('new')} data-testid="add-download-client">
           <PlusIcon />
           {t('downloadClients.add')}
         </Button>
-      </div>
+      </PageHeader>
       <p className="max-w-3xl text-sm text-muted-foreground">{t('downloadClients.hint')}</p>
 
       <div className="overflow-x-auto rounded-lg border">

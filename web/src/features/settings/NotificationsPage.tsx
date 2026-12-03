@@ -23,6 +23,7 @@ import {
   type WebhookDeliveryState,
   type WebhookFormat,
 } from '@/api/client'
+import { PageHeader } from '@/components/PageHeader'
 import { IconAction } from '@/components/IconAction'
 import { ErrorAlert } from '@/components/ErrorAlert'
 import { ConfirmDialog } from '@/components/ConfirmDialog'
@@ -183,13 +184,12 @@ export function NotificationsPage() {
 
   return (
     <>
-      <div className="flex flex-wrap items-center gap-3">
-        <h1 className="text-2xl font-semibold tracking-tight">{t('notifications.title')}</h1>
+      <PageHeader title={t('notifications.title')}>
         <Button type="button" size="sm" className="ml-auto" onClick={() => setEditing('new')} data-testid="add-notification">
           <PlusIcon />
           {t('notifications.add')}
         </Button>
-      </div>
+      </PageHeader>
       <p className="max-w-3xl text-sm text-muted-foreground">{t('notifications.hint')}</p>
 
       {list.isPending && (

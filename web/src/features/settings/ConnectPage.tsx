@@ -4,6 +4,7 @@ import { cn } from 'cn'
 import { CopyIcon, KeyRoundIcon, PlusIcon, ShieldCheckIcon, Trash2Icon } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
+import { PageHeader } from '@/components/PageHeader'
 import { apiKeys, slugify, system, type ApiKey, type ApiKeyCreated, type ApiKeyScope } from '@/api/client'
 import { IconAction } from '@/components/IconAction'
 import { ConfirmDialog } from '@/components/ConfirmDialog'
@@ -140,9 +141,7 @@ export function ConnectPage() {
 
   return (
     <>
-      <div className="flex flex-wrap items-center gap-3">
-        <h1 className="text-2xl font-semibold tracking-tight">{t('connect.title')}</h1>
-      </div>
+      <PageHeader title={t('connect.title')} />
       <p className="max-w-3xl text-sm text-muted-foreground">{t('connect.hint')}</p>
 
       <section className="flex flex-col gap-3">

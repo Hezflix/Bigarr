@@ -2,6 +2,7 @@ import { type FormEvent, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
+import { PageHeader } from '@/components/PageHeader'
 import { auth, profile, type MentionChoice, type MyNotifications, type UserNotifications } from '@/api/client'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
@@ -21,10 +22,9 @@ export function ProfilePage() {
 
   return (
     <>
-      <div className="flex flex-wrap items-center gap-3">
-        <h1 className="text-2xl font-semibold tracking-tight">{t('profile.title')}</h1>
+      <PageHeader title={t('profile.title')}>
         {me.data && <span className="text-sm text-muted-foreground">{me.data.username}</span>}
-      </div>
+      </PageHeader>
       {notifications.isPending && <p className="text-sm text-muted-foreground">{t('common.loading')}</p>}
       {notifications.isError && <p className="text-sm text-destructive">{t('common.unexpectedError')}</p>}
       {notifications.data && <NotificationsCard initial={notifications.data} />}

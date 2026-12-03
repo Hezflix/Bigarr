@@ -4,6 +4,7 @@ import { cn } from 'cn'
 import { ChevronRightIcon, SearchIcon } from 'lucide-react'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { PageTitle } from '@/components/PageHeader'
 import { auth, discover, isAdmin, type DiscoverSlider } from '@/api/client'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Input } from '@/components/ui/input'
@@ -20,7 +21,7 @@ export function DiscoverPage() {
   return (
     <div className="flex min-w-0 flex-col gap-8" data-testid="discover-page">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <h1 className="text-2xl font-semibold tracking-tight">{t('discover.title')}</h1>
+        <PageTitle>{t('discover.title')}</PageTitle>
         <SearchBox className="sm:w-80" />
       </div>
 

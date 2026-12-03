@@ -13,6 +13,7 @@ import {
   type FollowedSonarrTest,
   type SonarrImportPreview,
 } from '@/api/client'
+import { PageHeader } from '@/components/PageHeader'
 import { IconAction } from '@/components/IconAction'
 import { ErrorAlert } from '@/components/ErrorAlert'
 import { ConfirmDialog } from '@/components/ConfirmDialog'
@@ -101,13 +102,12 @@ export function SonarrFollowPage() {
 
   return (
     <>
-      <div className="flex flex-wrap items-center gap-3">
-        <h1 className="text-2xl font-semibold tracking-tight">{t('sonarrFollow.title')}</h1>
+      <PageHeader title={t('sonarrFollow.title')}>
         <Button type="button" size="sm" className="ml-auto" onClick={() => setEditing('new')} data-testid="add-followed-sonarr">
           <PlusIcon />
           {t('sonarrFollow.add')}
         </Button>
-      </div>
+      </PageHeader>
       <p className="max-w-3xl text-sm text-muted-foreground">
         {t('sonarrFollow.intro')}{' '}
         <Link to="/activity/compare-sonarr" className="underline underline-offset-4">

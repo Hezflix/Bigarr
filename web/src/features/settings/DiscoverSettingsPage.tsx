@@ -4,6 +4,7 @@ import { Link } from '@tanstack/react-router'
 import { ArrowDownIcon, ArrowUpIcon, EyeIcon, PlusIcon, Trash2Icon } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
+import { PageTitle } from '@/components/PageHeader'
 import { discover, type DiscoverSliderKind, type DiscoverSliderUpdate } from '@/api/client'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -56,7 +57,7 @@ export function DiscoverSettingsPage() {
 
   return (
     <>
-      <h1 className="text-2xl font-semibold tracking-tight">{t('discoverSettings.title')}</h1>
+      <PageTitle>{t('discoverSettings.title')}</PageTitle>
       <p className="max-w-3xl text-sm text-muted-foreground">{t('discoverSettings.hint')}</p>
       {settings.error && <p className="text-sm text-destructive">{settings.error.message}</p>}
 
