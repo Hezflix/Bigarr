@@ -196,7 +196,10 @@ public sealed class SonarrImportTests(BigarrApiFactory factory) : IClassFixture<
             Assert.Contains(animeFiles, f => f.SeasonNumber == 0);
         }
 
-        // A second run changes nothing.
+        // A grab copied before the release page was kept gets it on the next run.
+        await DropReleasePageAsync(factory, E3Grab);
+
+        // A second run changes nothing else.
         var again = await ImportAsync(client, Request(sonarr.Url, "1080p", created, tv.Id, anime.Id));
         Assert.Equal(0, again.ProfilesCreated);
         Assert.Equal(0, again.QualitySizesUpdated);
@@ -204,6 +207,7 @@ public sealed class SonarrImportTests(BigarrApiFactory factory) : IClassFixture<
         Assert.Equal(0, again.FilesAdded);
         Assert.Equal(0, again.HistoryAdded);
         Assert.Equal(0, again.BlocklistAdded);
+        Assert.Equal("https://tos.invalid/torrent/101", await ReleasePageAsync(factory, E3Grab));
         Assert.Equal(2, again.VersionsUpdated);
         Assert.Equal(counts, await CountsAsync());
 
@@ -235,6 +239,27 @@ public sealed class SonarrImportTests(BigarrApiFactory factory) : IClassFixture<
 
         // Nothing but GET ever reached either Sonarr.
         Assert.All(sonarr.Requests.Concat(sonarr4k.Requests), r => Assert.Equal("GET", r.Method));
+    }
+
+    private static readonly System.Linq.Expressions.Expression<Func<HistoryEvent, bool>> E3Grab =
+        h => h.SourceTitle == "Breaking.Bad.S01E03.720p.HDTV.x264-CTU" && h.EventType == HistoryEventType.Grabbed;
+
+    /// <summary>A grab line as an import made before <c>nzbInfoUrl</c> was copied left it: without the release page.</summary>
+    private static async Task DropReleasePageAsync(BigarrApiFactory factory, System.Linq.Expressions.Expression<Func<HistoryEvent, bool>> line)
+    {
+        using var scope = factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<BigarrDbContext>();
+        var row = await db.History.SingleAsync(line);
+        Assert.True(row.Data.ContainsKey("nzbInfoUrl"));
+        row.Data = row.Data.Where(kv => kv.Key != "nzbInfoUrl").ToDictionary(kv => kv.Key, kv => kv.Value);
+        await db.SaveChangesAsync();
+    }
+
+    private static async Task<string?> ReleasePageAsync(BigarrApiFactory factory, System.Linq.Expressions.Expression<Func<HistoryEvent, bool>> line)
+    {
+        using var scope = factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<BigarrDbContext>();
+        return (await db.History.AsNoTracking().SingleAsync(line)).Data.GetValueOrDefault("nzbInfoUrl");
     }
 
     private static SonarrImportRequest Request(string url, string version, int profile, int tvRoot, int animeRoot) =>

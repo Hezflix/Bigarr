@@ -854,19 +854,33 @@ public sealed class RadarrImportService(BigarrDbContext db, RadarrClient radarr,
 
         var lines = await db.History.AsNoTracking()
             .Where(h => h.TargetId == version.Id)
-            .Select(h => new { h.EventType, h.CreatedAt, h.SourceTitle, h.Data })
+            .Select(h => new { h.Id, h.EventType, h.CreatedAt, h.SourceTitle, h.Data })
             .ToListAsync(ct);
         var known = lines.Select(h => (h.EventType, h.CreatedAt.Ticks, h.SourceTitle ?? string.Empty)).ToHashSet();
         // The follow reads a little before its checkpoint: a line copied by the previous pass is known by its Radarr id,
         // even when the upgrade rule now types it differently.
-        var knownIds = lines.Select(h => h.Data.GetValueOrDefault(RadarrHistoryIdKey)).OfType<string>().ToHashSet(StringComparer.Ordinal);
+        var knownIds = lines
+            .Where(h => h.Data.ContainsKey(RadarrHistoryIdKey))
+            .GroupBy(h => h.Data[RadarrHistoryIdKey], StringComparer.Ordinal)
+            .ToDictionary(g => g.Key, g => (g.First().Id, g.First().Data), StringComparer.Ordinal);
 
         var fileId = item.HasFile && item.MovieFile is { } radarrFile ? radarrFile.Id.ToString(System.Globalization.CultureInfo.InvariantCulture) : null;
         var added = 0;
         foreach (var line in HistoryLines(records, hadFile, previousQuality))
         {
             var sourceTitle = Truncate(line.Record.SourceTitle, 1024);
-            if (knownIds.Contains(line.Data[RadarrHistoryIdKey]) || !known.Add((line.Type, line.Date.Ticks, sourceTitle ?? string.Empty)))
+            if (knownIds.TryGetValue(line.Data[RadarrHistoryIdKey], out var copied))
+            {
+                // Copied by an earlier run: only the data that run left out is filled in.
+                if (ArrHistory.Backfill(copied.Data, line.Data) is { } merged)
+                {
+                    (await db.History.FirstAsync(h => h.Id == copied.Id, ct)).Data = merged;
+                }
+
+                continue;
+            }
+
+            if (!known.Add((line.Type, line.Date.Ticks, sourceTitle ?? string.Empty)))
             {
                 continue;
             }
