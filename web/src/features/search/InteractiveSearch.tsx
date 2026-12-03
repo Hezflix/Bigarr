@@ -1,24 +1,19 @@
-import { useEffect, useRef, useState, type FormEvent } from 'react'
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useEffect, useRef, useState } from 'react'
+import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { cn } from 'cn'
 import { CopyPlusIcon, PencilLineIcon } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
-import { toast } from 'sonner'
 import { TableFrame } from '@/components/TableFrame'
 import { queue, search, type Movie, type Release, type Version } from '@/api/client'
 import { ErrorAlert } from '@/components/ErrorAlert'
 import { Button } from '@/components/ui/button'
 import { DropdownMenuItem, DropdownMenuSeparator } from '@/components/ui/dropdown-menu'
-import { Input } from '@/components/ui/input'
-import { SortableHead as SharedSortableHead } from '@/components/SortableHead'
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
-import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
+import { Table, TableBody, TableCell, TableRow } from '@/components/ui/table'
 import { OneShotGrabDialog } from '@/features/search/OneShotGrabDialog'
 import { GrabOverrideDialog } from '@/features/search/GrabOverrideDialog'
 import type { GrabOverride } from '@/features/search/grabOverride'
 import { grabObjections } from '@/features/search/grabRules'
 import { FitCell } from '@/features/search/ReasonsDisplay'
-import { IndexerPicker, useIndexerPick } from '@/features/search/IndexerPicker'
 import { InteractiveSearchIcon } from '@/features/search/SearchButtons'
 import { ShowQueriesToggle, SearchQueriesPanel, useShowQueries } from '@/features/search/SearchQueriesPanel'
 import {
@@ -30,32 +25,33 @@ import {
   IndexerSizePeersCells,
   isGrabbable,
   type PendingGrab,
+  ReleaseAgeCell,
+  ReleaseTableHeader,
   ReleaseTitleCell,
+  SearchForm,
   SearchSkeleton,
+  SearchSummary,
   sortReleases,
+  type SubmittedSearch,
+  toastGrabbed,
   useReleaseSort,
-  VerdictIcon,
+  useSearchRun,
+  VersionMenuItem,
 } from '@/features/search/releaseTable'
 import { versionFits } from '@/features/search/rejectionReasons'
 import { PickBadges, pickedRowClass, PicksBanner, releaseKey, useFlashRow } from '@/features/search/releasePicks'
-import { pickKey } from '@/features/search/searchIndexers'
-import { formatAge, formatDateTime } from '@/i18n'
+import { formatDateTime } from '@/i18n'
 import { toastError } from '@/lib/toastError'
 
 type SortKey = keyof typeof commonComparators
-
-const SortableHead = (props: Omit<Parameters<typeof SharedSortableHead<SortKey | 'fit'>>[0], 'testIdPrefix'>) => <SharedSortableHead testIdPrefix="sort" {...props} />
 
 /** The film is acceptable for at least one version, and the release is the film. */
 function fitsAny(release: Release) {
   return release.matchesMovie && release.versions.some((v) => v.approved)
 }
 
-/** A search as run: its text ('' is the film's own search) and the indexers picked (undefined: every one). */
-type Submitted = { text: string; ids: number[] | undefined }
-
 /** The last search shown for this film, so a remount (navigating away and back) shows it again with its text and indexers. */
-function cachedSearch(queryClient: ReturnType<typeof useQueryClient>, movieId: number): Submitted | null {
+function cachedSearch(queryClient: ReturnType<typeof useQueryClient>, movieId: number): SubmittedSearch | null {
   const latest = queryClient
     .getQueryCache()
     .findAll({ queryKey: ['search', movieId] })
@@ -74,40 +70,18 @@ function cachedSearch(queryClient: ReturnType<typeof useQueryClient>, movieId: n
 export function InteractiveSearch({ movie, runRequest = 0 }: { movie: Movie; /** Bumped from the page's header button: search now and scroll here. */ runRequest?: number }) {
   const { t } = useTranslation()
   const queryClient = useQueryClient()
-  // null: nothing searched yet. Text '' is the film's own search (ids and titles), anything else the user's text.
-  const [submitted, setSubmitted] = useState<Submitted | null>(() => cachedSearch(queryClient, movie.id))
-  const [text, setText] = useState(submitted?.text ?? '')
-  const indexerPick = useIndexerPick()
+  const [showQueries, setShowQueries] = useShowQueries()
+  // Text '' is the film's own search (ids and titles), anything else the user's text.
+  const searchRun = useSearchRun({
+    keyPrefix: ['search', movie.id],
+    fetch: (submitted) => search.movie(movie.id, { query: submitted?.text || undefined, includeQueries: showQueries, indexerIds: submitted?.ids }),
+    initial: () => cachedSearch(queryClient, movie.id),
+  })
+  const { submitted, text, setText, query, isSubmitted, run } = searchRun
   const [sort, onSort] = useReleaseSort<SortKey>()
   const [oneShot, setOneShot] = useState<{ release: Release; profileId: number } | null>(null)
   const [pending, setPending] = useState<PendingGrab | null>(null)
   const [overriding, setOverriding] = useState<{ release: Release; versionId: number | undefined } | null>(null)
-  const [showQueries, setShowQueries] = useShowQueries()
-  const query = useQuery({
-    queryKey: ['search', movie.id, submitted?.text ?? '', pickKey(submitted?.ids)],
-    queryFn: () => search.movie(movie.id, { query: submitted?.text || undefined, includeQueries: showQueries, indexerIds: submitted?.ids }),
-    enabled: submitted !== null,
-    staleTime: Number.POSITIVE_INFINITY,
-    retry: false,
-  })
-
-  // Every click searches again: grabs and imports since the last results change the verdicts. The indexers picked
-  // apply from the next click on.
-  const isSubmitted = (nextText: string) => submitted !== null && submitted.text === nextText && pickKey(submitted.ids) === pickKey(indexerPick.ids)
-  const run = (nextText: string) => {
-    if (isSubmitted(nextText)) {
-      void query.refetch()
-      return
-    }
-    queryClient.removeQueries({ queryKey: ['search', movie.id, nextText, pickKey(indexerPick.ids)], exact: true })
-    setSubmitted({ text: nextText, ids: indexerPick.ids })
-  }
-  // A new pick of indexers, once it has settled, searches again with the text last searched: no click needed.
-  // biome-ignore lint/correctness/useExhaustiveDependencies: only a settled pick runs it
-  useEffect(() => {
-    if (indexerPick.settledKey === null || submitted === null || indexerPick.none || indexerPick.settledKey === pickKey(submitted.ids)) return
-    run(submitted.text)
-  }, [indexerPick.settledKey])
   const section = useRef<HTMLElement>(null)
   // The row just grabbed, or asked for from the picks banner: scrolled to and lit for a moment.
   const [flash, setFlash] = useFlashRow(section)
@@ -127,10 +101,6 @@ export function InteractiveSearch({ movie, runRequest = 0 }: { movie: Movie; /**
     scrollOnResults.current = false
     section.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })
   }, [query.isFetching])
-  const submit = (e: FormEvent) => {
-    e.preventDefault()
-    run(text.trim())
-  }
 
   const versionById = new Map(movie.versions.map((v) => [v.id, v]))
   const defaultVersion = movie.versions.find((v) => v.isDefault) ?? movie.versions[0]
@@ -139,10 +109,7 @@ export function InteractiveSearch({ movie, runRequest = 0 }: { movie: Movie; /**
     mutationFn: ({ release, versionId, override }: { release: Release; versionId: number; override?: GrabOverride }) =>
       queue.grab({ ...grabRequest(release, versionId), ...override }),
     onSuccess: async (result, { release, versionId }) => {
-      const version = versionById.get(versionId)?.name ?? ''
-      // Shadow mode: the release is recorded as Bigarr's pick, nothing reaches a client.
-      if (result.shadow) toast.success(t('search.picked', { title: release.title, version }))
-      else toast.success(t('search.grabbed', { title: release.title, version, client: result.downloadClient ?? '' }))
+      toastGrabbed(t, result, release.title, versionById.get(versionId)?.name ?? '')
       await queryClient.invalidateQueries({ queryKey: ['movie', movie.id] })
       await queryClient.invalidateQueries({ queryKey: ['movies'] })
       await queryClient.invalidateQueries({ queryKey: ['queue'] })
@@ -170,33 +137,20 @@ export function InteractiveSearch({ movie, runRequest = 0 }: { movie: Movie; /**
   const data = query.data
   const releases = data ? sortReleases(data.releases, sort, commonComparators) : []
   const fitsOf = (release: Release) => versionFits(release.versions, release.matchesMovie ? [] : release.rejections.map((r) => t('search.notThisFilm', { reason: r.reason })), t('search.reasons.release'))
-  const acceptable = movie.versions.map((v) => ({
-    version: v,
-    count: data?.releases.filter((r) => r.matchesMovie && r.versions.some((d) => d.versionId === v.id && d.approved)).length ?? 0,
-  }))
 
   return (
     <section ref={section} className="flex scroll-mt-4 flex-col gap-3" data-testid="interactive-search">
       <div className="flex flex-wrap items-center gap-3">
         <h2 className="text-xl font-semibold tracking-tight">{t('search.title')}</h2>
-        <search className="ml-auto">
-          <form onSubmit={submit} className="flex flex-wrap items-center gap-2">
-            <Input
-              value={text}
-              onChange={(e) => setText(e.target.value)}
-              placeholder={t('search.queryPlaceholder')}
-              aria-label={t('search.queryLabel')}
-              maxLength={200}
-              className="w-72"
-              data-testid="search-query"
-            />
-            <IndexerPicker pick={indexerPick} testId="search-indexers" />
-            <Button type="submit" disabled={query.isFetching || movie.versions.length === 0 || indexerPick.none || !indexerPick.ready} title={indexerPick.none ? t('searchIndexers.noneHint') : undefined} data-testid="search-run">
-              <InteractiveSearchIcon className={query.isFetching ? 'animate-pulse' : undefined} aria-hidden="true" />
-              {query.isFetching ? t('search.searching') : isSubmitted(text.trim()) ? t('search.searchAgain') : t('search.search')}
-            </Button>
-          </form>
-        </search>
+        <SearchForm
+          run={searchRun}
+          testIdPrefix="search"
+          placeholder={t('search.queryPlaceholder')}
+          className="ml-auto"
+          disabled={movie.versions.length === 0}
+          icon={<InteractiveSearchIcon className={query.isFetching ? 'animate-pulse' : undefined} aria-hidden="true" />}
+          label={query.isFetching ? t('search.searching') : isSubmitted(text.trim()) ? t('search.searchAgain') : t('search.search')}
+        />
         <ShowQueriesToggle checked={showQueries} onChange={setShowQueries} testId="search-show-queries" />
       </div>
 
@@ -225,10 +179,7 @@ export function InteractiveSearch({ movie, runRequest = 0 }: { movie: Movie; /**
             </p>
           )}
 
-          <p className="text-xs text-muted-foreground">
-            {t('search.summary', { releases: data.releases.length, indexers: data.indexersQueried })}{' '}
-            {acceptable.map(({ version, count }) => t('search.acceptableFor', { count, version: version.name })).join(' · ')}
-          </p>
+          <SearchSummary releases={data.releases} indexersQueried={data.indexersQueried} versions={movie.versions} matches={(r) => r.matchesMovie} />
 
           <IndexerErrors errors={data.indexerErrors} />
 
@@ -241,29 +192,7 @@ export function InteractiveSearch({ movie, runRequest = 0 }: { movie: Movie; /**
           ) : (
             <TableFrame className="max-h-[32rem] overflow-y-auto">
               <Table data-testid="search-results">
-                <TableHeader className="sticky top-0 z-10 bg-background">
-                  <TableRow>
-                    <SortableHead column="age" sort={sort} onSort={onSort}>
-                      {t('search.age')}
-                    </SortableHead>
-                    <SortableHead column="title" sort={sort} onSort={onSort}>
-                      {t('search.release')}
-                    </SortableHead>
-                    <SortableHead column="indexer" sort={sort} onSort={onSort}>
-                      {t('search.indexer')}
-                    </SortableHead>
-                    <SortableHead column="size" sort={sort} onSort={onSort}>
-                      {t('search.size')}
-                    </SortableHead>
-                    <SortableHead column="peers" sort={sort} onSort={onSort}>
-                      {t('search.peers')}
-                    </SortableHead>
-                    <SortableHead column="fit" sort={sort} onSort={onSort} title={t('search.fitSort')}>
-                      {t('search.fit')}
-                    </SortableHead>
-                    <TableHead className="text-right">{t('search.grab')}</TableHead>
-                  </TableRow>
-                </TableHeader>
+                <ReleaseTableHeader testIdPrefix="sort" sort={sort} onSort={onSort} />
                 <TableBody>
                   {releases.map((release) => {
                     const target = versionById.get(release.suggestedVersionId ?? -1) ?? defaultVersion
@@ -357,14 +286,7 @@ function ReleaseRow({
 
   return (
     <TableRow className={cn(!good && 'text-muted-foreground', pickedRowClass(release, flash))} data-fits={good} data-picked={(release.picks ?? []).length > 0} data-release-key={releaseKey(release)}>
-      <TableCell className="align-top whitespace-nowrap">
-        <Tooltip>
-          <TooltipTrigger asChild>
-            <span>{formatAge(release.publishDate)}</span>
-          </TooltipTrigger>
-          <TooltipContent>{formatDateTime(release.publishDate)}</TooltipContent>
-        </Tooltip>
-      </TableCell>
+      <ReleaseAgeCell publishDate={release.publishDate} exact={formatDateTime(release.publishDate)} />
       <ReleaseTitleCell release={release} good={good} details={details} className="min-w-[24rem]" extra={<PickBadges release={release} />} />
       <IndexerSizePeersCells release={release} />
       <FitCell fits={fits} matches={release.matchesMovie} testId="release-fit" />
@@ -382,20 +304,24 @@ function ReleaseRow({
           menuClassName="min-w-64"
         >
           {versions.map((v) => {
-            const decision = decisionFor(v.id)
             const busy = v.status === 'downloading'
             return (
-              <DropdownMenuItem key={v.id} disabled={busy} onSelect={() => onGrab(v.id)} data-testid="grab-version">
-                <VerdictIcon decision={decision} />
-                <span className={cn(v.id === target?.id && 'font-medium')}>{v.name}</span>
-                <span className="ml-auto pl-4 text-xs text-muted-foreground">
-                  {busy
+              <VersionMenuItem
+                key={v.id}
+                name={v.name}
+                decision={decisionFor(v.id)}
+                isTarget={v.id === target?.id}
+                note={
+                  busy
                     ? t('search.activeDownload')
                     : [v.isDefault ? t('search.defaultVersion') : null, v.mode === 'oneShot' ? t('versions.oneShot').toLowerCase() : null, v.id === target?.id ? t('search.suggested') : null]
                         .filter(Boolean)
-                        .join(' · ')}
-                </span>
-              </DropdownMenuItem>
+                        .join(' · ')
+                }
+                disabled={busy}
+                testId="grab-version"
+                onSelect={() => onGrab(v.id)}
+              />
             )
           })}
           <DropdownMenuSeparator />
