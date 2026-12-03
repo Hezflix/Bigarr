@@ -2,9 +2,7 @@ import { useEffect, useState, type FormEvent } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { ArrowDownIcon, ArrowUpIcon, PencilIcon, PlusIcon, Trash2Icon } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
-import { toast } from 'sonner'
 import {
-  ApiError,
   customFormats,
   quality,
   type CustomFormat,
@@ -36,6 +34,8 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Skeleton } from '@/components/ui/skeleton'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
+import { errorMessage } from '@/lib/errorMessage'
+import { toastError } from '@/lib/toastError'
 
 /** Quality profiles and definitions: ranks live inside a profile, sizes on the definitions. */
 export function QualitySettingsPage() {
@@ -55,7 +55,7 @@ export function QualitySettingsPage() {
     },
     onError: (e) => {
       setPendingRemove(null)
-      toast.error(e instanceof ApiError ? e.message : t('quality.saveFailed'))
+      toastError(e, t('quality.saveFailed'))
     },
   })
 
@@ -377,7 +377,7 @@ function ProfileDialog({ profileId, onClose, onSaved }: { profileId: number | nu
 
           {save.error && (
             <Alert variant="destructive" className="mb-4">
-              <AlertDescription>{save.error instanceof ApiError ? save.error.message : t('common.unexpectedError')}</AlertDescription>
+              <AlertDescription>{errorMessage(save.error, t('common.unexpectedError'))}</AlertDescription>
             </Alert>
           )}
 
@@ -480,7 +480,7 @@ function DefinitionRow({ definition, kind }: { definition: QualityDefinition; ki
         kind,
       }),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ['qualityDefinitions'] }),
-    onError: (e) => toast.error(e instanceof ApiError ? e.message : t('quality.saveFailed')),
+    onError: (e) => toastError(e, t('quality.saveFailed')),
   })
 
   const changed =

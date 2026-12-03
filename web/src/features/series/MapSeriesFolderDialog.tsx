@@ -3,7 +3,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
-import { ApiError, series as seriesApi, type SeriesLookupResult, type UnmappedFolder } from '@/api/client'
+import { series as seriesApi, type SeriesLookupResult, type UnmappedFolder } from '@/api/client'
 import { Poster } from '@/components/Poster'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
@@ -11,6 +11,7 @@ import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { Skeleton } from '@/components/ui/skeleton'
+import { errorMessage } from '@/lib/errorMessage'
 
 /** "Breaking Bad (2008) {tvdb-81189}" → "Breaking Bad": a starting point for the search. */
 const searchTermFor = (folder: string) =>
@@ -72,7 +73,7 @@ export function MapSeriesFolderDialog({ folder, onClose }: { folder: UnmappedFol
 
         {map.error && (
           <Alert variant="destructive">
-            <AlertDescription>{map.error instanceof ApiError ? map.error.message : t('common.unexpectedError')}</AlertDescription>
+            <AlertDescription>{errorMessage(map.error, t('common.unexpectedError'))}</AlertDescription>
           </Alert>
         )}
 

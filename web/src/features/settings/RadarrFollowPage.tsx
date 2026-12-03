@@ -5,7 +5,6 @@ import { CopyIcon, FlaskConicalIcon, PencilIcon, PlusIcon, RefreshCwIcon, Trash2
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 import {
-  ApiError,
   KEY_MASK,
   migration,
   shadow,
@@ -37,6 +36,8 @@ import { Toggle } from '@/components/Toggle'
 import { failingStyle, offStyle, okStyle } from '@/features/settings/followStyles'
 import { formatDateTime } from '@/i18n'
 import { sameDestination } from '@/lib/address'
+import { errorMessage } from '@/lib/errorMessage'
+import { toastError } from '@/lib/toastError'
 
 const emptyForm = (): FollowedRadarrRequest => ({
   name: '',
@@ -75,7 +76,6 @@ export function RadarrFollowPage() {
   const [editing, setEditing] = useState<FollowedRadarr | 'new' | null>(null)
   const [pendingRemove, setPendingRemove] = useState<FollowedRadarr | null>(null)
   const invalidate = () => queryClient.invalidateQueries({ queryKey: ['shadow'] })
-  const fail = (e: unknown, fallback: string) => toast.error(e instanceof ApiError ? e.message : fallback)
 
   const sync = useMutation({
     mutationFn: (id: number) => shadow.radarrs.sync(id),
@@ -85,14 +85,14 @@ export function RadarrFollowPage() {
       await queryClient.invalidateQueries({ queryKey: ['compare'] })
     },
     onError: async (e) => {
-      fail(e, t('radarrFollow.syncFailed'))
+      toastError(e, t('radarrFollow.syncFailed'))
       await invalidate()
     },
   })
   const test = useMutation({
     mutationFn: (id: number) => shadow.radarrs.testSaved(id),
     onSuccess: (result) => toast.success(t('radarrFollow.testOk', { version: result.version ?? '?', movies: result.movies })),
-    onError: (e) => fail(e, t('radarrFollow.testFailed')),
+    onError: (e) => toastError(e, t('radarrFollow.testFailed')),
   })
   const remove = useMutation({
     mutationFn: (id: number) => shadow.radarrs.remove(id),
@@ -102,7 +102,7 @@ export function RadarrFollowPage() {
     },
     onError: (e) => {
       setPendingRemove(null)
-      fail(e, t('radarrFollow.removeFailed'))
+      toastError(e, t('radarrFollow.removeFailed'))
     },
   })
 
@@ -325,7 +325,7 @@ function FollowedRadarrDialog({ radarr, onClose, onSaved }: { radarr: FollowedRa
   const test = useMutation({
     mutationFn: () => (radarr ? shadow.radarrs.testSaved(radarr.id, payload()) : shadow.radarrs.test(payload())),
     onSuccess: (result: FollowedRadarrTest) => toast.success(t('radarrFollow.testOk', { version: result.version ?? '?', movies: result.movies })),
-    onError: (e) => toast.error(e instanceof ApiError ? e.message : t('radarrFollow.testFailed')),
+    onError: (e) => toastError(e, t('radarrFollow.testFailed')),
   })
 
   const versionValid = slugPattern.test(form.versionName.trim())
@@ -385,7 +385,7 @@ function FollowedRadarrDialog({ radarr, onClose, onSaved }: { radarr: FollowedRa
               </div>
               {load.error && (
                 <Alert variant="destructive">
-                  <AlertDescription>{load.error instanceof ApiError ? load.error.message : t('importRadarr.previewFailed')}</AlertDescription>
+                  <AlertDescription>{errorMessage(load.error, t('importRadarr.previewFailed'))}</AlertDescription>
                 </Alert>
               )}
               {preview ? (
@@ -411,7 +411,7 @@ function FollowedRadarrDialog({ radarr, onClose, onSaved }: { radarr: FollowedRa
 
           {save.error && (
             <Alert variant="destructive" className="mb-4">
-              <AlertDescription>{save.error instanceof ApiError ? save.error.message : t('common.unexpectedError')}</AlertDescription>
+              <AlertDescription>{errorMessage(save.error, t('common.unexpectedError'))}</AlertDescription>
             </Alert>
           )}
 

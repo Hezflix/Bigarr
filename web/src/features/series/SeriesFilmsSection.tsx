@@ -4,7 +4,7 @@ import { Link } from '@tanstack/react-router'
 import { ClapperboardIcon, Link2Icon, Link2OffIcon, PlusIcon, TriangleAlertIcon } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
-import { ApiError, profilesFor, quality, rootFolders, seriesFilms, type SeriesFilm } from '@/api/client'
+import { profilesFor, quality, rootFolders, seriesFilms, type SeriesFilm } from '@/api/client'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -14,6 +14,8 @@ import { Label } from '@/components/ui/label'
 import { IdSelect } from '@/components/IdSelect'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { FileCompare, type Keep, Plan, planFor } from './SpecialsFilmsFiles'
+import { errorMessage } from '@/lib/errorMessage'
+import { toastError } from '@/lib/toastError'
 
 /**
  * Specials that are films (S8): candidates detected among the specials, with a one-click "Add as film", and the
@@ -30,7 +32,7 @@ export function SeriesFilmsSection({ seriesId, onChanged }: { seriesId: number; 
     void queryClient.invalidateQueries({ queryKey: ['seriesFilmsSummary'] })
     onChanged()
   }
-  const fail = (e: unknown) => toast.error(e instanceof ApiError ? e.message : t('common.unexpectedError'))
+  const fail = (e: unknown) => toastError(e, t('common.unexpectedError'))
   const autoAdd = useMutation({ mutationFn: (value: boolean) => seriesFilms.setAutoAdd(value), onSuccess: refresh, onError: fail })
   const unlink = useMutation({
     mutationFn: (film: SeriesFilm) => seriesFilms.remove(seriesId, film.episodeId),
@@ -229,7 +231,7 @@ function AddFilmDialog({ seriesId, film, onClose, onDone }: { seriesId: number; 
         )}
         {add.error && (
           <Alert variant="destructive">
-            <AlertDescription>{add.error instanceof ApiError ? add.error.message : t('common.unexpectedError')}</AlertDescription>
+            <AlertDescription>{errorMessage(add.error, t('common.unexpectedError'))}</AlertDescription>
           </Alert>
         )}
         <DialogFooter>

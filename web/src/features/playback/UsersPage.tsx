@@ -5,7 +5,7 @@ import { cn } from 'cn'
 import { ArrowDownIcon, ArrowUpDownIcon, ArrowUpIcon, PencilIcon, SearchIcon } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
-import { ApiError, playback, type PlaybackUser } from '@/api/client'
+import { playback, type PlaybackUser } from '@/api/client'
 import { UserAvatar } from '@/components/UserAvatar'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
@@ -19,6 +19,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { formatDateTime } from '@/i18n'
 import { compareUsers, firstDirection, type Sort, type SortKey } from './userSort'
+import { toastError } from '@/lib/toastError'
 
 /** The people who play from the followed servers, the most active first, with the name Bigarr shows and whether their plays are kept. */
 export function UsersPage() {
@@ -163,7 +164,7 @@ export function EditUserDialog({ user, onClose }: { user: Pick<PlaybackUser, 'id
       toast.success(t('playback.userSaved'))
       onClose()
     },
-    onError: (e) => toast.error(e instanceof ApiError ? e.message : t('playback.userFailed')),
+    onError: (e) => toastError(e, t('playback.userFailed')),
   })
 
   return (

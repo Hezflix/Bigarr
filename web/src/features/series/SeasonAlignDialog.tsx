@@ -4,7 +4,7 @@ import { cn } from 'cn'
 import { LayersIcon, PinIcon } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
-import { ApiError, queue, series as seriesApi, type SeasonAlignmentPlan } from '@/api/client'
+import { queue, series as seriesApi, type SeasonAlignmentPlan } from '@/api/client'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
@@ -13,6 +13,8 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { formatBytes, formatDateTime } from '@/i18n'
+import { errorMessage } from '@/lib/errorMessage'
+import { toastError } from '@/lib/toastError'
 
 /**
  * "Align season": one release group per season, as Sonarr users keep it by hand. The button shows on a season with a
@@ -64,7 +66,7 @@ export function SeasonAlignDialog({ seriesId, versionId, versionName, seasonNumb
       queryClient.setQueryData(key, next)
       onDone()
     },
-    onError: (e) => toast.error(e instanceof ApiError ? e.message : t('common.unexpectedError')),
+    onError: (e) => toastError(e, t('common.unexpectedError')),
   })
   const pin = useMutation({
     mutationFn: (group: string | null) => seriesApi.pinSeasonGroup(seriesId, versionId, seasonNumber, group),
@@ -72,7 +74,7 @@ export function SeasonAlignDialog({ seriesId, versionId, versionName, seasonNumb
       queryClient.setQueryData(key, next)
       onDone()
     },
-    onError: (e) => toast.error(e instanceof ApiError ? e.message : t('common.unexpectedError')),
+    onError: (e) => toastError(e, t('common.unexpectedError')),
   })
   const preview = useQuery({
     queryKey: key,
@@ -91,7 +93,7 @@ export function SeasonAlignDialog({ seriesId, versionId, versionName, seasonNumb
       onOpenChange(false)
       onDone()
     },
-    onError: (e) => toast.error(e instanceof ApiError ? e.message : t('search.failed')),
+    onError: (e) => toastError(e, t('search.failed')),
   })
   // The dry run: shown in place of the episode list until the user goes back, grabs, or the dialog closes.
   const [plan, setPlan] = useState<SeasonAlignmentPlan | null>(null)
@@ -101,7 +103,7 @@ export function SeasonAlignDialog({ seriesId, versionId, versionName, seasonNumb
       queryClient.setQueryData(key, next.preview)
       setPlan(next)
     },
-    onError: (e) => toast.error(e instanceof ApiError ? e.message : t('search.failed')),
+    onError: (e) => toastError(e, t('search.failed')),
   })
   // The planned releases, one grab each, in order; a failure stops nothing, it is counted and said.
   const grabPlan = useMutation({
@@ -113,7 +115,7 @@ export function SeasonAlignDialog({ seriesId, versionId, versionName, seasonNumb
           await queue.grab(release.grab)
           grabbed++
         } catch (e) {
-          failed.push(`${release.grab.title}: ${e instanceof ApiError ? e.message : t('common.unexpectedError')}`)
+          failed.push(`${release.grab.title}: ${errorMessage(e, t('common.unexpectedError'))}`)
         }
       }
       return { grabbed, failed }

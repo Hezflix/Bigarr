@@ -2,9 +2,7 @@ import { useMemo, useState, type FormEvent, type ReactNode } from 'react'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { ChevronDownIcon, EyeIcon, EyeOffIcon, PlusIcon, SearchIcon, TagsIcon, Trash2Icon, XIcon } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
-import { toast } from 'sonner'
 import {
-  ApiError,
   movies as moviesApi,
   tags as tagsApi,
   type BulkDeleteResponse,
@@ -26,6 +24,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { BulkDeleteDialog } from './BulkDeleteDialog'
 import type { BulkReport } from './BulkResults'
 import { targetVersions, type VersionName } from './libraryView'
+import { toastError } from '@/lib/toastError'
 
 
 type Props = {
@@ -66,7 +65,7 @@ export function BulkToolbar({ library, shown, filtered, selected, onSelect, onDe
     void queryClient.invalidateQueries({ queryKey: ['movie'] })
     void queryClient.invalidateQueries({ queryKey: ['wanted'] })
   }
-  const onError = (e: Error) => toast.error(e instanceof ApiError ? e.message : t('bulk.failed'))
+  const onError = (e: Error) => toastError(e, t('bulk.failed'))
 
   const update = useMutation({
     mutationFn: ({ body }: { body: Omit<BulkUpdateRequest, 'movieIds' | 'versions'>; action: string }) => moviesApi.bulkUpdate({ movieIds: ids, versions: target, ...body }),
@@ -303,7 +302,7 @@ export function TagsPopover({ tags, disabled, onApply }: { tags: Tag[]; disabled
       setLabel('')
       void queryClient.invalidateQueries({ queryKey: ['tags'] })
     },
-    onError: (e) => toast.error(e instanceof ApiError ? e.message : t('common.unexpectedError')),
+    onError: (e) => toastError(e, t('common.unexpectedError')),
   })
 
   const submitLabel = (event: FormEvent) => {

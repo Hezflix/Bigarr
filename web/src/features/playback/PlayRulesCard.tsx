@@ -2,11 +2,12 @@ import { useEffect, useState, type FormEvent } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
-import { ApiError, playback, type MinimumPlayUnit, type PlaybackSettings } from '@/api/client'
+import { playback, type MinimumPlayUnit, type PlaybackSettings } from '@/api/client'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
+import { toastError } from '@/lib/toastError'
 
 /** What counts as a play and when it is watched: applies to the streams that end from now on. */
 export function PlayRulesCard() {
@@ -24,7 +25,7 @@ export function PlayRulesCard() {
       toast.success(t('playback.rulesSaved'))
       await queryClient.invalidateQueries({ queryKey: ['playback', 'settings'] })
     },
-    onError: (e) => toast.error(e instanceof ApiError ? e.message : t('playback.rulesFailed')),
+    onError: (e) => toastError(e, t('playback.rulesFailed')),
   })
 
   if (!form) return null

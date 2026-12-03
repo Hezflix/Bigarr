@@ -5,8 +5,7 @@ import { cn } from 'cn'
 import { ChevronDownIcon, LayersIcon } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import type { ParseKeys } from 'i18next'
-import { toast } from 'sonner'
-import { ApiError, mediaChecks, series as seriesApi, type MediaCheckBucket, type MediaCheckSeries, type PopularH264, type SeasonGap, type SeasonMix, type SeriesCodecMix } from '@/api/client'
+import { mediaChecks, series as seriesApi, type MediaCheckBucket, type MediaCheckSeries, type PopularH264, type SeasonGap, type SeasonMix, type SeriesCodecMix } from '@/api/client'
 import { SortableHead } from '@/components/SortableHead'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -45,6 +44,7 @@ import {
   type SeriesMediaCheck,
 } from './mediaChecksModel'
 import { FilmSearchDialog, SeriesSearchLoader, type SeriesSearchAsk } from './mediaChecksSearch'
+import { toastError } from '@/lib/toastError'
 
 const oddStyle = 'border-amber-600/30 bg-amber-500/15 text-amber-700 dark:border-amber-400/30 dark:text-amber-300'
 
@@ -206,7 +206,7 @@ function SeasonGapRow({ item, onSearch }: { item: SeasonGap; onSearch: (ask: Ser
       toastEpisodeSearch(t, [result])
       void queryClient.invalidateQueries({ queryKey: ['queue'] })
     },
-    onError: (e) => toast.error(e instanceof ApiError ? e.message : t('search.failed')),
+    onError: (e) => toastError(e, t('search.failed')),
   })
   return (
     <TableRow data-testid={`media-checks-row-${item.series.versionId}-${item.seasonNumber}`}>

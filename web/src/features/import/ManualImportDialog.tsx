@@ -3,7 +3,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { cn } from 'cn'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
-import { ApiError, manualImport, movies, type ManualImportFile, type ManualImportItem, type ManualImportResult } from '@/api/client'
+import { manualImport, movies, type ManualImportFile, type ManualImportItem, type ManualImportResult } from '@/api/client'
 import { Badge } from '@/components/ui/badge'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
@@ -13,6 +13,7 @@ import { VersionSelect } from '@/features/import/VersionSelect'
 import { ImportFileCell, ImportFooter, ImportListingState, ImportPathForm, ImportQualityCell, ImportReleaseGroupCell, type TransferChoice, useBottomHold, useImportProgress } from '@/features/import/manualImportParts'
 import { ReasonList } from '@/features/search/ReasonsDisplay'
 import { approvedStyle } from '@/features/search/releaseTable'
+import { toastError } from '@/lib/toastError'
 
 
 /** `extras`: paths of the listed extra files the user keeps (all of them at first). */
@@ -101,7 +102,7 @@ export function ManualImportDialog({ grabId, path: initialPath, movieId: forMovi
     },
     onError: (e) => {
       counter.end()
-      toast.error(e instanceof ApiError ? e.message : t('manualImport.importFailed'))
+      toastError(e, t('manualImport.importFailed'))
     },
   })
 

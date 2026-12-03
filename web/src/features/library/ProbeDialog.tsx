@@ -4,7 +4,7 @@ import { cn } from 'cn'
 import { CopyIcon, FileSearchIcon, RefreshCwIcon } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
-import { ApiError, type MediaProbe } from '@/api/client'
+import type { MediaProbe } from '@/api/client'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -13,6 +13,7 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { formatBytes, formatDateTime } from '@/i18n'
 import { formatBitrate, formatDuration, probeFormat, probeStreams, type ProbeStream, type ProbeStreamKind } from './probeStreams'
+import { errorMessage } from '@/lib/errorMessage'
 
 const tabs = ['streams', 'raw'] as const
 type Tab = (typeof tabs)[number]
@@ -104,7 +105,7 @@ export function ProbeDialog({ title, queryKey, load, onClose }: { title: string;
           {probe.error && (
             <Alert variant="destructive" data-testid="probe-error">
               <AlertTitle>{t('probe.failed')}</AlertTitle>
-              <AlertDescription className="break-all">{probe.error instanceof ApiError ? probe.error.message : t('common.unexpectedError')}</AlertDescription>
+              <AlertDescription className="break-all">{errorMessage(probe.error, t('common.unexpectedError'))}</AlertDescription>
             </Alert>
           )}
           {probe.data && tab === 'streams' && (

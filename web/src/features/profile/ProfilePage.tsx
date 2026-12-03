@@ -2,12 +2,13 @@ import { type FormEvent, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
-import { ApiError, auth, profile, type MentionChoice, type MyNotifications, type UserNotifications } from '@/api/client'
+import { auth, profile, type MentionChoice, type MyNotifications, type UserNotifications } from '@/api/client'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
+import { toastError } from '@/lib/toastError'
 
 /** A Discord user id is a snowflake: 17 to 20 digits. A pasted mention (`<@123…>`) is accepted too, the API trims it. */
 export const discordIdPattern = /^\s*(<@!?)?\d{17,20}>?\s*$/
@@ -42,7 +43,7 @@ function NotificationsCard({ initial }: { initial: MyNotifications }) {
       setValue({ discordUserId: saved.discordUserId, mentions: saved.mentions })
       toast.success(t('profile.saved'))
     },
-    onError: (e) => toast.error(e instanceof ApiError ? e.message : t('common.unexpectedError')),
+    onError: (e) => toastError(e, t('common.unexpectedError')),
   })
   const submit = (e: FormEvent) => {
     e.preventDefault()

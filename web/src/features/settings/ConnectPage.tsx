@@ -4,7 +4,7 @@ import { cn } from 'cn'
 import { CopyIcon, KeyRoundIcon, PlusIcon, ShieldCheckIcon, Trash2Icon } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
-import { ApiError, apiKeys, slugify, system, type ApiKey, type ApiKeyCreated, type ApiKeyScope } from '@/api/client'
+import { apiKeys, slugify, system, type ApiKey, type ApiKeyCreated, type ApiKeyScope } from '@/api/client'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import {
   AlertDialog,
@@ -26,6 +26,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { formatAge, formatDateTime } from '@/i18n'
 import { API_KEY_SCOPES, asScope, scopeChange, scopesFor } from './apiKeyScope'
+import { toastError } from '@/lib/toastError'
 
 type ViewKind = 'default' | 'all' | 'version'
 
@@ -93,7 +94,7 @@ export function ConnectPage() {
       setScope('compat')
       await queryClient.invalidateQueries({ queryKey: ['apiKeys'] })
     },
-    onError: (e) => toast.error(e instanceof ApiError ? e.message : t('connect.createFailed')),
+    onError: (e) => toastError(e, t('connect.createFailed')),
   })
   const revoke = useMutation({
     mutationFn: (id: number) => apiKeys.revoke(id),
@@ -103,7 +104,7 @@ export function ConnectPage() {
     },
     onError: (e) => {
       setPendingRevoke(null)
-      toast.error(e instanceof ApiError ? e.message : t('connect.revokeFailed'))
+      toastError(e, t('connect.revokeFailed'))
     },
   })
 
@@ -115,7 +116,7 @@ export function ConnectPage() {
     },
     onError: (e) => {
       setPendingScope(null)
-      toast.error(e instanceof ApiError ? e.message : t('connect.scopeFailed'))
+      toastError(e, t('connect.scopeFailed'))
     },
   })
 

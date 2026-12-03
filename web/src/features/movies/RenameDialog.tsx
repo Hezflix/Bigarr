@@ -4,13 +4,15 @@ import { cn } from 'cn'
 import { PencilLineIcon } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
-import { ApiError, rename, type Movie } from '@/api/client'
+import { rename, type Movie } from '@/api/client'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
+import { errorMessage } from '@/lib/errorMessage'
+import { toastError } from '@/lib/toastError'
 
 /** Preview then apply the current file name template to a film's files. */
 export function RenameDialog({ movie, onRenamed }: { movie: Movie; onRenamed: () => void }) {
@@ -30,7 +32,7 @@ export function RenameDialog({ movie, onRenamed }: { movie: Movie; onRenamed: ()
       onRenamed()
       if (results.every((r) => r.renamed)) setOpen(false)
     },
-    onError: (e) => toast.error(e instanceof ApiError ? e.message : t('rename.failed')),
+    onError: (e) => toastError(e, t('rename.failed')),
   })
 
   const hasFiles = movie.versions.some((v) => v.file)
@@ -57,7 +59,7 @@ export function RenameDialog({ movie, onRenamed }: { movie: Movie; onRenamed: ()
         )}
         {preview.error && (
           <Alert variant="destructive">
-            <AlertDescription>{preview.error instanceof ApiError ? preview.error.message : t('common.unexpectedError')}</AlertDescription>
+            <AlertDescription>{errorMessage(preview.error, t('common.unexpectedError'))}</AlertDescription>
           </Alert>
         )}
         {preview.data && preview.data.length === 0 && <p className="text-sm text-muted-foreground">{t('rename.empty')}</p>}

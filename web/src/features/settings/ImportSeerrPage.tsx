@@ -2,8 +2,7 @@ import { useState, type FormEvent } from 'react'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
 import { useTranslation } from 'react-i18next'
-import { toast } from 'sonner'
-import { ApiError, seerrImport, type SeerrImportPreview, type SeerrImportStatus, type SeerrUserLine, type SeerrUserMatch } from '@/api/client'
+import { seerrImport, type SeerrImportPreview, type SeerrImportStatus, type SeerrUserLine, type SeerrUserMatch } from '@/api/client'
 import { PathPicker } from '@/components/PathPicker'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
@@ -12,6 +11,8 @@ import { Label } from '@/components/ui/label'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { DatabaseUploadField, ImportFigure, importNumber, ImportReport, isImportBusy, useDatabaseUpload, useImportRun } from '@/features/settings/importWizard'
 import { Toggle } from '@/components/Toggle'
+import { errorMessage } from '@/lib/errorMessage'
+import { toastError } from '@/lib/toastError'
 
 /** The picker also lists these files, so the database can be clicked rather than typed. */
 const SEERR_DB_EXTENSIONS = ['.sqlite3', '.sqlite', '.db']
@@ -102,7 +103,7 @@ function SourceStep({ path, onPath, onPreview }: { path: string; onPath: (path: 
 
       {previewMutation.error && (
         <Alert variant="destructive">
-          <AlertDescription>{previewMutation.error instanceof ApiError ? previewMutation.error.message : t('importSeerr.previewFailed')}</AlertDescription>
+          <AlertDescription>{errorMessage(previewMutation.error, t('importSeerr.previewFailed'))}</AlertDescription>
         </Alert>
       )}
       <div>
@@ -158,7 +159,7 @@ function PreviewStep({ preview, path, onBack, onStarted }: { preview: SeerrImpor
   const start = useMutation({
     mutationFn: () => seerrImport.start({ path, askTmdb, importSliders }),
     onSuccess: onStarted,
-    onError: (e) => toast.error(e instanceof ApiError ? e.message : t('importSeerr.startFailed')),
+    onError: (e) => toastError(e, t('importSeerr.startFailed')),
   })
 
   return (

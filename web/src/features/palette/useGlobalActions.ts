@@ -15,9 +15,11 @@ import {
 } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
-import { ApiError, backups, health, rootFolders, rootsOfKind, rss, series, seriesWanted, tasks, wanted } from '@/api/client'
+import { backups, health, rootFolders, rootsOfKind, rss, series, seriesWanted, tasks, wanted } from '@/api/client'
 import { useTheme } from '@/components/theme'
 import type { PaletteAction } from './actions'
+import { errorMessage } from '@/lib/errorMessage'
+import { toastError } from '@/lib/toastError'
 
 /** The palette's actions available on every page: the buttons of Wanted, Releases, System and the library, in one place. */
 export function useGlobalActions(): PaletteAction[] {
@@ -26,7 +28,7 @@ export function useGlobalActions(): PaletteAction[] {
   const navigate = useNavigate()
   const { theme, resolvedTheme, setTheme } = useTheme()
 
-  const failed = (e: unknown) => (e instanceof ApiError ? e.message : t('common.unexpectedError'))
+  const failed = (e: unknown) => errorMessage(e, t('common.unexpectedError'))
   const invalidate = (...keys: string[]) => {
     for (const key of keys) void queryClient.invalidateQueries({ queryKey: [key] })
   }
@@ -87,7 +89,7 @@ export function useGlobalActions(): PaletteAction[] {
               result.picked > 0
                 ? t('rss.syncedShadow', { fetched: result.fetched, new: result.new, matched: result.matched, picked: result.picked })
                 : t('rss.synced', { fetched: result.fetched, new: result.new, matched: result.matched, grabbed: result.grabbed }),
-            error: (e) => (e instanceof ApiError ? e.message : t('rss.syncFailed')),
+            error: (e) => errorMessage(e, t('rss.syncFailed')),
           },
         ),
     },
@@ -163,7 +165,7 @@ export function useGlobalActions(): PaletteAction[] {
             toast.success(t('backups.created', { name: backup.name }))
             invalidate('backups', 'tasks')
           },
-          (e) => toast.error(e instanceof ApiError ? e.message : t('backups.createFailed')),
+          (e) => toastError(e, t('backups.createFailed')),
         ),
     },
     {

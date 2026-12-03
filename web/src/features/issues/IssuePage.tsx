@@ -36,6 +36,7 @@ import { Label } from '@/components/ui/label'
 import { Skeleton } from '@/components/ui/skeleton'
 import { formatBytes, formatDateTime } from '@/i18n'
 import { IssueStatusBadge, IssueTypeChip, scopeText } from './issueBits'
+import { toastError } from '@/lib/toastError'
 
 const textarea =
   'min-h-20 w-full rounded-md border border-input bg-transparent px-3 py-2 text-base shadow-xs outline-none placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 md:text-sm'
@@ -56,7 +57,7 @@ export function IssuePage() {
     queryClient.setQueryData(['issues', 'detail', id], issue)
     await queryClient.invalidateQueries({ queryKey: ['issues'], predicate: (q) => q.queryKey[1] !== 'detail' })
   }
-  const failed = (e: Error) => toast.error(e instanceof ApiError ? e.message : t('common.unexpectedError'))
+  const failed = (e: Error) => toastError(e, t('common.unexpectedError'))
   const resolve = useMutation({ mutationFn: () => issues.resolve(id), onSuccess: apply, onError: failed })
   const reopen = useMutation({ mutationFn: () => issues.reopen(id), onSuccess: apply, onError: failed })
 
@@ -220,7 +221,7 @@ function ActionsCard({ issue, actions, onDone }: { issue: Issue; actions: NonNul
     if (outcome) toast.success(outcome)
     setConfirm(null)
   }
-  const failed = (e: Error) => toast.error(e instanceof ApiError ? e.message : t('common.unexpectedError'))
+  const failed = (e: Error) => toastError(e, t('common.unexpectedError'))
   const search = useMutation({ mutationFn: () => issues.search(issue.id), onSuccess: done, onError: failed })
   const blocklist = useMutation({ mutationFn: () => issues.blocklist(issue.id, alsoDelete), onSuccess: done, onError: failed })
   const remove = useMutation({ mutationFn: () => issues.deleteFile(issue.id, searchAfter), onSuccess: done, onError: failed })
@@ -322,7 +323,7 @@ function Thread({ issue, onChange }: { issue: Issue; onChange: (issue: Issue) =>
       setText('')
       await onChange(updated)
     },
-    onError: (e: Error) => toast.error(e instanceof ApiError ? e.message : t('common.unexpectedError')),
+    onError: (e: Error) => toastError(e, t('common.unexpectedError')),
   })
   const comments = issue.comments ?? []
 
@@ -358,7 +359,7 @@ function Thread({ issue, onChange }: { issue: Issue; onChange: (issue: Issue) =>
 function CommentItem({ issueId, comment: c, reporterId, onChange }: { issueId: number; comment: IssueComment; reporterId: number; onChange: (issue: Issue) => Promise<void> }) {
   const { t } = useTranslation()
   const [editing, setEditing] = useState<string | null>(null)
-  const failed = (e: Error) => toast.error(e instanceof ApiError ? e.message : t('common.unexpectedError'))
+  const failed = (e: Error) => toastError(e, t('common.unexpectedError'))
   const save = useMutation({
     mutationFn: () => issues.editComment(issueId, c.id, (editing ?? '').trim()),
     onSuccess: async (updated) => {

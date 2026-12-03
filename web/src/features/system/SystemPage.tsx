@@ -4,7 +4,7 @@ import { cn } from 'cn'
 import { ArchiveIcon, CirclePauseIcon, DownloadIcon, HeartPulseIcon, HistoryIcon, PlayIcon, RefreshCwIcon, Trash2Icon } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
-import { ApiError, backups, health, system, tasks, type Backup, type BackupSettings, type HealthIssueType, type ScheduledTask } from '@/api/client'
+import { backups, health, system, tasks, type Backup, type BackupSettings, type HealthIssueType, type ScheduledTask } from '@/api/client'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import {
   AlertDialog,
@@ -25,6 +25,7 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { formatAge, formatBytes, formatDateTime } from '@/i18n'
+import { toastError } from '@/lib/toastError'
 
 export const healthStyles: Record<HealthIssueType, string> = {
   error: 'border-red-600/30 bg-red-500/10 text-red-700 dark:border-red-400/30 dark:text-red-300',
@@ -52,7 +53,7 @@ export function SystemPage() {
       queryClient.setQueryData(['health'], result)
       void queryClient.invalidateQueries({ queryKey: ['tasks'] })
     },
-    onError: (e) => toast.error(e instanceof ApiError ? e.message : t('common.unexpectedError')),
+    onError: (e) => toastError(e, t('common.unexpectedError')),
   })
   const run = useMutation({
     mutationFn: (task: ScheduledTask) => tasks.run(task.name),
@@ -65,7 +66,7 @@ export function SystemPage() {
       await queryClient.invalidateQueries({ queryKey: ['queue'] })
       await queryClient.invalidateQueries({ queryKey: ['wanted'] })
     },
-    onError: (e) => toast.error(e instanceof ApiError ? e.message : t('common.unexpectedError')),
+    onError: (e) => toastError(e, t('common.unexpectedError')),
   })
 
   const issues = healthQuery.data?.issues ?? []
@@ -246,7 +247,7 @@ function BackupScheduleForm() {
       toast.success(t('backups.scheduleSaved'))
       await queryClient.invalidateQueries({ queryKey: ['tasks'] })
     },
-    onError: (e) => toast.error(e instanceof ApiError ? e.message : t('backups.scheduleFailed')),
+    onError: (e) => toastError(e, t('backups.scheduleFailed')),
   })
 
   if (!current) {
@@ -319,7 +320,7 @@ function BackupsSection({ schedulerOff }: { schedulerOff: boolean }) {
       await invalidate()
       await queryClient.invalidateQueries({ queryKey: ['tasks'] })
     },
-    onError: (e) => toast.error(e instanceof ApiError ? e.message : t('backups.createFailed')),
+    onError: (e) => toastError(e, t('backups.createFailed')),
   })
   const restore = useMutation({
     mutationFn: (name: string) => backups.restore(name),
@@ -329,7 +330,7 @@ function BackupsSection({ schedulerOff }: { schedulerOff: boolean }) {
     },
     onError: (e) => {
       setPendingRestore(null)
-      toast.error(e instanceof ApiError ? e.message : t('backups.restoreFailed'))
+      toastError(e, t('backups.restoreFailed'))
     },
   })
   const remove = useMutation({
@@ -340,7 +341,7 @@ function BackupsSection({ schedulerOff }: { schedulerOff: boolean }) {
     },
     onError: (e) => {
       setPendingRemove(null)
-      toast.error(e instanceof ApiError ? e.message : t('backups.removeFailed'))
+      toastError(e, t('backups.removeFailed'))
     },
   })
 

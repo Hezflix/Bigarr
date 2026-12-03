@@ -5,7 +5,7 @@ import type { TFunction } from 'i18next'
 import { useTranslation } from 'react-i18next'
 import { formatDateTime } from '@/i18n'
 import { toast } from 'sonner'
-import { ApiError, KEY_MASK, mediaServers, type MediaServer, type MediaServerKind, type MediaServerRequest, type MediaServerTestResult } from '@/api/client'
+import { KEY_MASK, mediaServers, type MediaServer, type MediaServerKind, type MediaServerRequest, type MediaServerTestResult } from '@/api/client'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import {
   AlertDialog,
@@ -28,6 +28,8 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { PlayRulesCard } from '@/features/playback/PlayRulesCard'
 import { sameDestination } from '@/lib/address'
+import { errorMessage } from '@/lib/errorMessage'
+import { toastError } from '@/lib/toastError'
 
 const kinds: MediaServerKind[] = ['plex', 'jellyfin', 'emby']
 
@@ -56,7 +58,6 @@ export function MediaServersPage() {
   const [editing, setEditing] = useState<MediaServer | 'new' | null>(null)
   const [pendingRemove, setPendingRemove] = useState<MediaServer | null>(null)
   const invalidate = () => queryClient.invalidateQueries({ queryKey: ['mediaServers'] })
-  const fail = (e: unknown, fallback: string) => toast.error(e instanceof ApiError ? e.message : fallback)
 
   const remove = useMutation({
     mutationFn: (id: number) => mediaServers.remove(id),
@@ -66,13 +67,13 @@ export function MediaServersPage() {
     },
     onError: (e) => {
       setPendingRemove(null)
-      fail(e, t('mediaServers.removeFailed'))
+      toastError(e, t('mediaServers.removeFailed'))
     },
   })
   const test = useMutation({
     mutationFn: (id: number) => mediaServers.testSaved(id),
     onSuccess: (result) => toast.success(testSummary(t, result)),
-    onError: (e) => fail(e, t('mediaServers.testFailed')),
+    onError: (e) => toastError(e, t('mediaServers.testFailed')),
   })
   const refresh = useMutation({
     mutationFn: (id: number) => mediaServers.refresh(id),
@@ -81,7 +82,7 @@ export function MediaServersPage() {
       await invalidate()
     },
     onError: async (e) => {
-      fail(e, t('mediaServers.refreshFailed'))
+      toastError(e, t('mediaServers.refreshFailed'))
       await invalidate()
     },
   })
@@ -261,7 +262,7 @@ function MediaServerDialog({ server, onClose, onSaved }: { server: MediaServer |
   const test = useMutation({
     mutationFn: () => mediaServers.test(payload(), server?.id),
     onSuccess: (result) => toast.success(testSummary(t, result)),
-    onError: (e) => toast.error(e instanceof ApiError ? e.message : t('mediaServers.testFailed')),
+    onError: (e) => toastError(e, t('mediaServers.testFailed')),
   })
 
   const submit = (e: FormEvent) => {
@@ -375,7 +376,7 @@ function MediaServerDialog({ server, onClose, onSaved }: { server: MediaServer |
 
           {save.error && (
             <Alert variant="destructive" className="mb-4">
-              <AlertDescription>{save.error instanceof ApiError ? save.error.message : t('common.unexpectedError')}</AlertDescription>
+              <AlertDescription>{errorMessage(save.error, t('common.unexpectedError'))}</AlertDescription>
             </Alert>
           )}
 

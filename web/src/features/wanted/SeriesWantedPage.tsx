@@ -4,13 +4,14 @@ import { Link } from '@tanstack/react-router'
 import { cn } from 'cn'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
-import { ApiError, seriesWanted, type SeriesWantedItem } from '@/api/client'
+import { seriesWanted, type SeriesWantedItem } from '@/api/client'
 import { episodeCode } from '@/lib/episodeCode'
 import { TableCell, TableHead, TableRow } from '@/components/ui/table'
 import { AutomaticSearchButton } from '@/features/search/SearchButtons'
 import { WantedFrame, wantedPageSize, WantedTitle, WantedVersionCells, WantedVersionHeads, type WantedFilterChoice } from '@/features/wanted/wantedTable'
 import { useSchedulerEnabled } from '@/hooks/useSchedulerEnabled'
 import { formatDate, formatDateTime } from '@/i18n'
+import { toastError } from '@/lib/toastError'
 
 const code = (item: SeriesWantedItem) => episodeCode(item.seasonNumber, item.episodeNumber)
 
@@ -27,7 +28,7 @@ export function SeriesWantedPage() {
     toast.success(t('wanted.queued', { count: result.queued }))
     void queryClient.invalidateQueries({ queryKey: ['seriesWanted'] })
   }
-  const fail = (e: unknown) => toast.error(e instanceof ApiError ? e.message : t('search.failed'))
+  const fail = (e: unknown) => toastError(e, t('search.failed'))
   const searchOne = useMutation({ mutationFn: (item: SeriesWantedItem) => seriesWanted.search([item.targetId]), onSuccess: queued, onError: fail })
   const searchAll = useMutation({ mutationFn: () => seriesWanted.search(undefined, kind), onSuccess: queued, onError: fail })
 

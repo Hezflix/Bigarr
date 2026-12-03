@@ -4,7 +4,7 @@ import { useMutation, useQuery } from '@tanstack/react-query'
 import { FolderSearchIcon } from 'lucide-react'
 import { Trans, useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
-import { ApiError, auth, profilesFor, quality, rootFolders, rootsOfKind, series as seriesApi, tags } from '@/api/client'
+import { auth, profilesFor, quality, rootFolders, rootsOfKind, series as seriesApi, tags } from '@/api/client'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { qualityNamesBestFirst } from '@/components/qualityOptions'
@@ -35,6 +35,7 @@ import {
   type SeriesSavedView,
   type SeriesSortKey,
 } from './seriesView'
+import { toastError } from '@/lib/toastError'
 
 const skeletonGrid = 'grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-5 2xl:grid-cols-6'
 
@@ -302,7 +303,7 @@ function RescanAllButton() {
           </Link>
         ),
       }),
-    onError: (error) => toast.error(error instanceof ApiError ? error.message : t('common.unexpectedError')),
+    onError: (error) => toastError(error, t('common.unexpectedError')),
   })
 
   return (

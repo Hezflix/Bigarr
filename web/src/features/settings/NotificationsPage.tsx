@@ -5,7 +5,6 @@ import { FlaskConicalIcon, ListIcon, PencilIcon, PlusIcon, RotateCcwIcon, Trash2
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 import {
-  ApiError,
   discordGrabFields,
   discordImportFields,
   discordManualInteractionFields,
@@ -47,6 +46,8 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { formatAge, formatDateTime } from '@/i18n'
 import { DiscordPreviewPanel } from './DiscordPreview'
+import { errorMessage } from '@/lib/errorMessage'
+import { toastError } from '@/lib/toastError'
 
 const enabledStyle = 'border-emerald-600/30 bg-emerald-500/15 text-emerald-700 dark:border-emerald-400/30 dark:text-emerald-300'
 const mutedStyle = 'border-border bg-muted text-muted-foreground'
@@ -171,7 +172,6 @@ export function NotificationsPage() {
   const [deliveriesOf, setDeliveriesOf] = useState<NotificationEndpoint | null>(null)
   const [pendingRemove, setPendingRemove] = useState<NotificationEndpoint | null>(null)
   const invalidate = () => queryClient.invalidateQueries({ queryKey: ['notifications'] })
-  const fail = (e: unknown, fallback: string) => toast.error(e instanceof ApiError ? e.message : fallback)
 
   const remove = useMutation({
     mutationFn: (id: number) => notifications.remove(id),
@@ -181,13 +181,13 @@ export function NotificationsPage() {
     },
     onError: (e) => {
       setPendingRemove(null)
-      fail(e, t('notifications.removeFailed'))
+      toastError(e, t('notifications.removeFailed'))
     },
   })
   const test = useMutation({
     mutationFn: (id: number) => notifications.testSaved(id),
     onSuccess: (result) => toast.success(t('notifications.testOk', { status: result.statusCode ?? '', ms: result.elapsedMs })),
-    onError: (e) => fail(e, t('notifications.testFailed')),
+    onError: (e) => toastError(e, t('notifications.testFailed')),
   })
 
   return (
@@ -451,7 +451,7 @@ function NotificationDialog({ endpoint, onClose, onSaved }: { endpoint: Notifica
   const test = useMutation({
     mutationFn: () => notifications.test(payload()),
     onSuccess: (result) => toast.success(t('notifications.testOk', { status: result.statusCode ?? '', ms: result.elapsedMs })),
-    onError: (e) => toast.error(e instanceof ApiError ? e.message : t('notifications.testFailed')),
+    onError: (e) => toastError(e, t('notifications.testFailed')),
   })
 
   const submit = (e: FormEvent) => {
@@ -687,7 +687,7 @@ function NotificationDialog({ endpoint, onClose, onSaved }: { endpoint: Notifica
 
           {save.error && (
             <Alert variant="destructive" className="mb-4">
-              <AlertDescription>{save.error instanceof ApiError ? save.error.message : t('common.unexpectedError')}</AlertDescription>
+              <AlertDescription>{errorMessage(save.error, t('common.unexpectedError'))}</AlertDescription>
             </Alert>
           )}
 
@@ -739,7 +739,7 @@ function DeliveriesDialog({ endpoint, onClose }: { endpoint: NotificationEndpoin
       toast.success(t('notifications.retried'))
       await queryClient.invalidateQueries({ queryKey: ['notifications'] })
     },
-    onError: (e) => toast.error(e instanceof ApiError ? e.message : t('common.unexpectedError')),
+    onError: (e) => toastError(e, t('common.unexpectedError')),
   })
 
   return (

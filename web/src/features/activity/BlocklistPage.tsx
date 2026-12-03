@@ -4,7 +4,7 @@ import { Link } from '@tanstack/react-router'
 import { Trash2Icon } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
-import { ApiError, blocklist } from '@/api/client'
+import { blocklist } from '@/api/client'
 import { Poster } from '@/components/Poster'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -14,6 +14,7 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { formatAge, formatDateTime } from '@/i18n'
+import { toastError } from '@/lib/toastError'
 
 const pageSize = 50
 
@@ -28,7 +29,7 @@ export function BlocklistPage() {
     setSelected([])
     await queryClient.invalidateQueries({ queryKey: ['blocklist'] })
   }
-  const fail = (e: unknown) => toast.error(e instanceof ApiError ? e.message : t('blocklist.removeFailed'))
+  const fail = (e: unknown) => toastError(e, t('blocklist.removeFailed'))
 
   const remove = useMutation({ mutationFn: (id: number) => blocklist.remove(id), onSuccess: invalidate, onError: fail })
   const bulk = useMutation({

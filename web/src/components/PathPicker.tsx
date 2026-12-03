@@ -3,13 +3,14 @@ import { useQuery } from '@tanstack/react-query'
 import { cn } from 'cn'
 import { CornerLeftUpIcon, FileIcon, FolderIcon, FolderSearchIcon, HardDriveIcon } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
-import { ApiError, filesystem } from '@/api/client'
+import { filesystem } from '@/api/client'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { Popover, PopoverAnchor, PopoverContent } from '@/components/ui/popover'
 import { Skeleton } from '@/components/ui/skeleton'
 import { acceptedPath, type PathEntry, pathEntries, tabCompletes } from './pathPickerModel'
+import { errorMessage } from '@/lib/errorMessage'
 
 /** Split what was typed into the folder to list and the name being written inside it. */
 function splitPath(value: string): { dir: string; leaf: string } {
@@ -158,7 +159,7 @@ export function PathPicker({ value, onChange, id, placeholder, className, disabl
         >
           {listing.isPending && <Skeleton className="h-7 w-full" />}
           {listing.error && (
-            <p className="px-2 py-1.5 text-xs text-destructive">{listing.error instanceof ApiError ? listing.error.message : t('common.unexpectedError')}</p>
+            <p className="px-2 py-1.5 text-xs text-destructive">{errorMessage(listing.error, t('common.unexpectedError'))}</p>
           )}
           {suggestions.map((item, index) => (
             <button
@@ -253,7 +254,7 @@ function BrowseDialog({
             </div>
           )}
           {listing.error && (
-            <p className="px-2 py-1.5 text-sm text-destructive">{listing.error instanceof ApiError ? listing.error.message : t('common.unexpectedError')}</p>
+            <p className="px-2 py-1.5 text-sm text-destructive">{errorMessage(listing.error, t('common.unexpectedError'))}</p>
           )}
           {data && !atMounts && (
             <button

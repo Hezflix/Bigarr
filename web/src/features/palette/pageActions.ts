@@ -1,8 +1,10 @@
 import type { TFunction } from 'i18next'
 import { CopyIcon, EyeIcon, EyeOffIcon, PencilIcon } from 'lucide-react'
 import { toast } from 'sonner'
-import { ApiError, type ReadMediaInfoResult } from '@/api/client'
+import type { ReadMediaInfoResult } from '@/api/client'
 import type { PaletteAction } from './actions'
+import { errorMessage } from '@/lib/errorMessage'
+import { toastError } from '@/lib/toastError'
 
 /** What a film and a series page both offer on their default version: edit it, copy its folder, (un)monitor it. */
 export function versionActions(
@@ -44,7 +46,7 @@ export function versionActions(
             toast.success(t(version.monitored ? 'palette.page.unmonitored' : 'palette.page.monitored', { version: name }))
             onChanged()
           },
-          (e) => toast.error(e instanceof ApiError ? e.message : t('common.unexpectedError')),
+          (e) => toastError(e, t('common.unexpectedError')),
         ),
     },
   ]
@@ -61,6 +63,6 @@ export function readMediaInfo(t: TFunction, read: () => Promise<ReadMediaInfoRes
       else toast.warning(t('palette.page.mediaInfoPartlyRead', { count: result.files, read: result.read }), { id })
       onDone()
     },
-    (e) => toast.error(e instanceof ApiError ? e.message : t('common.unexpectedError'), { id }),
+    (e) => toast.error(errorMessage(e, t('common.unexpectedError')), { id }),
   )
 }

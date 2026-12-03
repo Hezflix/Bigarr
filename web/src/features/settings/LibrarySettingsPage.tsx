@@ -2,8 +2,7 @@ import { useEffect, useMemo, useState, type FormEvent } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { FolderInputIcon, LinkIcon, Trash2Icon } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
-import { toast } from 'sonner'
-import { ApiError, movies, rootFolders, series as seriesApi, type MediaKind, type RootFolder, type UnmappedFolder } from '@/api/client'
+import { movies, rootFolders, series as seriesApi, type MediaKind, type RootFolder, type UnmappedFolder } from '@/api/client'
 import { PathPicker } from '@/components/PathPicker'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import {
@@ -26,6 +25,8 @@ import { ManualImportDialog } from '@/features/import/ManualImportDialog'
 import { MapSeriesFolderDialog } from '@/features/series/MapSeriesFolderDialog'
 import { formatBytes } from '@/i18n'
 import { StorageBar, usagePerRootFolder } from './StorageBar'
+import { errorMessage } from '@/lib/errorMessage'
+import { toastError } from '@/lib/toastError'
 
 export function LibrarySettingsPage() {
   const { t } = useTranslation()
@@ -60,7 +61,7 @@ export function LibrarySettingsPage() {
     },
     onError: (e) => {
       setPendingRemove(null)
-      toast.error(e instanceof ApiError ? e.message : t('settings.removeFailed'))
+      toastError(e, t('settings.removeFailed'))
     },
   })
 
@@ -135,7 +136,7 @@ export function LibrarySettingsPage() {
           </Button>
           {add.error && (
             <Alert variant="destructive" className="basis-full">
-              <AlertDescription>{add.error instanceof ApiError ? add.error.message : t('settings.addFailed')}</AlertDescription>
+              <AlertDescription>{errorMessage(add.error, t('settings.addFailed'))}</AlertDescription>
             </Alert>
           )}
         </form>
@@ -230,7 +231,7 @@ function RootFolderRow({ root, files, onRequestRemove }: { root: RootFolder; fil
   const scan = useMutation({
     mutationFn: () => rootFolders.scan(root.id),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ['scan', root.id] }),
-    onError: (e) => toast.error(e instanceof ApiError ? e.message : t('common.unexpectedError')),
+    onError: (e) => toastError(e, t('common.unexpectedError')),
   })
 
   const s = status.data
@@ -251,7 +252,7 @@ function RootFolderRow({ root, files, onRequestRemove }: { root: RootFolder; fil
       void queryClient.invalidateQueries({ queryKey: ['rootFolders'] })
       void queryClient.invalidateQueries({ queryKey: ['unmapped'] })
     },
-    onError: (e) => toast.error(e instanceof ApiError ? e.message : t('common.unexpectedError')),
+    onError: (e) => toastError(e, t('common.unexpectedError')),
   })
 
   const progress = busy && s && s.foldersTotal > 0 ? Math.round((s.foldersProcessed / s.foldersTotal) * 100) : 0

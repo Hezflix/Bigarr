@@ -2,7 +2,8 @@ import { useMutation, useQueryClient } from '@tanstack/react-query'
 import type { TFunction } from 'i18next'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
-import { ApiError, series as seriesApi } from '@/api/client'
+import { series as seriesApi } from '@/api/client'
+import { toastError } from '@/lib/toastError'
 
 type EpisodeSearchResult = Awaited<ReturnType<typeof seriesApi.searchEpisode>>[number]
 
@@ -27,6 +28,6 @@ export function useEpisodeAutomaticSearch(seriesId: number, onChanged: () => voi
       void queryClient.invalidateQueries({ queryKey: ['queue'] })
       onChanged()
     },
-    onError: (e) => toast.error(e instanceof ApiError ? e.message : t('search.failed')),
+    onError: (e) => toastError(e, t('search.failed')),
   })
 }

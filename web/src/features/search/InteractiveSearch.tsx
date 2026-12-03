@@ -4,7 +4,7 @@ import { cn } from 'cn'
 import { CopyPlusIcon, PencilLineIcon } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
-import { ApiError, queue, search, type Movie, type Release, type Version } from '@/api/client'
+import { queue, search, type Movie, type Release, type Version } from '@/api/client'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { DropdownMenuItem, DropdownMenuSeparator } from '@/components/ui/dropdown-menu'
@@ -39,6 +39,8 @@ import { versionFits } from '@/features/search/rejectionReasons'
 import { PickBadges, pickedRowClass, PicksBanner, releaseKey, useFlashRow } from '@/features/search/releasePicks'
 import { pickKey } from '@/features/search/searchIndexers'
 import { formatAge, formatDateTime } from '@/i18n'
+import { errorMessage } from '@/lib/errorMessage'
+import { toastError } from '@/lib/toastError'
 
 type SortKey = keyof typeof commonComparators
 
@@ -148,7 +150,7 @@ export function InteractiveSearch({ movie, runRequest = 0 }: { movie: Movie; /**
       await query.refetch()
       setFlash(releaseKey(release))
     },
-    onError: (e) => toast.error(e instanceof ApiError ? e.message : t('search.grabFailed')),
+    onError: (e) => toastError(e, t('search.grabFailed')),
   })
 
   // The grab button grabs right away, whatever the version's verdict: the row already shows it, as on the series side.
@@ -204,7 +206,7 @@ export function InteractiveSearch({ movie, runRequest = 0 }: { movie: Movie; /**
 
       {query.error && (
         <Alert variant="destructive">
-          <AlertDescription>{query.error instanceof ApiError ? query.error.message : t('search.failed')}</AlertDescription>
+          <AlertDescription>{errorMessage(query.error, t('search.failed'))}</AlertDescription>
         </Alert>
       )}
 

@@ -3,8 +3,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { cn } from 'cn'
 import { UploadIcon } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
-import { toast } from 'sonner'
-import { ApiError, type RadarrImportState } from '@/api/client'
+import type { RadarrImportState } from '@/api/client'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -12,6 +11,8 @@ import { Label } from '@/components/ui/label'
 import { Progress } from '@/components/ui/progress'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { formatBytes } from '@/i18n'
+import { errorMessage } from '@/lib/errorMessage'
+import { toastError } from '@/lib/toastError'
 
 /**
  * What the "moving in" pages share: following a background import and its report, for Radarr and Sonarr the connection
@@ -104,7 +105,7 @@ export function ConnectForm({
       </div>
       {!!error && (
         <Alert variant="destructive">
-          <AlertDescription>{error instanceof ApiError ? error.message : texts.previewFailed}</AlertDescription>
+          <AlertDescription>{errorMessage(error, texts.previewFailed)}</AlertDescription>
         </Alert>
       )}
       <div>
@@ -210,7 +211,7 @@ export function useDatabaseUpload({
       onPath(result.path)
       setBytes(result.bytes)
     },
-    onError: (e) => toast.error(e instanceof ApiError ? e.message : failed),
+    onError: (e) => toastError(e, failed),
     onSettled: () => setShare(null),
   })
   return { pending: mutation.isPending, send: (file: File) => mutation.mutate(file), share, bytes }

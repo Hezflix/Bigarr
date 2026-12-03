@@ -5,7 +5,6 @@ import { ArrowRightIcon, TriangleAlertIcon, Undo2Icon } from 'lucide-react'
 import type { TFunction } from 'i18next'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
-import { errorMessage } from '@/lib/errorMessage'
 import {
   series as seriesApi,
   seriesFiles,
@@ -27,6 +26,8 @@ import { Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectTrig
 import { Skeleton } from '@/components/ui/skeleton'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { EpisodePicker } from '@/features/import/SeriesManualImportDialog'
+import { errorMessage } from '@/lib/errorMessage'
+import { toastError } from '@/lib/toastError'
 
 /** "TVDB", "TMDB (default)", or the episode group's name. */
 export function orderLabel(t: TFunction, choice: Pick<OrderChoice, 'ordering' | 'episodeGroupName' | 'episodeGroupType'>) {
@@ -292,7 +293,7 @@ export function useUndo(seriesId: number, onDone: () => void) {
       toast.success(t('seriesOrder.undone', { order: orderLabel(t, result.change.from), count: result.filesRestored }), { description: left > 0 ? t('seriesOrder.undoLeft', { count: left }) : undefined })
       onDone()
     },
-    onError: (error) => toast.error(errorMessage(error, t('common.unexpectedError'))),
+    onError: (error) => toastError(error, t('common.unexpectedError')),
   })
 }
 

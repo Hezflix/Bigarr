@@ -50,6 +50,8 @@ import { formatBytes, formatDate } from '@/i18n'
 import { useRecordRecent } from '@/features/palette/recent'
 import { usePaletteActions } from '@/features/palette/actions'
 import { readMediaInfo, versionActions } from '@/features/palette/pageActions'
+import { errorMessage } from '@/lib/errorMessage'
+import { toastError } from '@/lib/toastError'
 
 
 export function MovieDetailPage() {
@@ -103,7 +105,7 @@ export function MovieDetailPage() {
   const refresh = useMutation({
     mutationFn: () => movies.refresh(id),
     onSuccess: invalidate,
-    onError: (e) => toast.error(e instanceof ApiError ? e.message : t('common.unexpectedError')),
+    onError: (e) => toastError(e, t('common.unexpectedError')),
   })
   const remove = useMutation({
     mutationFn: ({ addImportExclusion, files }: { addImportExclusion: boolean; files: boolean }) => movies.remove(id, addImportExclusion, files),
@@ -112,7 +114,7 @@ export function MovieDetailPage() {
       await queryClient.invalidateQueries({ queryKey: ['movies'] })
       await navigate({ to: '/movies' })
     },
-    onError: (e) => toast.error(e instanceof ApiError ? e.message : t('common.unexpectedError')),
+    onError: (e) => toastError(e, t('common.unexpectedError')),
   })
 
   // Cmd+K on this page: the header's buttons, and the default version's folder and monitoring.
@@ -378,7 +380,7 @@ function VersionsTable({ movie, onChanged, onSearched, onEdit }: { movie: Movie;
   const [pendingDelete, setPendingDelete] = useState<Version | null>(null)
   const [pendingFileDelete, setPendingFileDelete] = useState<Version | null>(null)
   const [probing, setProbing] = useState<Version | null>(null)
-  const fail = (e: unknown) => toast.error(e instanceof ApiError ? e.message : t('common.unexpectedError'))
+  const fail = (e: unknown) => toastError(e, t('common.unexpectedError'))
 
   const searchOne = useMutation({
     mutationFn: (v: Version) => search.automatic(movie.id, v.id),
@@ -830,7 +832,7 @@ function AddVersionDialog({ movie, onAdded }: { movie: Movie; onAdded: () => voi
 
           {add.error && (
             <Alert variant="destructive" className="mb-4">
-              <AlertDescription>{add.error instanceof ApiError ? add.error.message : t('common.unexpectedError')}</AlertDescription>
+              <AlertDescription>{errorMessage(add.error, t('common.unexpectedError'))}</AlertDescription>
             </Alert>
           )}
 

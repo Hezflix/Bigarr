@@ -10,6 +10,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { IdSelect } from '@/components/IdSelect'
+import { errorMessage } from '@/lib/errorMessage'
 
 /** Escapes a parsed edition into a literal regex the constraint can hold. */
 function escapeRegex(value: string): string {
@@ -75,7 +76,7 @@ export function OneShotGrabDialog({ movie, release, defaultProfileId, onClose }:
       await queryClient.invalidateQueries({ queryKey: ['search', movie.id] })
       onClose()
     },
-    onError: (e) => setError(e instanceof ApiError ? e.message : t('oneShot.failed')),
+    onError: (e) => setError(errorMessage(e, t('oneShot.failed'))),
   })
 
   const submit = (e: FormEvent) => {

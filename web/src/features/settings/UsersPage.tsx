@@ -4,7 +4,7 @@ import { Link } from '@tanstack/react-router'
 import { BanIcon, CircleCheckIcon, InfoIcon, KeyRoundIcon, PencilIcon } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
-import { ApiError, users, type RequestQuotaSettings, type UserNotifications, type UserPermissions, type UserRole, type UserSummary } from '@/api/client'
+import { users, type RequestQuotaSettings, type UserNotifications, type UserPermissions, type UserRole, type UserSummary } from '@/api/client'
 import { UserAvatar } from '@/components/UserAvatar'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import {
@@ -28,6 +28,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { formatDateTime } from '@/i18n'
 import { DiscordMentionFields, discordIdPattern } from '../profile/ProfilePage'
+import { toastError } from '@/lib/toastError'
 
 const PERMISSIONS = ['requestFilms', 'requestSeries', 'request4K', 'autoApproveFilms', 'autoApproveSeries', 'reportIssues'] as const
 const ROLES: UserRole[] = ['admin', 'requestManager', 'user']
@@ -91,7 +92,7 @@ function UserRow({ user, onEdit, onDisable }: { user: UserSummary; onEdit: () =>
   const enable = useMutation({
     mutationFn: () => users.enable(user.id),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ['users'] }),
-    onError: (e) => toast.error(e instanceof ApiError ? e.message : t('common.unexpectedError')),
+    onError: (e) => toastError(e, t('common.unexpectedError')),
   })
   const plex = user.logins.find((l) => l.provider === 'plex')
   const email = user.logins.find((l) => l.email)?.email
@@ -263,7 +264,7 @@ function NewUsersCard() {
       queryClient.setQueryData(['users', 'settings'], data)
       void queryClient.invalidateQueries({ queryKey: ['auth'] })
     },
-    onError: (e) => toast.error(e instanceof ApiError ? e.message : t('common.unexpectedError')),
+    onError: (e) => toastError(e, t('common.unexpectedError')),
   })
   // Shows the change at once, before the server confirms it.
   const data =
@@ -358,7 +359,7 @@ function EditUserDialog({ user, onClose }: { user: UserSummary; onClose: () => v
       toast.success(t('users.saved', { name: user.username }))
       onClose()
     },
-    onError: (e) => toast.error(e instanceof ApiError ? e.message : t('common.unexpectedError')),
+    onError: (e) => toastError(e, t('common.unexpectedError')),
   })
 
   return (
@@ -427,7 +428,7 @@ function DisableDialog({ user, onClose }: { user: UserSummary | null; onClose: (
       await queryClient.invalidateQueries({ queryKey: ['users'] })
       onClose()
     },
-    onError: (e) => toast.error(e instanceof ApiError ? e.message : t('common.unexpectedError')),
+    onError: (e) => toastError(e, t('common.unexpectedError')),
   })
 
   return (

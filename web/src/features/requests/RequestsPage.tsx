@@ -5,8 +5,7 @@ import { cn } from 'cn'
 import { CheckIcon, RotateCwIcon, SendIcon, TriangleAlertIcon, UndoIcon, XIcon } from 'lucide-react'
 import type { TFunction } from 'i18next'
 import { useTranslation } from 'react-i18next'
-import { toast } from 'sonner'
-import { ApiError, auth, canManageRequests, type ForwardStatus, isAdmin, type MediaRequest, type RequestMediaType, requests } from '@/api/client'
+import { auth, canManageRequests, type ForwardStatus, isAdmin, type MediaRequest, type RequestMediaType, requests } from '@/api/client'
 import { Poster } from '@/components/Poster'
 import { Button } from '@/components/ui/button'
 import { Pager } from '@/components/Pager'
@@ -16,6 +15,7 @@ import { formatDateTime } from '@/i18n'
 import { ApproveDialog, DeclineDialog } from './ApproveDialog'
 import { FILTERS, type RequestsSearch } from './requestsSearch'
 import { RequestStateBadge } from './requestState'
+import { toastError } from '@/lib/toastError'
 
 const PAGE_SIZE = 20
 
@@ -128,7 +128,7 @@ function RequestRow({
   const done = async () => {
     await Promise.all([queryClient.invalidateQueries({ queryKey: ['requests'] }), queryClient.invalidateQueries({ queryKey: ['discover'] })])
   }
-  const failed = (e: Error) => toast.error(e instanceof ApiError ? e.message : t('common.unexpectedError'))
+  const failed = (e: Error) => toastError(e, t('common.unexpectedError'))
   const cancel = useMutation({ mutationFn: () => requests.cancel(r.id), onSuccess: done, onError: failed })
   const retry = useMutation({ mutationFn: () => requests.retry(r.id), onSuccess: done, onError: failed })
   const forwardFailed = r.forwardStatus === 'failed'

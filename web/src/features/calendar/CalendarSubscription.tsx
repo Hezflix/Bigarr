@@ -4,11 +4,12 @@ import { Link } from '@tanstack/react-router'
 import { CopyIcon, LinkIcon } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
-import { ApiError, apiKeys, type ApiKeyCreated } from '@/api/client'
+import { apiKeys, type ApiKeyCreated } from '@/api/client'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { formatAge } from '@/i18n'
 import { subscriptionUrl } from './calendarModel'
+import { toastError } from '@/lib/toastError'
 
 async function copy(text: string): Promise<boolean> {
   try {
@@ -36,7 +37,7 @@ export function CalendarSubscription({ unmonitored }: { unmonitored: boolean }) 
       setCreated(key)
       await queryClient.invalidateQueries({ queryKey: ['apiKeys'] })
     },
-    onError: (e) => toast.error(e instanceof ApiError ? e.message : t('calendar.icalFailed')),
+    onError: (e) => toastError(e, t('calendar.icalFailed')),
   })
 
   const existing = (keys.data ?? []).filter((k) => k.scope === 'calendar' && !k.revokedAt).sort((a, b) => b.createdAt.localeCompare(a.createdAt))

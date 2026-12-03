@@ -1,6 +1,5 @@
 import { type FormEvent, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { ApiError } from '@/api/client'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
@@ -8,6 +7,7 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { OverrideFields } from '@/features/search/OverrideFields'
 import { changedFacts, type FileFacts, type FileFactsChange, type SharedFileFacts } from './fileFacts'
+import { errorMessage } from '@/lib/errorMessage'
 
 export type { FileFacts, FileFactsChange, SharedFileFacts } from './fileFacts'
 
@@ -109,7 +109,7 @@ export function EditFileDialog({
           <p className="text-xs text-muted-foreground">{file ? t('editFile.hint') : t('editFile.sharedHint')}</p>
           {error != null && (
             <Alert variant="destructive">
-              <AlertDescription>{error instanceof ApiError ? error.message : t('common.unexpectedError')}</AlertDescription>
+              <AlertDescription>{errorMessage(error, t('common.unexpectedError'))}</AlertDescription>
             </Alert>
           )}
           <DialogFooter>

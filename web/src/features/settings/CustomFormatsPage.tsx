@@ -36,6 +36,8 @@ import { Label } from '@/components/ui/label'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
+import { errorMessage } from '@/lib/errorMessage'
+import { toastError } from '@/lib/toastError'
 
 const formatStyle = 'border-violet-600/30 bg-violet-500/10 text-violet-700 dark:border-violet-400/30 dark:text-violet-300'
 const matchStyle = 'border-emerald-600/30 bg-emerald-500/10 text-emerald-700 dark:border-emerald-400/30 dark:text-emerald-300'
@@ -69,7 +71,7 @@ export function CustomFormatsPage() {
     },
     onError: (e) => {
       setPendingRemove(null)
-      toast.error(e instanceof ApiError ? e.message : t('customFormats.deleteFailed'))
+      toastError(e, t('customFormats.deleteFailed'))
     },
   })
 
@@ -283,7 +285,7 @@ function ScoreCell({ format, profile, profiles, current, onSaved }: { format: Cu
     mutationFn: (score: number) => customFormats.update(format.id, toRequest(format, profiles, { qualityProfileId: profile.id, score })),
     onSuccess: onSaved,
     onError: (e) => {
-      toast.error(e instanceof ApiError ? e.message : t('customFormats.scoreFailed'))
+      toastError(e, t('customFormats.scoreFailed'))
       setValue(String(current))
     },
   })
@@ -556,7 +558,7 @@ function FormatDialog({ format, profiles, onClose, onSaved }: { format: CustomFo
 
             {save.error && (
               <Alert variant="destructive">
-                <AlertDescription>{save.error instanceof ApiError ? save.error.message : t('common.unexpectedError')}</AlertDescription>
+                <AlertDescription>{errorMessage(save.error, t('common.unexpectedError'))}</AlertDescription>
               </Alert>
             )}
           </div>
@@ -763,7 +765,7 @@ function ImportDialog({ onClose, onImported }: { onClose: () => void; onImported
             />
             {run.error && (
               <Alert variant="destructive">
-                <AlertDescription>{run.error instanceof ApiError ? run.error.message : t('customFormats.importFailed')}</AlertDescription>
+                <AlertDescription>{errorMessage(run.error, t('customFormats.importFailed'))}</AlertDescription>
               </Alert>
             )}
           </div>
@@ -790,7 +792,7 @@ function TestBox() {
   const [language, setLanguage] = useState('en')
   const evaluate = useMutation({
     mutationFn: (value: string) => customFormats.evaluate(value, { originalLanguage: language.trim() || undefined }),
-    onError: (e) => toast.error(e instanceof ApiError ? e.message : t('customFormats.testFailed')),
+    onError: (e) => toastError(e, t('customFormats.testFailed')),
   })
 
   const submit = (e: FormEvent) => {
