@@ -134,6 +134,7 @@ public sealed class RadarrImportTests(BigarrApiFactory factory) : IClassFixture<
             Assert.Equal("qBittorrent", grabbed.Data["downloadClient"]);
             Assert.Equal("ABCDEF", grabbed.Data["downloadId"]);
             Assert.Equal("Bluray-720p", grabbed.Data["quality"]);
+            Assert.Equal("https://tos.invalid/torrent/1", grabbed.Data["nzbInfoUrl"]);
             Assert.Equal(new DateTime(2024, 1, 2, 10, 0, 0), grabbed.CreatedAt);
             Assert.Equal("/radarr-movies/Pulp Fiction (1994)/Pulp.Fiction.1994.720p.BluRay.x264-OLD.mkv", pulpHistory[1].Data["path"]);
             Assert.Null(pulpHistory[1].MediaFileId);
@@ -223,6 +224,9 @@ public sealed class RadarrImportTests(BigarrApiFactory factory) : IClassFixture<
             Assert.Equal(2, (await BlocklistOfAsync(db, PulpFiction, "1080p")).Count);
         }
 
+        // A grab copied before the release page was kept gets it on the next run.
+        await DropReleasePageAsync(factory, h => h.TmdbId == PulpFiction && h.VersionName == "1080p" && h.EventType == HistoryEventType.Grabbed);
+
         // The standard Radarr again, Heat monitored now: settings are updated, nothing is duplicated.
         radarr.Responder = r => Answer(r, "/radarr-movies", StandardMovies(heatMonitored: true));
         status = await ImportAsync(session, radarr.Url, "1080p", new Dictionary<string, int> { ["1"] = hd, ["2"] = uhd }, new Dictionary<string, int> { ["/radarr-movies"] = hdRoot.Id });
@@ -232,6 +236,7 @@ public sealed class RadarrImportTests(BigarrApiFactory factory) : IClassFixture<
         Assert.Equal(3, status.GetProperty("versionsUpdated").GetInt32());
         Assert.Equal(0, status.GetProperty("historyAdded").GetInt32());
         Assert.Equal(0, status.GetProperty("blocklistAdded").GetInt32());
+        Assert.Equal("https://tos.invalid/torrent/1", await ReleasePageAsync(factory, h => h.TmdbId == PulpFiction && h.VersionName == "1080p" && h.EventType == HistoryEventType.Grabbed));
 
         movies = await MoviesAsync(session);
         Assert.True(movies[Heat].GetProperty("versions").EnumerateArray().Single().GetProperty("monitored").GetBoolean());
@@ -337,6 +342,24 @@ public sealed class RadarrImportTests(BigarrApiFactory factory) : IClassFixture<
         };
     }
 
+    /// <summary>A grab line as an import made before <c>nzbInfoUrl</c> was copied left it: without the release page.</summary>
+    private static async Task DropReleasePageAsync(BigarrApiFactory factory, System.Linq.Expressions.Expression<Func<HistoryEvent, bool>> line)
+    {
+        using var scope = factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<BigarrDbContext>();
+        var row = await db.History.SingleAsync(line);
+        Assert.True(row.Data.ContainsKey("nzbInfoUrl"));
+        row.Data = row.Data.Where(kv => kv.Key != "nzbInfoUrl").ToDictionary(kv => kv.Key, kv => kv.Value);
+        await db.SaveChangesAsync();
+    }
+
+    private static async Task<string?> ReleasePageAsync(BigarrApiFactory factory, System.Linq.Expressions.Expression<Func<HistoryEvent, bool>> line)
+    {
+        using var scope = factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<BigarrDbContext>();
+        return (await db.History.AsNoTracking().SingleAsync(line)).Data.GetValueOrDefault("nzbInfoUrl");
+    }
+
     /// <summary>Radarr's paged history: <c>page</c> and <c>pageSize</c> from the query, records oldest first.</summary>
     private static FakeHttpServer.Answer HistoryPage(string query)
     {
@@ -354,7 +377,7 @@ public sealed class RadarrImportTests(BigarrApiFactory factory) : IClassFixture<
     private static object[] History() =>
     [
         HistoryItem(1, 1, "grabbed", "2024-01-02T10:00:00Z", "Pulp.Fiction.1994.720p.BluRay.x264-OLD", 6, "Bluray-720p", "ABCDEF",
-            new() { ["indexer"] = "The Old School (Prowlarr)", ["downloadClient"] = "qBittorrent", ["downloadClientName"] = "qBittorrent", ["size"] = "4000000000", ["guid"] = "tos-1", ["protocol"] = "torrent", ["indexerFlags"] = "0" }),
+            new() { ["indexer"] = "The Old School (Prowlarr)", ["downloadClient"] = "qBittorrent", ["downloadClientName"] = "qBittorrent", ["size"] = "4000000000", ["guid"] = "tos-1", ["protocol"] = "torrent", ["indexerFlags"] = "0", ["nzbInfoUrl"] = "https://tos.invalid/torrent/1" }),
         HistoryItem(2, 1, "downloadFolderImported", "2024-01-02T11:00:00Z", "Pulp.Fiction.1994.720p.BluRay.x264-OLD", 6, "Bluray-720p", "ABCDEF",
             new() { ["fileId"] = "650", ["droppedPath"] = "/downloads/Pulp.Fiction.1994.720p.BluRay.x264-OLD.mkv", ["importedPath"] = "/radarr-movies/Pulp Fiction (1994)/Pulp.Fiction.1994.720p.BluRay.x264-OLD.mkv", ["downloadClientName"] = "qBittorrent" }),
         HistoryItem(3, 1, "movieFileDeleted", "2024-02-02T00:00:00Z", "/radarr-movies/Pulp Fiction (1994)/Pulp.Fiction.1994.720p.BluRay.x264-OLD.mkv", 6, "Bluray-720p", null,

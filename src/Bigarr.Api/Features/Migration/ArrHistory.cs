@@ -92,6 +92,8 @@ public static class ArrHistory
                     Put("releaseGuid", Raw("guid"));
                     Put("releaseGroup", Raw("releaseGroup"));
                     Put("protocol", Raw("protocol"));
+                    // The release's page on the indexer: the history row opens it, as on a grab Bigarr made itself.
+                    Put("nzbInfoUrl", Raw("nzbInfoUrl"));
                     if (dialect.KeepsReleaseType)
                     {
                         Put("releaseType", Raw("releaseType"));
@@ -143,6 +145,30 @@ public static class ArrHistory
 
             yield return new ArrHistoryLine<TRecord>(record, type, Utc(record.Date), data);
         }
+    }
+
+    /// <summary>The data keys an earlier copy left out: a re-run fills them in on the lines it already has.</summary>
+    private static readonly string[] BackfilledKeys = ["nzbInfoUrl"];
+
+    /// <summary>
+    /// The data of a line copied by an earlier run, with the <see cref="BackfilledKeys"/> it lacks taken from the same line
+    /// copied again; null when nothing is missing. Nothing the line already has is changed.
+    /// </summary>
+    public static Dictionary<string, string>? Backfill(IReadOnlyDictionary<string, string> stored, IReadOnlyDictionary<string, string> copied)
+    {
+        ArgumentNullException.ThrowIfNull(stored);
+        ArgumentNullException.ThrowIfNull(copied);
+
+        Dictionary<string, string>? merged = null;
+        foreach (var key in BackfilledKeys)
+        {
+            if (!stored.ContainsKey(key) && copied.TryGetValue(key, out var value))
+            {
+                (merged ??= new Dictionary<string, string>(stored, StringComparer.Ordinal))[key] = value;
+            }
+        }
+
+        return merged;
     }
 
     private static DateTime Utc(DateTime value) => value.Kind == DateTimeKind.Local ? value.ToUniversalTime() : DateTime.SpecifyKind(value, DateTimeKind.Utc);

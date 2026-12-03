@@ -1251,10 +1251,13 @@ public sealed partial class SonarrImportService(BigarrDbContext db, SonarrClient
         var targetIds = targets.Values.Select(t => t.Id).ToList();
         var lines = await db.History.AsNoTracking()
             .Where(h => h.TargetId != null && targetIds.Contains(h.TargetId.Value))
-            .Select(h => new { h.TargetId, h.EventType, h.CreatedAt, h.SourceTitle, h.Data })
+            .Select(h => new { h.Id, h.TargetId, h.EventType, h.CreatedAt, h.SourceTitle, h.Data })
             .ToListAsync(ct);
         var known = lines.Select(h => (h.TargetId!.Value, h.EventType, h.CreatedAt.Ticks, h.SourceTitle ?? string.Empty)).ToHashSet();
-        var knownIds = lines.Select(h => h.Data.GetValueOrDefault(SonarrHistoryIdKey)).OfType<string>().ToHashSet(StringComparer.Ordinal);
+        var knownIds = lines
+            .Where(h => h.Data.ContainsKey(SonarrHistoryIdKey))
+            .GroupBy(h => h.Data[SonarrHistoryIdKey], StringComparer.Ordinal)
+            .ToDictionary(g => g.Key, g => (g.First().Id, g.First().Data), StringComparer.Ordinal);
 
         var added = 0;
         foreach (var perEpisode in records.GroupBy(r => r.EpisodeId))
@@ -1265,7 +1268,18 @@ public sealed partial class SonarrImportService(BigarrDbContext db, SonarrClient
             foreach (var line in HistoryLines(perEpisode.OrderBy(r => r.Date).ThenBy(r => r.Id), hadFile, quality))
             {
                 var sourceTitle = Truncate(line.Record.SourceTitle, 1024);
-                if (knownIds.Contains(line.Data[SonarrHistoryIdKey]) || !known.Add((target.Id, line.Type, line.Date.Ticks, sourceTitle ?? string.Empty)))
+                if (knownIds.TryGetValue(line.Data[SonarrHistoryIdKey], out var copied))
+                {
+                    // Copied by an earlier run: only the data that run left out is filled in.
+                    if (ArrHistory.Backfill(copied.Data, line.Data) is { } merged)
+                    {
+                        (await db.History.FirstAsync(h => h.Id == copied.Id, ct)).Data = merged;
+                    }
+
+                    continue;
+                }
+
+                if (!known.Add((target.Id, line.Type, line.Date.Ticks, sourceTitle ?? string.Empty)))
                 {
                     continue;
                 }
