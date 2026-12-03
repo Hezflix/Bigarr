@@ -4,17 +4,8 @@ import { InfoIcon, LinkIcon, LogInIcon, UnlinkIcon } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 import { ApiError, externalLogin, type ExternalLoginSettings } from '@/api/client'
+import { ConfirmDialog } from '@/components/ConfirmDialog'
 import { Alert, AlertDescription } from '@/components/ui/alert'
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from '@/components/ui/alert-dialog'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
@@ -181,20 +172,16 @@ function ProviderCard({ provider }: { provider: ExternalLoginSettings }) {
         )}
       </CardContent>
 
-      <AlertDialog open={confirmUnlink} onOpenChange={setConfirmUnlink}>
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>{t('security.unlinkTitle', { provider: name })}</AlertDialogTitle>
-            <AlertDialogDescription>{t('security.unlinkBody', { provider: name })}</AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel>{t('common.cancel')}</AlertDialogCancel>
-            <AlertDialogAction onClick={() => unlink.mutate()} disabled={unlink.isPending}>
-              {t('security.unlink')}
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
+      <ConfirmDialog
+        open={confirmUnlink}
+        onOpenChange={setConfirmUnlink}
+        title={t('security.unlinkTitle', { provider: name })}
+        description={t('security.unlinkBody', { provider: name })}
+        confirmLabel={t('security.unlink')}
+        onConfirm={() => unlink.mutate()}
+        disabled={unlink.isPending}
+        closeOnConfirm
+      />
     </Card>
   )
 }

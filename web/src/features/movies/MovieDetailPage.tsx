@@ -23,16 +23,7 @@ import { RenameDialog } from '@/features/movies/RenameDialog'
 import { InteractiveSearch } from '@/features/search/InteractiveSearch'
 import { AutomaticSearchButton, InteractiveSearchButton } from '@/features/search/SearchButtons'
 import { toastSearchError, toastSearchResults } from '@/features/search/searchOutcome'
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from '@/components/ui/alert-dialog'
+import { ConfirmDialog } from '@/components/ConfirmDialog'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -270,45 +261,35 @@ export function MovieDetailPage() {
         />
       )}
 
-      <AlertDialog open={deleteOpen} onOpenChange={setDeleteOpen}>
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>{t('movie.deleteTitle')}</AlertDialogTitle>
-            <AlertDialogDescription>{t('movie.confirmDelete', { title: m.title })}</AlertDialogDescription>
-          </AlertDialogHeader>
-          <div className="flex flex-col gap-3">
-            <div className="flex items-center gap-2">
-              <Checkbox id="delete-exclude" checked={exclude} onCheckedChange={(checked) => setExclude(checked === true)} />
-              <Label htmlFor="delete-exclude" className="font-normal">
-                {t('movie.confirmExclude')}
-              </Label>
-            </div>
-            {m.versions.some((v) => v.file) && (
-              <div className="flex items-start gap-2">
-                <Checkbox id="delete-files" checked={deleteFiles} onCheckedChange={(checked) => setDeleteFiles(checked === true)} className="mt-0.5" data-testid="delete-files" />
-                <div className="grid gap-0.5">
-                  <Label htmlFor="delete-files" className="font-normal">
-                    {t('movie.deleteFiles')}
-                  </Label>
-                  <span className="text-xs text-muted-foreground">{t('movie.deleteFilesHint')}</span>
-                </div>
-              </div>
-            )}
+      <ConfirmDialog
+        open={deleteOpen}
+        onOpenChange={setDeleteOpen}
+        title={t('movie.deleteTitle')}
+        description={t('movie.confirmDelete', { title: m.title })}
+        confirmLabel={t('movie.delete')}
+        onConfirm={() => remove.mutate({ addImportExclusion: exclude, files: deleteFiles })}
+        disabled={remove.isPending}
+      >
+        <div className="flex flex-col gap-3">
+          <div className="flex items-center gap-2">
+            <Checkbox id="delete-exclude" checked={exclude} onCheckedChange={(checked) => setExclude(checked === true)} />
+            <Label htmlFor="delete-exclude" className="font-normal">
+              {t('movie.confirmExclude')}
+            </Label>
           </div>
-          <AlertDialogFooter>
-            <AlertDialogCancel>{t('common.cancel')}</AlertDialogCancel>
-            <AlertDialogAction
-              onClick={(event) => {
-                event.preventDefault()
-                remove.mutate({ addImportExclusion: exclude, files: deleteFiles })
-              }}
-              disabled={remove.isPending}
-            >
-              {t('movie.delete')}
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
+          {m.versions.some((v) => v.file) && (
+            <div className="flex items-start gap-2">
+              <Checkbox id="delete-files" checked={deleteFiles} onCheckedChange={(checked) => setDeleteFiles(checked === true)} className="mt-0.5" data-testid="delete-files" />
+              <div className="grid gap-0.5">
+                <Label htmlFor="delete-files" className="font-normal">
+                  {t('movie.deleteFiles')}
+                </Label>
+                <span className="text-xs text-muted-foreground">{t('movie.deleteFilesHint')}</span>
+              </div>
+            </div>
+          )}
+        </div>
+      </ConfirmDialog>
 
       <div className="flex flex-wrap items-center gap-3">
         <h2 className="text-xl font-semibold tracking-tight">{t('versions.title')}</h2>
@@ -630,48 +611,26 @@ function VersionsTable({ movie, onChanged, onSearched, onEdit }: { movie: Movie;
         />
       )}
 
-      <AlertDialog open={pendingFileDelete !== null} onOpenChange={(open) => !open && setPendingFileDelete(null)}>
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>{t('versions.deleteFileTitle')}</AlertDialogTitle>
-            <AlertDialogDescription>{t('versions.confirmDeleteFile', { name: pendingFileDelete?.name ?? '' })}</AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel>{t('common.cancel')}</AlertDialogCancel>
-            <AlertDialogAction
-              onClick={(event) => {
-                event.preventDefault()
-                if (pendingFileDelete) deleteFile.mutate(pendingFileDelete)
-              }}
-              disabled={deleteFile.isPending}
-              data-testid="delete-file-confirm"
-            >
-              {t('versions.deleteFile')}
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
+      <ConfirmDialog
+        open={pendingFileDelete !== null}
+        onOpenChange={(open) => !open && setPendingFileDelete(null)}
+        title={t('versions.deleteFileTitle')}
+        description={t('versions.confirmDeleteFile', { name: pendingFileDelete?.name ?? '' })}
+        confirmLabel={t('versions.deleteFile')}
+        onConfirm={() => { if (pendingFileDelete) deleteFile.mutate(pendingFileDelete) }}
+        disabled={deleteFile.isPending}
+        confirmTestId="delete-file-confirm"
+      />
 
-      <AlertDialog open={pendingDelete !== null} onOpenChange={(open) => !open && setPendingDelete(null)}>
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>{t('versions.deleteTitle')}</AlertDialogTitle>
-            <AlertDialogDescription>{t('versions.confirmDelete', { name: pendingDelete?.name ?? '' })}</AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel>{t('common.cancel')}</AlertDialogCancel>
-            <AlertDialogAction
-              onClick={(event) => {
-                event.preventDefault()
-                if (pendingDelete) remove.mutate(pendingDelete)
-              }}
-              disabled={remove.isPending}
-            >
-              {t('versions.delete')}
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
+      <ConfirmDialog
+        open={pendingDelete !== null}
+        onOpenChange={(open) => !open && setPendingDelete(null)}
+        title={t('versions.deleteTitle')}
+        description={t('versions.confirmDelete', { name: pendingDelete?.name ?? '' })}
+        confirmLabel={t('versions.delete')}
+        onConfirm={() => { if (pendingDelete) remove.mutate(pendingDelete) }}
+        disabled={remove.isPending}
+      />
     </>
   )
 }

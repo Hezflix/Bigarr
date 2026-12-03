@@ -5,6 +5,7 @@ import { CopyIcon, KeyRoundIcon, PlusIcon, ShieldCheckIcon, Trash2Icon } from 'l
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 import { apiKeys, slugify, system, type ApiKey, type ApiKeyCreated, type ApiKeyScope } from '@/api/client'
+import { ConfirmDialog } from '@/components/ConfirmDialog'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import {
   AlertDialog,
@@ -361,20 +362,16 @@ export function ConnectPage() {
         </Card>
       </section>
 
-      <AlertDialog open={pendingRevoke !== null} onOpenChange={(open) => !open && setPendingRevoke(null)}>
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>{t('connect.revokeTitle')}</AlertDialogTitle>
-            <AlertDialogDescription>{pendingRevoke && t('connect.confirmRevoke', { name: pendingRevoke.name })}</AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel>{t('common.cancel')}</AlertDialogCancel>
-            <AlertDialogAction onClick={() => pendingRevoke && revoke.mutate(pendingRevoke.id)} disabled={revoke.isPending}>
-              {t('connect.revoke')}
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
+      <ConfirmDialog
+        open={pendingRevoke !== null}
+        onOpenChange={(open) => !open && setPendingRevoke(null)}
+        title={t('connect.revokeTitle')}
+        description={pendingRevoke && t('connect.confirmRevoke', { name: pendingRevoke.name })}
+        confirmLabel={t('connect.revoke')}
+        onConfirm={() => pendingRevoke && revoke.mutate(pendingRevoke.id)}
+        disabled={revoke.isPending}
+        closeOnConfirm
+      />
 
       <AlertDialog open={pendingScope !== null} onOpenChange={(open) => !open && setPendingScope(null)}>
         <AlertDialogContent>

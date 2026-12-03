@@ -4,17 +4,8 @@ import { FolderInputIcon, LinkIcon, Trash2Icon } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { movies, rootFolders, series as seriesApi, type MediaKind, type RootFolder, type UnmappedFolder } from '@/api/client'
 import { PathPicker } from '@/components/PathPicker'
+import { ConfirmDialog } from '@/components/ConfirmDialog'
 import { Alert, AlertDescription } from '@/components/ui/alert'
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from '@/components/ui/alert-dialog'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Progress } from '@/components/ui/progress'
@@ -196,26 +187,15 @@ export function LibrarySettingsPage() {
       {mapping && <MapSeriesFolderDialog folder={mapping} onClose={() => setMapping(null)} />}
       {importing && <ManualImportDialog path={importing.path} title={importing.relativePath} onClose={() => setImporting(null)} />}
 
-      <AlertDialog open={pendingRemove !== null} onOpenChange={(open) => !open && setPendingRemove(null)}>
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>{t('settings.removeRootTitle')}</AlertDialogTitle>
-            <AlertDialogDescription>{t('settings.confirmRemoveRoot', { path: pendingRemove?.path ?? '' })}</AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel>{t('common.cancel')}</AlertDialogCancel>
-            <AlertDialogAction
-              onClick={(event) => {
-                event.preventDefault()
-                if (pendingRemove) remove.mutate(pendingRemove.id)
-              }}
-              disabled={remove.isPending}
-            >
-              {t('settings.remove')}
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
+      <ConfirmDialog
+        open={pendingRemove !== null}
+        onOpenChange={(open) => !open && setPendingRemove(null)}
+        title={t('settings.removeRootTitle')}
+        description={t('settings.confirmRemoveRoot', { path: pendingRemove?.path ?? '' })}
+        confirmLabel={t('settings.remove')}
+        onConfirm={() => { if (pendingRemove) remove.mutate(pendingRemove.id) }}
+        disabled={remove.isPending}
+      />
     </>
   )
 }

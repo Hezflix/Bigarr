@@ -5,17 +5,8 @@ import { ArchiveIcon, CirclePauseIcon, DownloadIcon, HeartPulseIcon, HistoryIcon
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 import { backups, health, system, tasks, type Backup, type BackupSettings, type HealthIssueType, type ScheduledTask } from '@/api/client'
+import { ConfirmDialog } from '@/components/ConfirmDialog'
 import { Alert, AlertDescription } from '@/components/ui/alert'
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from '@/components/ui/alert-dialog'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
@@ -434,35 +425,27 @@ function BackupsSection({ schedulerOff }: { schedulerOff: boolean }) {
         </Table>
       </div>
 
-      <AlertDialog open={pendingRestore !== null} onOpenChange={(open) => !open && setPendingRestore(null)}>
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>{t('backups.restoreTitle')}</AlertDialogTitle>
-            <AlertDialogDescription>{pendingRestore && t('backups.confirmRestore', { name: pendingRestore.name })}</AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel>{t('common.cancel')}</AlertDialogCancel>
-            <AlertDialogAction onClick={() => pendingRestore && restore.mutate(pendingRestore.name)} disabled={restore.isPending}>
-              {t('backups.restore')}
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
+      <ConfirmDialog
+        open={pendingRestore !== null}
+        onOpenChange={(open) => !open && setPendingRestore(null)}
+        title={t('backups.restoreTitle')}
+        description={pendingRestore && t('backups.confirmRestore', { name: pendingRestore.name })}
+        confirmLabel={t('backups.restore')}
+        onConfirm={() => pendingRestore && restore.mutate(pendingRestore.name)}
+        disabled={restore.isPending}
+        closeOnConfirm
+      />
 
-      <AlertDialog open={pendingRemove !== null} onOpenChange={(open) => !open && setPendingRemove(null)}>
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>{t('backups.removeTitle')}</AlertDialogTitle>
-            <AlertDialogDescription>{pendingRemove && t('backups.confirmRemove', { name: pendingRemove.name })}</AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel>{t('common.cancel')}</AlertDialogCancel>
-            <AlertDialogAction onClick={() => pendingRemove && remove.mutate(pendingRemove.name)} disabled={remove.isPending}>
-              {t('backups.remove')}
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
+      <ConfirmDialog
+        open={pendingRemove !== null}
+        onOpenChange={(open) => !open && setPendingRemove(null)}
+        title={t('backups.removeTitle')}
+        description={pendingRemove && t('backups.confirmRemove', { name: pendingRemove.name })}
+        confirmLabel={t('backups.remove')}
+        onConfirm={() => pendingRemove && remove.mutate(pendingRemove.name)}
+        disabled={remove.isPending}
+        closeOnConfirm
+      />
     </section>
   )
 }

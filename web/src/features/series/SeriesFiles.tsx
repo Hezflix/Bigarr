@@ -6,16 +6,7 @@ import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 import { seriesFiles, type EpisodeFile, type Series, type UnmatchedEpisodeFile } from '@/api/client'
 import { episodeCode } from '@/lib/episodeCode'
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from '@/components/ui/alert-dialog'
+import { ConfirmDialog } from '@/components/ConfirmDialog'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
@@ -192,20 +183,16 @@ export function EpisodeFileActions({ seriesId, file, onChanged }: { seriesId: nu
           onClose={() => setEdit(false)}
         />
       )}
-      <AlertDialog open={confirm} onOpenChange={setConfirm}>
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>{t('seriesFiles.deleteTitle')}</AlertDialogTitle>
-            <AlertDialogDescription>{t(file.episodeIds.length > 1 ? 'seriesFiles.deleteMulti' : 'seriesFiles.deleteHint', { path: file.relativePath, episodes: file.episodes })}</AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel>{t('common.cancel')}</AlertDialogCancel>
-            <AlertDialogAction variant="destructive" onClick={(e) => { e.preventDefault(); remove.mutate() }} disabled={remove.isPending}>
-              {t('seriesFiles.delete')}
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
+      <ConfirmDialog
+        open={confirm}
+        onOpenChange={setConfirm}
+        title={t('seriesFiles.deleteTitle')}
+        description={t(file.episodeIds.length > 1 ? 'seriesFiles.deleteMulti' : 'seriesFiles.deleteHint', { path: file.relativePath, episodes: file.episodes })}
+        confirmLabel={t('seriesFiles.delete')}
+        onConfirm={() => remove.mutate()}
+        disabled={remove.isPending}
+        destructive
+      />
     </>
   )
 }

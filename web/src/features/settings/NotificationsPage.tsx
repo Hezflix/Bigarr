@@ -23,17 +23,8 @@ import {
   type WebhookDeliveryState,
   type WebhookFormat,
 } from '@/api/client'
+import { ConfirmDialog } from '@/components/ConfirmDialog'
 import { Alert, AlertDescription } from '@/components/ui/alert'
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from '@/components/ui/alert-dialog'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
@@ -356,26 +347,15 @@ export function NotificationsPage() {
 
       {deliveriesOf !== null && <DeliveriesDialog endpoint={deliveriesOf} onClose={() => setDeliveriesOf(null)} />}
 
-      <AlertDialog open={pendingRemove !== null} onOpenChange={(open) => !open && setPendingRemove(null)}>
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>{t('notifications.deleteTitle')}</AlertDialogTitle>
-            <AlertDialogDescription>{t('notifications.confirmDelete', { name: pendingRemove?.name ?? '' })}</AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel>{t('common.cancel')}</AlertDialogCancel>
-            <AlertDialogAction
-              onClick={(event) => {
-                event.preventDefault()
-                if (pendingRemove) remove.mutate(pendingRemove.id)
-              }}
-              disabled={remove.isPending}
-            >
-              {t('notifications.delete')}
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
+      <ConfirmDialog
+        open={pendingRemove !== null}
+        onOpenChange={(open) => !open && setPendingRemove(null)}
+        title={t('notifications.deleteTitle')}
+        description={t('notifications.confirmDelete', { name: pendingRemove?.name ?? '' })}
+        confirmLabel={t('notifications.delete')}
+        onConfirm={() => { if (pendingRemove) remove.mutate(pendingRemove.id) }}
+        disabled={remove.isPending}
+      />
     </>
   )
 }
