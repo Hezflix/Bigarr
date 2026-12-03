@@ -47,7 +47,12 @@ public sealed record SeriesImportPlan(
     /// <summary>The extra files picked in the manual import, exactly; null finds them per the media management settings.</summary>
     IReadOnlyList<string>? ExtraPaths = null,
     /// <summary>A file of a release the user grabbed from the interactive search, a pack's included: imported as they chose, no upgrade check.</summary>
-    bool ChosenByUser = false);
+    bool ChosenByUser = false,
+    /// <summary>
+    /// The parts <see cref="SourcePath"/> was stitched from by the manual import, in order: the source is Bigarr's own
+    /// file, always moved in whatever the transfer mode (the parts stay where they are), and the history names the parts.
+    /// </summary>
+    IReadOnlyList<string>? MergedFrom = null);
 
 public enum SeriesFileStatus
 {
@@ -378,7 +383,7 @@ public sealed class SeriesImportService(
         // A file at the destination leaves only once the new one is complete next to it, so a failed transfer costs
         // nothing; the source itself (a library file assigned again by hand) is moved, never recycled.
         bool IsSource(EpisodeFile f) => inPlace is not null && f.Id == inPlace.Id;
-        var transferMode = inPlace is not null ? TransferMode.Move : plan.Mode;
+        var transferMode = inPlace is not null || plan.MergedFrom is not null ? TransferMode.Move : plan.Mode;
         TransferOutcome? outcome = null;
         // The disk changes from here: the rows follow whatever the request says by now, or a file would sit in the
         // library without one.
@@ -478,7 +483,11 @@ public sealed class SeriesImportService(
             line.Data["size"] = source.Length.ToString(CultureInfo.InvariantCulture);
             line.Data["quality"] = facts.QualityName ?? string.Empty;
             line.Data["transfer"] = outcome?.ToString() ?? "inPlace";
-            line.Data["source"] = source.FullName;
+            line.Data["source"] = plan.MergedFrom?[0] ?? source.FullName;
+            if (plan.MergedFrom is { } parts)
+            {
+                line.Data["mergedFrom"] = string.Join(" + ", parts);
+            }
             line.Data["episodeFileId"] = file.Id.ToString(CultureInfo.InvariantCulture);
             if (labels.Count > 1)
             {
@@ -532,7 +541,7 @@ public sealed class SeriesImportService(
             SeriesRef.From(series),
             SeriesVersionRef.From(version),
             EpisodeRef.From(episodes),
-            EventSnapshots.EpisodeFile(file, destination, sourcePath: source.FullName) with
+            EventSnapshots.EpisodeFile(file, destination, sourcePath: plan.MergedFrom?[0] ?? source.FullName) with
             {
                 Quality = definitions.GetValueOrDefault(file.QualityId)?.Name ?? facts.QualityName,
                 CustomFormats = matched.Select(m => m.Name).ToList(),

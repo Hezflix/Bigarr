@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type MouseEvent } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { cn } from 'cn'
-import { ChevronDownIcon, XIcon } from 'lucide-react'
+import { ChevronDownIcon, CombineIcon, XIcon } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import {
   series as seriesApi,
@@ -21,15 +21,18 @@ import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover
 import { SeasonSelect } from '@/components/SeasonSelect'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { type BulkAction, SeriesBatchBar, SeriesSelectionBar } from '@/features/import/SeriesImportBars'
-import { mostCommon, moveToSeason, range, sharedSeries } from '@/features/import/seriesImportModel'
+import { merge, mostCommon, moveToSeason, range, sharedSeries, unmerge } from '@/features/import/seriesImportModel'
 import { TitlePicker } from '@/features/import/TitlePicker'
 import { titleFromFileName } from '@/features/import/titleGuess'
 import { VersionSelect } from '@/features/import/VersionSelect'
 import { ImportFileCell, ImportFooter, ImportListingState, ImportPathForm, ImportQualityCell, ImportReleaseGroupCell, type TransferChoice, useImportListing, useImportRun } from '@/features/import/manualImportParts'
 import { ReasonList } from '@/features/search/ReasonsDisplay'
 
-/** `selected`: the row is ticked; it is imported once it also has a version and episodes. */
-type Selection = { selected: boolean; seriesId: number | null; versionId: number | null; episodeIds: number[]; qualityId: number; extras: string[]; releaseGroup: string | null }
+/**
+ * `selected`: the row is ticked; it is imported once it also has a version and episodes. `parts`: the files stitched
+ * after this one into a single file; `partOf`: the row this file was stitched into (it leaves the table).
+ */
+type Selection = { selected: boolean; seriesId: number | null; versionId: number | null; episodeIds: number[]; qualityId: number; extras: string[]; releaseGroup: string | null; parts: string[]; partOf: string | null }
 
 type Batch = { seriesId: number | null; versionId: number | null }
 
@@ -88,6 +91,8 @@ export function SeriesManualImportDialog({ grabId, path: initialPath, seriesId, 
               qualityId: f.qualityId,
               extras: f.extras.map((e) => e.path),
               releaseGroup: null,
+              parts: [],
+              partOf: null,
             } satisfies Selection,
           ]
         }),
@@ -97,8 +102,10 @@ export function SeriesManualImportDialog({ grabId, path: initialPath, seriesId, 
     setResults(null)
   }, [listing.data])
 
-  const files = listing.data?.files ?? []
-  const byPath = (p: string) => files.find((f) => f.path === p)
+  const listed = listing.data?.files ?? []
+  const byPath = (p: string) => listed.find((f) => f.path === p)
+  // A file stitched into another row is shown there, not as a row of its own.
+  const files = listed.filter((f) => !selections[f.path]?.partOf)
 
   /** A row moved to another series: the version the bar holds for it, else the series' default; the file's own episodes only on its own series. */
   const toSeries = (file: SeriesManualImportFile, current: Selection, id: number | null): Selection => {
@@ -109,9 +116,9 @@ export function SeriesManualImportDialog({ grabId, path: initialPath, seriesId, 
   }
 
   const items: SeriesManualImportItem[] = Object.entries(selections).flatMap(([filePath, s]) =>
-    !s.selected || !complete(s) || s.versionId === null
+    !s.selected || s.partOf !== null || !complete(s) || s.versionId === null
       ? []
-      : [{ path: filePath, versionId: s.versionId, episodeIds: s.episodeIds, qualityId: s.qualityId, grabId: grabId ?? null, extraPaths: s.extras, releaseGroup: s.releaseGroup }],
+      : [{ path: filePath, versionId: s.versionId, episodeIds: s.episodeIds, qualityId: s.qualityId, grabId: grabId ?? null, extraPaths: s.extras, releaseGroup: s.releaseGroup, partPaths: s.parts.length > 0 ? s.parts : null }],
   )
 
   const { run, counter, bottom } = useImportRun({
@@ -159,7 +166,7 @@ export function SeriesManualImportDialog({ grabId, path: initialPath, seriesId, 
     lastTicked.current = filePath
   }
   const allTicked = files.length > 0 && ticked.length === files.length
-  const tickAll = (on: boolean) => setSelections((all) => Object.fromEntries(Object.entries(all).map(([p, s]) => [p, { ...s, selected: on }])))
+  const tickAll = (on: boolean) => setSelections((all) => Object.fromEntries(Object.entries(all).map(([p, s]) => [p, { ...s, selected: on && s.partOf === null }])))
 
   const shared = sharedSeries(ticked.map((f) => selections[f.path]), batch.seriesId)
   // Renumbering starts in the season the untouched files are in, after the last episode they hold.
@@ -168,6 +175,10 @@ export function SeriesManualImportDialog({ grabId, path: initialPath, seriesId, 
   const hint = { season: hintSeason, start: Math.max(0, ...held.filter((e) => e.seasonNumber === hintSeason).map((e) => e.episodeNumber)) + 1 }
 
   const onBulk = async (action: BulkAction) => {
+    if (action.kind === 'merge') {
+      setSelections((all) => merge(all, ticked.map((f) => f.path)))
+      return
+    }
     const paths = new Set(ticked.map((f) => f.path))
     // Moving to a season needs the series' episodes: the bar loaded them already, the cache answers.
     const episodes = action.kind === 'season' && shared !== null ? await queryClient.fetchQuery({ queryKey: ['episodes', shared], queryFn: () => seriesApi.episodes(shared) }) : []
@@ -273,6 +284,7 @@ export function SeriesManualImportDialog({ grabId, path: initialPath, seriesId, 
                           result={result}
                           className="max-w-[22rem]"
                         >
+                          {selection.parts.length > 0 && <MergedParts parts={selection.parts.map((p) => byPath(p)?.relativePath ?? p)} onUnmerge={() => setSelections((all) => unmerge(all, file.path))} />}
                           {file.rejections.length > 0 && selection.seriesId === file.seriesId && (
                             <ReasonList reasons={file.rejections} temporary className="mt-1 max-w-[20rem] text-xs" />
                           )}
@@ -356,6 +368,29 @@ export function SeriesManualImportDialog({ grabId, path: initialPath, seriesId, 
         />
       </DialogContent>
     </Dialog>
+  )
+}
+
+/** The files stitched after this row's, in order, into the one file its episodes get. */
+function MergedParts({ parts, onUnmerge }: { parts: string[]; onUnmerge: () => void }) {
+  const { t } = useTranslation()
+  return (
+    <div className="mt-2 grid gap-1 rounded-md border border-dashed px-2 py-1.5 text-xs" data-testid="series-manual-import-parts">
+      <span className="flex items-center gap-1 font-medium text-muted-foreground">
+        <CombineIcon className="size-3.5" />
+        {t('seriesImport.merge.with', { count: parts.length })}
+        <button type="button" className="ml-auto font-normal underline underline-offset-4 hover:text-foreground" onClick={onUnmerge} data-testid="series-manual-import-unmerge">
+          {t('seriesImport.merge.undo')}
+        </button>
+      </span>
+      {parts.map((name, i) => (
+        <span key={name} className="break-all">
+          <span className="tabular-nums text-muted-foreground">{i + 2}. </span>
+          {name}
+        </span>
+      ))}
+      <span className="text-muted-foreground">{t('seriesImport.merge.note')}</span>
+    </div>
   )
 }
 

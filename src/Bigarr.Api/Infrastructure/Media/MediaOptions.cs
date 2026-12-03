@@ -8,6 +8,9 @@ public sealed class MediaOptions
     /// <summary>Executable name looked up on the PATH, or a full path.</summary>
     public string FfprobePath { get; set; } = "ffprobe";
 
+    /// <summary>ffmpeg, which stitches the parts of a split episode in the manual import: a name on the PATH, or a full path.</summary>
+    public string FfmpegPath { get; set; } = "ffmpeg";
+
     public int ProbeTimeoutSeconds { get; set; } = 60;
 
     /// <summary>Probe files that were scanned or imported without media info, in the background.</summary>

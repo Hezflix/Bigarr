@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { moveToSeason, mostCommon, range, renumber, sharedSeries } from '../src/features/import/seriesImportModel'
+import { merge, moveToSeason, mostCommon, range, renumber, sharedSeries, unmerge } from '../src/features/import/seriesImportModel'
 
 // Season 1: E01–E03 (ids 11–13); season 2: E01–E10 (ids 201–210).
 const episodes = [
@@ -68,5 +68,37 @@ describe('range', () => {
     expect(range(paths, 'b', 'd')).toEqual(['b', 'c', 'd'])
     expect(range(paths, 'd', 'b')).toEqual(['b', 'c', 'd'])
     expect(range(paths, 'x', 'c')).toEqual(['c'])
+  })
+})
+
+describe('merge', () => {
+  const row = (episodeIds: number[]) => ({ selected: true, parts: [] as string[], partOf: null as string | null, episodeIds })
+  const rows = () => ({ '/d/a.mkv': row([11]), '/d/b.mkv': row([12]), '/d/c.mkv': row([13]), '/d/d.mkv': row([]) })
+
+  test('the first row leads, the others follow it in order and are no longer imported on their own', () => {
+    const merged = merge(rows(), ['/d/a.mkv', '/d/b.mkv', '/d/c.mkv'])
+    expect(merged['/d/a.mkv']).toEqual({ selected: true, parts: ['/d/b.mkv', '/d/c.mkv'], partOf: null, episodeIds: [11] })
+    expect(merged['/d/b.mkv']).toMatchObject({ selected: false, partOf: '/d/a.mkv' })
+    expect(merged['/d/c.mkv']).toMatchObject({ selected: false, partOf: '/d/a.mkv' })
+    expect(merged['/d/d.mkv']).toEqual(row([]))
+  })
+
+  test('a lead merged again brings its parts along, after it', () => {
+    const once = merge(rows(), ['/d/b.mkv', '/d/c.mkv'])
+    const twice = merge(once, ['/d/a.mkv', '/d/b.mkv'])
+    expect(twice['/d/a.mkv'].parts).toEqual(['/d/b.mkv', '/d/c.mkv'])
+    expect(twice['/d/b.mkv']).toMatchObject({ parts: [], partOf: '/d/a.mkv' })
+    expect(twice['/d/c.mkv'].partOf).toBe('/d/a.mkv')
+  })
+
+  test('one row is nothing to merge', () => {
+    const all = rows()
+    expect(merge(all, ['/d/a.mkv'])).toBe(all)
+  })
+
+  test('unmerging gives the parts back as rows of their own, unticked', () => {
+    const back = unmerge(merge(rows(), ['/d/a.mkv', '/d/b.mkv']), '/d/a.mkv')
+    expect(back['/d/a.mkv']).toEqual(row([11]))
+    expect(back['/d/b.mkv']).toEqual({ ...row([12]), selected: false })
   })
 })

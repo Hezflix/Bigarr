@@ -103,7 +103,11 @@ public sealed record SeriesManualImportResponse(
     List<SeriesManualImportFileResponse> Files);
 
 /// <param name="ReleaseGroup">The file's release group: null keeps the one the names give, blank imports it without one.</param>
-public sealed record SeriesManualImportItemRequest(string Path, int VersionId, List<int> EpisodeIds, int? QualityId = null, int? GrabId = null, List<string>? ExtraPaths = null, string? ReleaseGroup = null);
+/// <param name="PartPaths">
+/// Files stitched after <paramref name="Path"/>, in this order, into the one file the episodes get (a pack that splits an
+/// episode in two). Copied by ffmpeg without re-encoding; the parts themselves stay where they are.
+/// </param>
+public sealed record SeriesManualImportItemRequest(string Path, int VersionId, List<int> EpisodeIds, int? QualityId = null, int? GrabId = null, List<string>? ExtraPaths = null, string? ReleaseGroup = null, List<string>? PartPaths = null);
 
 /// <param name="ProgressId">Chosen by the caller: <c>GET /api/v1/manualimport/progress/{id}</c> counts the files done while the import runs.</param>
 public sealed record SeriesManualImportRequest(List<SeriesManualImportItemRequest> Files, TransferMode? TransferMode = null, Guid? ProgressId = null);

@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { ListOrderedIcon } from 'lucide-react'
+import { CombineIcon, ListOrderedIcon } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { series as seriesApi, type SeriesSummary } from '@/api/client'
 import { episodeCode } from '@/lib/episodeCode'
@@ -55,6 +55,7 @@ export type BulkAction =
   | { kind: 'quality'; qualityId: number }
   | { kind: 'group'; group: string }
   | { kind: 'renumber'; result: Renumbered[] }
+  | { kind: 'merge' }
 
 /**
  * Shown while rows are ticked: sets their series, season, version, quality or group at once, or renumbers them. Season,
@@ -112,6 +113,10 @@ export function SeriesSelectionBar({
           <Input value={group} onChange={(e) => setGroup(e.target.value)} placeholder={t('seriesImport.bulk.group')} aria-label={t('seriesImport.bulk.groupLabel')} className="h-8 w-28 text-xs" data-testid="series-import-bulk-group" />
         </form>
         <RenumberButton key={`${hint.season}-${hint.start}`} rows={rows} seriesId={shared} hint={hint} onApply={(result) => onAction({ kind: 'renumber', result })} />
+        <Button type="button" size="sm" variant="outline" className="gap-1" disabled={rows.length < 2} onClick={() => onAction({ kind: 'merge' })} title={t('seriesImport.merge.hint')} data-testid="series-import-merge">
+          <CombineIcon />
+          {t('seriesImport.merge.action')}
+        </Button>
         <Button type="button" size="sm" variant="ghost" className="ml-auto" onClick={onClear}>
           {t('seriesImport.bulk.clear')}
         </Button>

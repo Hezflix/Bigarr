@@ -6,6 +6,7 @@ using Bigarr.Api.Infrastructure.Downloads;
 using Bigarr.Api.Infrastructure.Events;
 using Bigarr.Api.Infrastructure.Files;
 using Bigarr.Api.Infrastructure.Matching;
+using Bigarr.Api.Infrastructure.Media;
 using Bigarr.Api.Infrastructure.Persistence;
 using Bigarr.Api.Infrastructure.Tv;
 using Bigarr.Decision;
@@ -44,10 +45,13 @@ public sealed class SeriesManualImportService(
     RecycleBin recycleBin,
     QueueState queue,
     ManualImportProgress progress,
+    FfmpegConcatenator concatenator,
     OutboxWriter outbox,
     TimeProvider time,
     ILogger<SeriesManualImportService> logger)
 {
+    private const string MergeScratchPrefix = ".bigarr-merge-";
+
     public async Task<Result<SeriesManualImportResponse>> ListAsync(string? path, int? grabId, int? seriesId, CancellationToken ct)
     {
         Grab? grab = null;
@@ -105,7 +109,7 @@ public sealed class SeriesManualImportService(
         var files = File.Exists(path)
             ? [new FileInfo(path)]
             : new DirectoryInfo(path).EnumerateFiles("*", new EnumerationOptions { RecurseSubdirectories = true, IgnoreInaccessible = true })
-                .Where(f => VideoFiles.IsVideo(f.Name) && !f.Name.EndsWith(".bigarr-partial", StringComparison.Ordinal))
+                .Where(f => VideoFiles.IsVideo(f.Name) && !f.Name.EndsWith(".bigarr-partial", StringComparison.Ordinal) && !IsMergeScratch(f))
                 .OrderBy(f => f.FullName, StringComparer.OrdinalIgnoreCase)
                 .ToList();
         var realFiles = files.Count(f => !VideoFiles.LooksLikeSample(f.Name));
@@ -236,7 +240,7 @@ public sealed class SeriesManualImportService(
         using var counter = progress.Start(request.ProgressId, request.Files.Count);
         foreach (var item in request.Files)
         {
-            var result = await ImportOneAsync(item, mode, ct);
+            var result = await ImportOneAsync(item, mode, config, ct);
             results.Add(result);
             if (result.Imported && item.GrabId is { } grabId)
             {
@@ -263,7 +267,7 @@ public sealed class SeriesManualImportService(
         return Result<List<SeriesManualImportResultResponse>>.Ok(results);
     }
 
-    private async Task<SeriesManualImportResultResponse> ImportOneAsync(SeriesManualImportItemRequest item, TransferMode mode, CancellationToken ct)
+    private async Task<SeriesManualImportResultResponse> ImportOneAsync(SeriesManualImportItemRequest item, TransferMode mode, MediaManagementConfig config, CancellationToken ct)
     {
         SeriesManualImportResultResponse Fail(string reason) => new(item.Path, item.VersionId, false, reason, null, null, false, []);
 
@@ -277,7 +281,13 @@ public sealed class SeriesManualImportService(
             return Fail("Choose the episodes this file holds.");
         }
 
-        var version = await db.SeriesVersions.AsNoTracking().FirstOrDefaultAsync(v => v.Id == item.VersionId, ct);
+        (List<string>? Paths, string? Error)? parts = item.PartPaths is { Count: > 0 } ? Parts(item.Path, item.PartPaths) : null;
+        if (parts is { Error: { } partError })
+        {
+            return Fail(partError);
+        }
+
+        var version = await db.SeriesVersions.AsNoTracking().Include(v => v.RootFolder).FirstOrDefaultAsync(v => v.Id == item.VersionId, ct);
         if (version is null)
         {
             return Fail("Series version not found.");
@@ -318,8 +328,36 @@ public sealed class SeriesManualImportService(
             quality = new QualityModel(picked, quality.Revision);
         }
 
+        // A split episode: its parts stitched into one file in a hidden folder of the version's own folder (skipped by the
+        // scans, on the library's disk so the import below is a rename), which leaves once the import is through.
+        string? merged = null;
+        if (parts is { Paths: { } partPaths })
+        {
+            var scratch = Path.Combine(SeriesRenameService.Folder(version), $"{MergeScratchPrefix}{Guid.NewGuid():N}");
+            merged = Path.Combine(scratch, Path.GetFileName(item.Path));
+            try
+            {
+                var stitched = await concatenator.ConcatenateAsync(partPaths, merged, ct);
+                if (!stitched.Ok)
+                {
+                    DeleteScratch(scratch);
+                    return Fail(stitched.Error ?? "The files could not be merged.");
+                }
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                DeleteScratch(scratch);
+                return Fail($"The files could not be merged: {ex.Message}");
+            }
+            catch (OperationCanceledException)
+            {
+                DeleteScratch(scratch);
+                throw;
+            }
+        }
+
         var plan = new SeriesImportPlan(
-            item.Path,
+            merged ?? item.Path,
             version.SeriesId,
             version.Id,
             item.EpisodeIds.Distinct().ToList(),
@@ -334,11 +372,25 @@ public sealed class SeriesManualImportService(
             grab,
             Force: true,
             mode,
-            ExtraPaths: item.ExtraPaths);
-        var outcome = await importer.ExecuteGuardedAsync(plan, null, ct);
+            // A merged file sits alone in its folder: its extras are looked for next to the first part.
+            ExtraPaths: item.ExtraPaths ?? (merged is null ? null : ExtraPathsNextTo(item.Path, config)),
+            MergedFrom: parts?.Paths);
+        SeriesFileOutcome outcome;
+        try
+        {
+            outcome = await importer.ExecuteGuardedAsync(plan, null, ct);
+        }
+        finally
+        {
+            if (merged is not null)
+            {
+                DeleteScratch(Path.GetDirectoryName(merged)!);
+            }
+        }
+
         if (outcome.Status == SeriesFileStatus.Imported)
         {
-            logger.LogInformation("Manually imported {Path} → {Destination} ({Episodes})", item.Path, outcome.DestinationPath, string.Join(", ", outcome.Episodes));
+            logger.LogInformation("Manually imported {Path}{Parts} → {Destination} ({Episodes})", item.Path, parts?.Paths is { } p ? $" (+{p.Count - 1} parts merged)" : string.Empty, outcome.DestinationPath, string.Join(", ", outcome.Episodes));
         }
 
         return new SeriesManualImportResultResponse(item.Path, item.VersionId, outcome.Status == SeriesFileStatus.Imported, outcome.Reason, outcome.EpisodeFileId, outcome.DestinationPath, outcome.Upgraded, [.. outcome.Episodes]);
@@ -566,7 +618,58 @@ public sealed class SeriesManualImportService(
                 .Select(e => new EpisodeExtraResponse(e.Id, e.RelativePath, e.Extension, e.Kind, e.Language, e.Forced, e.HearingImpaired)).ToList()));
     }
 
-    /// <summary>The file (and its extras) to the recycle bin; its episodes are missing again. Journaled per episode.</summary>
+    /// <summary>The files stitched into one, the lead first: each a video that exists, none twice; else why not.</summary>
+    private static (List<string>? Paths, string? Error) Parts(string lead, IEnumerable<string> others)
+    {
+        var paths = new List<string> { Path.GetFullPath(lead) };
+        foreach (var part in others)
+        {
+            if (string.IsNullOrWhiteSpace(part) || !Path.IsPathRooted(part) || !File.Exists(part))
+            {
+                return (null, $"Part not found: {part}.");
+            }
+
+            if (!VideoFiles.IsVideo(part))
+            {
+                return (null, $"{Path.GetFileName(part)} is not a video file.");
+            }
+
+            var full = Path.GetFullPath(part);
+            if (paths.Contains(full, StringComparer.Ordinal))
+            {
+                return (null, $"{Path.GetFileName(part)} is listed twice.");
+            }
+
+            paths.Add(full);
+        }
+
+        return (paths, null);
+    }
+
+    /// <summary>The extra files the settings would take next to <paramref name="video"/> (the first part of a merge).</summary>
+    private List<string> ExtraPathsNextTo(string video, MediaManagementConfig config) =>
+        !config.ImportExtraFiles
+            ? []
+            : ListExtras(video, null, ExtraFiles.ParseExtensions(config.ExtraFileExtensions), Path.GetDirectoryName(video)!).Select(e => e.Path).ToList();
+
+    /// <summary>A file being stitched right now, in a hidden folder of a series folder: not a file to import.</summary>
+    private static bool IsMergeScratch(FileInfo file) => file.Directory?.Name.StartsWith(MergeScratchPrefix, StringComparison.Ordinal) == true;
+
+    private void DeleteScratch(string directory)
+    {
+        try
+        {
+            if (Directory.Exists(directory))
+            {
+                Directory.Delete(directory, recursive: true);
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            logger.LogWarning("Could not remove the merge folder {Folder}: {Message}", directory, ex.Message);
+        }
+    }
+
     /// <summary>Specials linked to a film (S8) take no file from the series side: the film engine imports them.</summary>
     private async Task<string?> FilmOwnedAsync(IEnumerable<int> episodeIds, CancellationToken ct)
     {
@@ -576,6 +679,7 @@ public sealed class SeriesManualImportService(
         return owned is null ? null : $"S{owned.SeasonNumber:00}E{owned.EpisodeNumber:00} is the film {owned.Title}: import it as the film; the special follows as a hardlink.";
     }
 
+    /// <summary>The file (and its extras) to the recycle bin; its episodes are missing again. Journaled per episode.</summary>
     public async Task<Result<bool>> DeleteEpisodeFileAsync(int seriesId, int fileId, CancellationToken ct)
     {
         using var turn = await SeriesFileGate.EnterAsync(seriesId, ct);
