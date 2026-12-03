@@ -1,22 +1,17 @@
-import { useEffect, useRef, useState, type FormEvent } from 'react'
+import { useRef, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { cn } from 'cn'
 import { PencilLineIcon, SearchIcon } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
-import { toast } from 'sonner'
 import { queue, search, series as seriesApi, type Series, type SeriesRelease, type SeriesVersion } from '@/api/client'
 import { ErrorAlert } from '@/components/ErrorAlert'
 import { Badge } from '@/components/ui/badge'
-import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { DropdownMenuItem, DropdownMenuSeparator } from '@/components/ui/dropdown-menu'
-import { Input } from '@/components/ui/input'
 import { SortableHead as SharedSortableHead } from '@/components/SortableHead'
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
-import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
+import { Table, TableBody, TableCell, TableRow } from '@/components/ui/table'
 import type { GrabOverride } from '@/features/search/grabOverride'
 import { grabObjections, languagesComparator, qualityComparator } from '@/features/search/grabRules'
-import { IndexerPicker, useIndexerPick } from '@/features/search/IndexerPicker'
 import { FitCell } from '@/features/search/ReasonsDisplay'
 import { ShowQueriesToggle, SearchQueriesPanel, useShowQueries } from '@/features/search/SearchQueriesPanel'
 import {
@@ -27,17 +22,21 @@ import {
   IndexerSizePeersCells,
   isGrabbable,
   QualityLanguagesFormatsCells,
+  ReleaseAgeCell,
+  ReleaseTableHeader,
   ReleaseTitleCell,
+  SearchForm,
   SearchSkeleton,
+  SearchSummary,
   sortReleases,
   temporaryStyle,
+  toastGrabbed,
   useReleaseSort,
-  VerdictIcon,
+  useSearchRun,
+  VersionMenuItem,
 } from '@/features/search/releaseTable'
 import { versionFits } from '@/features/search/rejectionReasons'
 import { PickBadges, pickedRowClass, PicksBanner, releaseKey, useFlashRow } from '@/features/search/releasePicks'
-import { pickKey } from '@/features/search/searchIndexers'
-import { formatAge } from '@/i18n'
 
 import { type PendingSeriesGrab, SeriesGrabDialog } from './SeriesGrabDialog'
 import { OnDiskSize } from './OnDiskSize'
@@ -61,14 +60,20 @@ const fitsAny = (release: SeriesRelease) => release.matchesSeries && release.epi
 export function SeriesSearchDialog({ series, scope, onClose }: { series: Series; scope: SeriesSearchScope; onClose: () => void }) {
   const { t } = useTranslation()
   const queryClient = useQueryClient()
-  const indexerPick = useIndexerPick()
-  // The search as run: its text and the indexers picked (undefined: every one). The dialog searches on opening, once the
-  // indexer list says which ones this tab left out.
-  const [submitted, setSubmitted] = useState<{ text: string; ids: number[] | undefined } | null>(null)
-  useEffect(() => {
-    if (indexerPick.ready && submitted === null) setSubmitted({ text: '', ids: indexerPick.ids })
-  }, [indexerPick.ready, indexerPick.ids, submitted])
-  const [text, setText] = useState('')
+  const [showQueries, setShowQueries] = useShowQueries()
+  const scopeKey = scope.kind === 'episode' ? `e${scope.episodeId}` : scope.kind === 'season' ? `s${scope.season}${scope.orderSeason ? 'o' : ''}` : 'all'
+  // The dialog searches on opening, once the indexer list says which ones this tab left out.
+  const searchRun = useSearchRun({
+    keyPrefix: ['seriesSearch', series.id, scopeKey],
+    fetch: (submitted) =>
+      search.series(series.id, scope.kind === 'episode' ? { episodeId: scope.episodeId } : scope.kind === 'season' ? { season: scope.season, orderSeason: scope.orderSeason } : {}, {
+        query: submitted?.text || undefined,
+        includeQueries: showQueries,
+        indexerIds: submitted?.ids,
+      }),
+    startOnReady: true,
+  })
+  const { submitted, query } = searchRun
   const [sort, onSort] = useReleaseSort<SortKey>()
   const [pending, setPending] = useState<PendingSeriesGrab | null>(null)
   // The dialog stays open after a grab: a grabbed row cannot be grabbed twice, the others can. What was picked comes
@@ -76,22 +81,8 @@ export function SeriesSearchDialog({ series, scope, onClose }: { series: Series;
   const [grabbed, setGrabbed] = useState<Map<string, { version: string; shadow: boolean }>>(new Map())
   const episodes = useQuery({ queryKey: ['seriesEpisodes', series.id], queryFn: () => seriesApi.episodes(series.id) })
   const files = useQuery({ queryKey: ['seriesFiles', series.id], queryFn: () => seriesApi.files(series.id) })
-  const [showQueries, setShowQueries] = useShowQueries()
   const results = useRef<HTMLDivElement>(null)
   const [flash, setFlash] = useFlashRow(results)
-  const scopeKey = scope.kind === 'episode' ? `e${scope.episodeId}` : scope.kind === 'season' ? `s${scope.season}${scope.orderSeason ? 'o' : ''}` : 'all'
-  const query = useQuery({
-    queryKey: ['seriesSearch', series.id, scopeKey, submitted?.text ?? '', pickKey(submitted?.ids)],
-    queryFn: () =>
-      search.series(series.id, scope.kind === 'episode' ? { episodeId: scope.episodeId } : scope.kind === 'season' ? { season: scope.season, orderSeason: scope.orderSeason } : {}, {
-        query: submitted?.text || undefined,
-        includeQueries: showQueries,
-        indexerIds: submitted?.ids,
-      }),
-    enabled: submitted !== null,
-    staleTime: Number.POSITIVE_INFINITY,
-    retry: false,
-  })
 
   const versionById = new Map(series.versions.map((v) => [v.id, v]))
   const sizes = files.data && episodes.data ? scopeSizes(files.data.files, episodes.data, scope) : undefined
@@ -113,8 +104,7 @@ export function SeriesSearchDialog({ series, scope, onClose }: { series: Series;
     onSuccess: async (result, { release, versionId }) => {
       const version = versionById.get(versionId)?.name ?? ''
       setGrabbed((current) => new Map(current).set(releaseKey(release), { version, shadow: result.shadow }))
-      if (result.shadow) toast.success(t('search.picked', { title: release.title, version }))
-      else toast.success(t('search.grabbed', { title: release.title, version, client: result.downloadClient ?? '' }))
+      toastGrabbed(t, result, release.title, version)
       await queryClient.invalidateQueries({ queryKey: ['seriesEpisodes', series.id] })
       await queryClient.invalidateQueries({ queryKey: ['seriesDetail', series.id] })
       await queryClient.invalidateQueries({ queryKey: ['queue'] })
@@ -151,33 +141,9 @@ export function SeriesSearchDialog({ series, scope, onClose }: { series: Series;
     })
   }
 
-  const run = (nextText: string) => {
-    if (submitted && nextText === submitted.text && pickKey(indexerPick.ids) === pickKey(submitted.ids)) {
-      void query.refetch()
-      return
-    }
-
-    queryClient.removeQueries({ queryKey: ['seriesSearch', series.id, scopeKey, nextText, pickKey(indexerPick.ids)], exact: true })
-    setSubmitted({ text: nextText, ids: indexerPick.ids })
-  }
-  // A new pick of indexers, once it has settled, searches again with the text last searched: no click needed.
-  // biome-ignore lint/correctness/useExhaustiveDependencies: only a settled pick runs it
-  useEffect(() => {
-    if (indexerPick.settledKey === null || submitted === null || indexerPick.none || indexerPick.settledKey === pickKey(submitted.ids)) return
-    run(submitted.text)
-  }, [indexerPick.settledKey])
-  const submit = (e: FormEvent) => {
-    e.preventDefault()
-    run(text.trim())
-  }
-
   const data = query.data
   const releases = data ? sortReleases(data.releases, sort, comparators) : []
   const fitsOf = (release: SeriesRelease) => versionFits(release.versions, release.rejections.map((r) => r.reason), t('search.reasons.release'))
-  const acceptable = series.versions.map((v) => ({
-    version: v,
-    count: data?.releases.filter((r) => r.matchesSeries && r.episodes.length > 0 && r.versions.some((d) => d.versionId === v.id && d.approved)).length ?? 0,
-  }))
 
   return (
     <Dialog open onOpenChange={(open) => !open && onClose()}>
@@ -190,31 +156,23 @@ export function SeriesSearchDialog({ series, scope, onClose }: { series: Series;
           <DialogDescription>{t(`seriesSearch.hint.${scope.kind}`)}</DialogDescription>
         </DialogHeader>
 
-        <search>
-          <form onSubmit={submit} className="flex flex-wrap items-center gap-2">
-            <Input
-              value={text}
-              onChange={(e) => setText(e.target.value)}
-              placeholder={t('seriesSearch.queryPlaceholder')}
-              aria-label={t('search.queryLabel')}
-              maxLength={200}
-              className="w-72"
-              data-testid="series-search-query"
+        <SearchForm
+          run={searchRun}
+          testIdPrefix="series-search"
+          placeholder={t('seriesSearch.queryPlaceholder')}
+          icon={<SearchIcon className={query.isFetching ? 'animate-pulse' : undefined} />}
+          label={query.isFetching ? t('search.searching') : t('search.searchAgain')}
+        >
+          {data && (
+            <SearchSummary
+              releases={data.releases}
+              indexersQueried={data.indexersQueried}
+              versions={series.versions}
+              matches={(r) => r.matchesSeries && r.episodes.length > 0}
             />
-            <IndexerPicker pick={indexerPick} testId="series-search-indexers" />
-            <Button type="submit" disabled={query.isFetching || indexerPick.none || !indexerPick.ready} title={indexerPick.none ? t('searchIndexers.noneHint') : undefined} data-testid="series-search-run">
-              <SearchIcon className={query.isFetching ? 'animate-pulse' : undefined} />
-              {query.isFetching ? t('search.searching') : t('search.searchAgain')}
-            </Button>
-            {data && (
-              <p className="text-xs text-muted-foreground">
-                {t('search.summary', { releases: data.releases.length, indexers: data.indexersQueried })}{' '}
-                {acceptable.map(({ version, count }) => t('search.acceptableFor', { count, version: version.name })).join(' · ')}
-              </p>
-            )}
-            <ShowQueriesToggle checked={showQueries} onChange={setShowQueries} testId="series-search-show-queries" />
-          </form>
-        </search>
+          )}
+          <ShowQueriesToggle checked={showQueries} onChange={setShowQueries} testId="series-search-show-queries" />
+        </SearchForm>
 
         {(query.isFetching || submitted === null) && !data && <SearchSkeleton />}
 
@@ -239,41 +197,29 @@ export function SeriesSearchDialog({ series, scope, onClose }: { series: Series;
           ) : (
             <div ref={results} className="min-h-0 flex-1 overflow-auto rounded-lg border">
               <Table data-testid="series-search-results">
-                <TableHeader className="sticky top-0 z-10 bg-background">
-                  <TableRow>
-                    <SortableHead column="age" sort={sort} onSort={onSort}>
-                      {t('search.age')}
-                    </SortableHead>
-                    <SortableHead column="title" sort={sort} onSort={onSort}>
-                      {t('search.release')}
-                    </SortableHead>
+                <ReleaseTableHeader
+                  testIdPrefix="series-sort"
+                  sort={sort}
+                  onSort={onSort}
+                  afterTitle={
                     <SortableHead column="episodes" sort={sort} onSort={onSort}>
                       {t('seriesSearch.episodes')}
                     </SortableHead>
-                    <SortableHead column="indexer" sort={sort} onSort={onSort}>
-                      {t('search.indexer')}
-                    </SortableHead>
-                    <SortableHead column="size" sort={sort} onSort={onSort}>
-                      {t('search.size')}
-                    </SortableHead>
-                    <SortableHead column="peers" sort={sort} onSort={onSort}>
-                      {t('search.peers')}
-                    </SortableHead>
-                    <SortableHead column="quality" sort={sort} onSort={onSort}>
-                      {t('search.quality')}
-                    </SortableHead>
-                    <SortableHead column="languages" sort={sort} onSort={onSort}>
-                      {t('search.languages')}
-                    </SortableHead>
-                    <SortableHead column="score" sort={sort} onSort={onSort} title={t('search.scoreSort')}>
-                      {t('search.formats')}
-                    </SortableHead>
-                    <SortableHead column="fit" sort={sort} onSort={onSort} title={t('search.fitSort')}>
-                      {t('search.fit')}
-                    </SortableHead>
-                    <TableHead className="text-right">{t('search.grab')}</TableHead>
-                  </TableRow>
-                </TableHeader>
+                  }
+                  beforeFit={
+                    <>
+                      <SortableHead column="quality" sort={sort} onSort={onSort}>
+                        {t('search.quality')}
+                      </SortableHead>
+                      <SortableHead column="languages" sort={sort} onSort={onSort}>
+                        {t('search.languages')}
+                      </SortableHead>
+                      <SortableHead column="score" sort={sort} onSort={onSort} title={t('search.scoreSort')}>
+                        {t('search.formats')}
+                      </SortableHead>
+                    </>
+                  }
+                />
                 <TableBody>
                   {releases.map((release) => (
                     <ReleaseRow
@@ -353,14 +299,7 @@ function ReleaseRow({
       data-release-key={releaseKey(release)}
       data-testid="series-release"
     >
-      <TableCell className="align-top whitespace-nowrap">
-        <Tooltip>
-          <TooltipTrigger asChild>
-            <span>{formatAge(release.publishDate)}</span>
-          </TooltipTrigger>
-          <TooltipContent>{new Date(release.publishDate).toLocaleString()}</TooltipContent>
-        </Tooltip>
-      </TableCell>
+      <ReleaseAgeCell publishDate={release.publishDate} exact={new Date(release.publishDate).toLocaleString()} />
       <ReleaseTitleCell release={release} good={good} details={details} className="min-w-[17rem]" badges={false} extra={<PickBadges release={release} />} />
       <TableCell className="align-top whitespace-nowrap" data-testid="release-episodes">
         {mapped ? (
@@ -398,13 +337,14 @@ function ReleaseRow({
           menuClassName="min-w-56"
         >
           {versions.map((v) => (
-            <DropdownMenuItem key={v.id} onSelect={() => onGrab(v.id)}>
-              <VerdictIcon decision={decisionFor(v.id)} />
-              <span className={cn(v.id === target?.id && 'font-medium')}>{v.name}</span>
-              <span className="ml-auto pl-4 text-xs text-muted-foreground">
-                {[v.isDefault ? t('search.defaultVersion') : null, v.id === target?.id ? t('search.suggested') : null].filter(Boolean).join(' · ')}
-              </span>
-            </DropdownMenuItem>
+            <VersionMenuItem
+              key={v.id}
+              name={v.name}
+              decision={decisionFor(v.id)}
+              isTarget={v.id === target?.id}
+              note={[v.isDefault ? t('search.defaultVersion') : null, v.id === target?.id ? t('search.suggested') : null].filter(Boolean).join(' · ')}
+              onSelect={() => onGrab(v.id)}
+            />
           ))}
           <DropdownMenuSeparator />
           <DropdownMenuItem disabled={!target} onSelect={() => target && onOverride(target.id)} data-testid="series-grab-override">

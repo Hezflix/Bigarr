@@ -1,8 +1,12 @@
-import { useState, type ReactNode } from 'react'
+import { useEffect, useState, type FormEvent, type ReactNode } from 'react'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { cn } from 'cn'
+import type { TFunction } from 'i18next'
 import { CheckIcon, ChevronDownIcon, ClockIcon, DownloadIcon, ExternalLinkIcon, XIcon } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
-import type { GrabRequest, Release, VersionDecision } from '@/api/client'
+import { toast } from 'sonner'
+import type { GrabRequest, GrabResult, Release, VersionDecision } from '@/api/client'
+import { SortableHead } from '@/components/SortableHead'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import {
   AlertDialog,
@@ -16,12 +20,15 @@ import {
 } from '@/components/ui/alert-dialog'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
-import { DropdownMenu, DropdownMenuContent, DropdownMenuLabel, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
+import { Input } from '@/components/ui/input'
 import { Skeleton } from '@/components/ui/skeleton'
-import { TableCell } from '@/components/ui/table'
+import { TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
+import { IndexerPicker, useIndexerPick } from '@/features/search/IndexerPicker'
 import { ReasonText } from '@/features/search/ReasonsDisplay'
-import { formatBytes } from '@/i18n'
+import { pickKey } from '@/features/search/searchIndexers'
+import { formatAge, formatBytes } from '@/i18n'
 
 /** What the film and series searches render the same way: the parts of a release that do not depend on what it is a release of. */
 
@@ -57,8 +64,10 @@ export type Sort<K extends string> = { key: K | 'fit'; direction: 'asc' | 'desc'
 
 const collator = new Intl.Collator(undefined, { sensitivity: 'base', numeric: true })
 
+type CommonSortKey = 'age' | 'title' | 'indexer' | 'size' | 'peers'
+
 /** Ascending comparators; ties keep the server's ranking (the sort is stable). */
-export const commonComparators: Record<'age' | 'title' | 'indexer' | 'size' | 'peers', (a: ReleaseCommon, b: ReleaseCommon) => number> = {
+export const commonComparators: Record<CommonSortKey, (a: ReleaseCommon, b: ReleaseCommon) => number> = {
   age: (a, b) => Date.parse(b.publishDate) - Date.parse(a.publishDate),
   title: (a, b) => collator.compare(a.title, b.title),
   indexer: (a, b) => collator.compare(a.indexer, b.indexer),
@@ -343,4 +352,233 @@ export function GrabConfirmDialog({ pending, onClose }: { pending: PendingGrab |
       )}
     </AlertDialog>
   )
+}
+
+/** A search as run: its text ('' is the item's own search) and the indexers picked (undefined: every one). */
+export type SubmittedSearch = { text: string; ids: number[] | undefined }
+
+/**
+ * The search box's state and the search it runs: the text typed, the indexers picked, the search last submitted and
+ * its query, keyed `[...keyPrefix, text, indexers]`. `initial` is the search shown on mount (null: nothing searched
+ * yet); `startOnReady` searches with no text once the indexer list says which ones this tab left out.
+ */
+export function useSearchRun<T>({
+  keyPrefix,
+  fetch,
+  initial,
+  startOnReady = false,
+}: {
+  keyPrefix: readonly unknown[]
+  fetch: (submitted: SubmittedSearch | null) => Promise<T>
+  initial?: () => SubmittedSearch | null
+  startOnReady?: boolean
+}) {
+  const queryClient = useQueryClient()
+  const indexerPick = useIndexerPick()
+  // null: nothing searched yet. Text '' is the item's own search, anything else the user's text.
+  const [submitted, setSubmitted] = useState<SubmittedSearch | null>(initial ?? null)
+  useEffect(() => {
+    if (startOnReady && indexerPick.ready && submitted === null) setSubmitted({ text: '', ids: indexerPick.ids })
+  }, [startOnReady, indexerPick.ready, indexerPick.ids, submitted])
+  const [text, setText] = useState(submitted?.text ?? '')
+  const query = useQuery({
+    queryKey: [...keyPrefix, submitted?.text ?? '', pickKey(submitted?.ids)],
+    queryFn: () => fetch(submitted),
+    enabled: submitted !== null,
+    staleTime: Number.POSITIVE_INFINITY,
+    retry: false,
+  })
+
+  // Every click searches again: grabs and imports since the last results change the verdicts. The indexers picked
+  // apply from the next click on.
+  const isSubmitted = (nextText: string) => submitted !== null && submitted.text === nextText && pickKey(submitted.ids) === pickKey(indexerPick.ids)
+  const run = (nextText: string) => {
+    if (isSubmitted(nextText)) {
+      void query.refetch()
+      return
+    }
+    queryClient.removeQueries({ queryKey: [...keyPrefix, nextText, pickKey(indexerPick.ids)], exact: true })
+    setSubmitted({ text: nextText, ids: indexerPick.ids })
+  }
+  // A new pick of indexers, once it has settled, searches again with the text last searched: no click needed.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: only a settled pick runs it
+  useEffect(() => {
+    if (indexerPick.settledKey === null || submitted === null || indexerPick.none || indexerPick.settledKey === pickKey(submitted.ids)) return
+    run(submitted.text)
+  }, [indexerPick.settledKey])
+  const submit = (e: FormEvent) => {
+    e.preventDefault()
+    run(text.trim())
+  }
+  return { indexerPick, submitted, text, setText, query, isSubmitted, run, submit }
+}
+
+/** The search box: the text, the indexers, the button, then the caller's own controls. Test ids are `<testIdPrefix>-query`, `-indexers`, `-run`. */
+export function SearchForm({
+  run,
+  testIdPrefix,
+  placeholder,
+  className,
+  disabled = false,
+  icon,
+  label,
+  children,
+}: {
+  run: Pick<ReturnType<typeof useSearchRun>, 'indexerPick' | 'text' | 'setText' | 'query' | 'submit'>
+  testIdPrefix: string
+  placeholder: string
+  className?: string
+  /** Besides a search running and no indexer picked. */
+  disabled?: boolean
+  icon: ReactNode
+  label: string
+  children?: ReactNode
+}) {
+  const { t } = useTranslation()
+  const { indexerPick, text, setText, query, submit } = run
+  return (
+    <search className={className}>
+      <form onSubmit={submit} className="flex flex-wrap items-center gap-2">
+        <Input
+          value={text}
+          onChange={(e) => setText(e.target.value)}
+          placeholder={placeholder}
+          aria-label={t('search.queryLabel')}
+          maxLength={200}
+          className="w-72"
+          data-testid={`${testIdPrefix}-query`}
+        />
+        <IndexerPicker pick={indexerPick} testId={`${testIdPrefix}-indexers`} />
+        <Button
+          type="submit"
+          disabled={query.isFetching || disabled || indexerPick.none || !indexerPick.ready}
+          title={indexerPick.none ? t('searchIndexers.noneHint') : undefined}
+          data-testid={`${testIdPrefix}-run`}
+        >
+          {icon}
+          {label}
+        </Button>
+        {children}
+      </form>
+    </search>
+  )
+}
+
+/** How many releases came back from how many indexers, and how many each version accepts among those `matches` keeps. */
+export function SearchSummary<R extends { versions: VersionDecision[] }>({
+  releases,
+  indexersQueried,
+  versions,
+  matches,
+}: {
+  releases: R[]
+  indexersQueried: number
+  versions: { id: number; name: string }[]
+  matches: (release: R) => boolean
+}) {
+  const { t } = useTranslation()
+  const acceptable = versions.map((v) => ({
+    version: v,
+    count: releases.filter((r) => matches(r) && r.versions.some((d) => d.versionId === v.id && d.approved)).length,
+  }))
+  return (
+    <p className="text-xs text-muted-foreground">
+      {t('search.summary', { releases: releases.length, indexers: indexersQueried })}{' '}
+      {acceptable.map(({ version, count }) => t('search.acceptableFor', { count, version: version.name })).join(' · ')}
+    </p>
+  )
+}
+
+/**
+ * The results' header: age, title, indexer, size, peers, fit and grab, sortable but the last. `afterTitle` and
+ * `beforeFit` hold the caller's own columns. Sort test ids are `<testIdPrefix>-<column>`.
+ */
+export function ReleaseTableHeader<K extends string>({
+  testIdPrefix,
+  sort,
+  onSort,
+  afterTitle,
+  beforeFit,
+}: {
+  testIdPrefix: string
+  sort: Sort<K | CommonSortKey>
+  onSort: (key: K | CommonSortKey | 'fit') => void
+  afterTitle?: ReactNode
+  beforeFit?: ReactNode
+}) {
+  const { t } = useTranslation()
+  return (
+    <TableHeader className="sticky top-0 z-10 bg-background">
+      <TableRow>
+        <SortableHead<K | CommonSortKey | 'fit'> testIdPrefix={testIdPrefix} column="age" sort={sort} onSort={onSort}>
+          {t('search.age')}
+        </SortableHead>
+        <SortableHead<K | CommonSortKey | 'fit'> testIdPrefix={testIdPrefix} column="title" sort={sort} onSort={onSort}>
+          {t('search.release')}
+        </SortableHead>
+        {afterTitle}
+        <SortableHead<K | CommonSortKey | 'fit'> testIdPrefix={testIdPrefix} column="indexer" sort={sort} onSort={onSort}>
+          {t('search.indexer')}
+        </SortableHead>
+        <SortableHead<K | CommonSortKey | 'fit'> testIdPrefix={testIdPrefix} column="size" sort={sort} onSort={onSort}>
+          {t('search.size')}
+        </SortableHead>
+        <SortableHead<K | CommonSortKey | 'fit'> testIdPrefix={testIdPrefix} column="peers" sort={sort} onSort={onSort}>
+          {t('search.peers')}
+        </SortableHead>
+        {beforeFit}
+        <SortableHead<K | CommonSortKey | 'fit'> testIdPrefix={testIdPrefix} column="fit" sort={sort} onSort={onSort} title={t('search.fitSort')}>
+          {t('search.fit')}
+        </SortableHead>
+        <TableHead className="text-right">{t('search.grab')}</TableHead>
+      </TableRow>
+    </TableHeader>
+  )
+}
+
+/** How old the release is; the tooltip shows `exact`, the date as the caller writes it. */
+export function ReleaseAgeCell({ publishDate, exact }: { publishDate: string; exact: string }) {
+  return (
+    <TableCell className="align-top whitespace-nowrap">
+      <Tooltip>
+        <TooltipTrigger asChild>
+          <span>{formatAge(publishDate)}</span>
+        </TooltipTrigger>
+        <TooltipContent>{exact}</TooltipContent>
+      </Tooltip>
+    </TableCell>
+  )
+}
+
+/** One version in the grab menu: its verdict, its name (bold when it is the target), then the caller's note. */
+export function VersionMenuItem({
+  name,
+  decision,
+  isTarget,
+  note,
+  disabled,
+  testId,
+  onSelect,
+}: {
+  name: string
+  decision: VersionDecision | undefined
+  isTarget: boolean
+  note: string
+  disabled?: boolean
+  testId?: string
+  onSelect: () => void
+}) {
+  return (
+    <DropdownMenuItem disabled={disabled} onSelect={onSelect} data-testid={testId}>
+      <VerdictIcon decision={decision} />
+      <span className={cn(isTarget && 'font-medium')}>{name}</span>
+      <span className="ml-auto pl-4 text-xs text-muted-foreground">{note}</span>
+    </DropdownMenuItem>
+  )
+}
+
+/** The toast after a grab. Shadow mode: the release is recorded as Bigarr's pick, nothing reaches a client. */
+export function toastGrabbed(t: TFunction, result: GrabResult, title: string, version: string) {
+  if (result.shadow) toast.success(t('search.picked', { title, version }))
+  else toast.success(t('search.grabbed', { title, version, client: result.downloadClient ?? '' }))
 }
