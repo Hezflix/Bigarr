@@ -3,7 +3,7 @@ import type { TFunction } from 'i18next'
 import type { Episode } from '../src/api/client'
 import { canonicalEpisodeQuery, contentScore, contentTier, paletteFilter } from '../src/features/palette/filter'
 import { isImportShortcut, isPaletteShortcut, isPathShortcut, isSearchShortcut } from '../src/features/palette/keys'
-import { parseRecent, pushRecent, type RecentItem } from '../src/features/palette/recent'
+import { parseRecent, preferredKind, pushRecent, type RecentItem } from '../src/features/palette/recent'
 import { parseSeriesScope, seriesScopeOptions } from '../src/features/palette/seriesScopes'
 
 const page = (to: string): RecentItem => ({ kind: 'page', to })
@@ -109,6 +109,39 @@ describe('paletteFilter', () => {
     expect(paletteFilter('content:movie:3', 'chihiro')).toBe(1)
     expect(paletteFilter('add:series', 'anything')).toBeGreaterThan(0)
     expect(paletteFilter('add:series', 'sync')).toBeLessThan(paletteFilter('Activity Releases /activity/releases', 'rel'))
+  })
+})
+
+describe('films and series in one list', () => {
+  const row = (kind: string, id: number, lead: string, index: number) => paletteFilter(`content:${kind}:${id}:${lead}:${index}`, 'fargo')
+
+  test("rows keep the server's order, whatever their kind", () => {
+    const scores = [row('series', 4, 'exact', 0), row('movie', 1, 'exact', 1), row('movie', 2, 'exact', 2)]
+    expect(scores).toEqual([...scores].sort((a, b) => b - a))
+    expect(new Set(scores).size).toBe(3)
+  })
+
+  test('the whole list ranks against pages as its first row does', () => {
+    const discover = paletteFilter('Requests Discover /discover', 'discover', ['Discover'])
+    expect(paletteFilter('content:movie:1:exact:7', 'discover')).toBeGreaterThan(discover)
+    expect(paletteFilter('content:movie:1:words:0', 'discover')).toBeLessThan(discover)
+    expect(paletteFilter('content:movie:1:typo:24', 'x')).toBeGreaterThan(paletteFilter('add:discover', 'x'))
+  })
+})
+
+describe('preferredKind (which kind wins a tie)', () => {
+  const show = (id: number): RecentItem => ({ kind: 'series', id, title: `Series ${id}` })
+
+  test('the page on screen decides first', () => {
+    expect(preferredKind('/series/12', [movie(1)])).toBe('series')
+    expect(preferredKind('/series/wanted', [])).toBe('series')
+    expect(preferredKind('/movies/3', [show(1)])).toBe('movie')
+  })
+
+  test('elsewhere, the kind of the film or series opened last', () => {
+    expect(preferredKind('/calendar', [page('/wanted'), show(2), movie(1)])).toBe('series')
+    expect(preferredKind('/settings/indexers', [movie(1), show(2)])).toBe('movie')
+    expect(preferredKind('/calendar', [page('/wanted')])).toBeUndefined()
   })
 })
 

@@ -3500,7 +3500,8 @@
       "back": "back"
     },
     "content": {
-      "movies": "Movies",
+      "library": "Library",
+      "movie": "Movie",
       "series": "Series",
       "add": "Add to the library",
       "searching": "Searching the library…",

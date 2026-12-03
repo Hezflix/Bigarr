@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useSyncExternalStore } from 'react'
+import type { LibraryKind } from '@/api/client'
 
 /** Something the palette lists under "Recent" when its input is empty: a page of the nav, a film or a series. */
 export type RecentItem =
@@ -88,4 +89,16 @@ export function useRecordRecent(item: RecentItem | null) {
   useEffect(() => {
     if (key) recordRecent(JSON.parse(key) as RecentItem)
   }, [key])
+}
+
+/**
+ * The kind that goes first when a film and a series match equally well: the one of the page on screen (the series
+ * pages, the film pages), else the kind of the film or series opened last.
+ */
+export function preferredKind(pathname: string, recent: readonly RecentItem[]): LibraryKind | undefined {
+  const section = pathname.split('/')[1]
+  if (section === 'series') return 'series'
+  if (section === 'movies') return 'movie'
+  const last = recent.find((item) => item.kind !== 'page')
+  return last?.kind === 'movie' || last?.kind === 'series' ? last.kind : undefined
 }

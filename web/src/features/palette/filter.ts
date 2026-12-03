@@ -18,8 +18,16 @@ const namePrefix = 1.2
 
 export const contentScore = (tier: ContentTier) => contentScores[tier]
 
-/** "Add '…'" always shows but ranks last, below any page or action that matched. */
-const serverScore = (value: string) => (value.startsWith('content:') ? contentScore((value.split(':')[3] as ContentTier | undefined) ?? 'words') : 0.001)
+/**
+ * A library row ("content:kind:id:tier:index") ranks with the tier of the list's first row, a hair lower at each place, so
+ * the group competes with pages and actions as its best hit does and keeps the server's order inside. "Add '…'" always
+ * shows but ranks last, below any page or action that matched.
+ */
+function serverScore(value: string): number {
+  if (!value.startsWith('content:')) return 0.001
+  const [, , , tier, index] = value.split(':')
+  return contentScore((tier as ContentTier | undefined) ?? 'words') - (Number(index) || 0) * 0.001
+}
 
 const articles = new Set(['the', 'a', 'an', 'le', 'la', 'les', 'l', 'un', 'une', 'el', 'los', 'las', 'una', 'il', 'lo', 'gli', 'der', 'die', 'das', 'ein', 'eine', 'het', 'een', 'o', 'os', 'as'])
 const withoutArticle = (words: string[]) => (words.length > 1 && articles.has(words[0]) ? words.slice(1) : words)
