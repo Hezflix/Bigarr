@@ -49,7 +49,7 @@ import { EpisodeDetailDialog } from './EpisodeDetailDialog'
 import { EpisodeProgress } from './EpisodeProgress'
 import { SeasonAlignButton, SeasonAlignDialog } from './SeasonAlignDialog'
 import { SeasonFilesEditButton } from './SeasonFilesEdit'
-import { SeasonHistoryButton } from './SeasonHistoryDialog'
+import { SeasonHistoryButton, SeriesHistoryButton } from './HistoryDialogs'
 import { orderSeason } from './orderSeason'
 import { audioLabel, type EpisodeColumn, episodeColumns, type EpisodeStatus, episodeStatus, fileFlags, fileLanguages } from './episodeColumns'
 import { defaultEpisodeSort, type EpisodeSort, type EpisodeSortKey, nextEpisodeSort, sortEpisodes, sortStillShown } from './episodeSort'
@@ -316,6 +316,7 @@ export function SeriesDetailPage() {
               <FolderInputIcon />
               {t('seriesFiles.manualImport')}
             </Button>
+            <SeriesHistoryButton seriesId={s.id} title={s.title} />
             <Button type="button" variant="destructive" onClick={() => setDeleteOpen(true)} disabled={remove.isPending}>
               <Trash2Icon />
               {t('seriesDetail.delete')}
