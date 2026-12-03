@@ -1541,6 +1541,14 @@
       "mixed": "The selected files go to several series: season, version and renumbering need one.",
       "incomplete_one": "{{count}} selected file has no episode yet: it is not imported.",
       "incomplete_other": "{{count}} selected files have no episode yet: they are not imported."
+    },
+    "merge": {
+      "action": "Merge into one file",
+      "hint": "The selected files are parts of one episode: they are stitched in this order into a single file (ffmpeg, no re-encoding) and imported as the first row's episodes. The parts themselves stay where they are.",
+      "with_one": "Stitched with {{count}} more part",
+      "with_other": "Stitched with {{count}} more parts",
+      "undo": "Unmerge",
+      "note": "Imported as one file for this row's episodes, without re-encoding."
     }
   },
   "oneShot": {

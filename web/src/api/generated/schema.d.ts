@@ -15870,6 +15870,7 @@ export interface components {
             grabId?: null | number;
             extraPaths?: null | string[];
             releaseGroup?: null | string;
+            partPaths?: null | string[];
         };
         SeriesManualImportRequest: {
             files: components["schemas"]["SeriesManualImportItemRequest"][];
