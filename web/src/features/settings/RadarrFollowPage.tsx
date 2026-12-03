@@ -17,11 +17,9 @@ import { TableFrame } from '@/components/TableFrame'
 import { PageHeader } from '@/components/PageHeader'
 import { IconAction } from '@/components/IconAction'
 import { ErrorAlert } from '@/components/ErrorAlert'
-import { ConfirmDialog } from '@/components/ConfirmDialog'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
@@ -31,6 +29,7 @@ import { failingStyle, offStyle, okStyle } from '@/features/settings/followStyle
 import { formatDateTime } from '@/i18n'
 import { sameDestination } from '@/lib/address'
 import { toastError } from '@/lib/toastError'
+import { EntryDialog, RemoveDialog, TestButton, useRemoval } from '@/features/settings/crud'
 
 const emptyForm = (): FollowedRadarrRequest => ({
   name: '',
@@ -67,7 +66,6 @@ export function RadarrFollowPage() {
   const queryClient = useQueryClient()
   const status = useQuery({ queryKey: ['shadow'], queryFn: shadow.status, refetchInterval: 60_000 })
   const [editing, setEditing] = useState<FollowedRadarr | 'new' | null>(null)
-  const [pendingRemove, setPendingRemove] = useState<FollowedRadarr | null>(null)
   const invalidate = () => queryClient.invalidateQueries({ queryKey: ['shadow'] })
 
   const sync = useMutation({
@@ -87,17 +85,7 @@ export function RadarrFollowPage() {
     onSuccess: (result) => toast.success(t('radarrFollow.testOk', { version: result.version ?? '?', movies: result.movies })),
     onError: (e) => toastError(e, t('radarrFollow.testFailed')),
   })
-  const remove = useMutation({
-    mutationFn: (id: number) => shadow.radarrs.remove(id),
-    onSuccess: async () => {
-      setPendingRemove(null)
-      await invalidate()
-    },
-    onError: (e) => {
-      setPendingRemove(null)
-      toastError(e, t('radarrFollow.removeFailed'))
-    },
-  })
+  const removal = useRemoval<FollowedRadarr>({ remove: shadow.radarrs.remove, onRemoved: invalidate, failed: t('radarrFollow.removeFailed') })
 
   const s = status.data
   const radarrs = s?.radarrs ?? []
@@ -191,7 +179,7 @@ export function RadarrFollowPage() {
                       <IconAction label={t('radarrFollow.edit')} onClick={() => setEditing(radarr)}>
                         <PencilIcon />
                       </IconAction>
-                      <IconAction label={t('radarrFollow.delete')} onClick={() => setPendingRemove(radarr)} destructive>
+                      <IconAction label={t('radarrFollow.delete')} onClick={() => removal.ask(radarr)} destructive>
                         <Trash2Icon />
                       </IconAction>
                     </div>
@@ -218,14 +206,11 @@ export function RadarrFollowPage() {
         <FollowedRadarrDialog key={editing === 'new' ? 'new' : editing.id} radarr={editing === 'new' ? null : editing} onClose={() => setEditing(null)} onSaved={() => void invalidate()} />
       )}
 
-      <ConfirmDialog
-        open={pendingRemove !== null}
-        onOpenChange={(open) => !open && setPendingRemove(null)}
+      <RemoveDialog
+        removal={removal}
         title={t('radarrFollow.deleteTitle')}
-        description={t('radarrFollow.confirmDelete', { name: pendingRemove?.name ?? '' })}
+        description={t('radarrFollow.confirmDelete', { name: removal.pending?.name ?? '' })}
         confirmLabel={t('radarrFollow.delete')}
-        onConfirm={() => { if (pendingRemove) remove.mutate(pendingRemove.id) }}
-        disabled={remove.isPending}
       />
     </>
   )
@@ -293,91 +278,77 @@ function FollowedRadarrDialog({ radarr, onClose, onSaved }: { radarr: FollowedRa
   }
 
   return (
-    <Dialog open onOpenChange={(open) => !open && onClose()}>
-      <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-3xl">
-        <form onSubmit={submit} data-testid="followed-radarr-form">
-          <DialogHeader>
-            <DialogTitle>{radarr ? t('radarrFollow.editTitle', { name: radarr.name }) : t('radarrFollow.new')}</DialogTitle>
-            <DialogDescription>{t('radarrFollow.dialogHint')}</DialogDescription>
-          </DialogHeader>
+    <EntryDialog
+      title={radarr ? t('radarrFollow.editTitle', { name: radarr.name }) : t('radarrFollow.new')}
+      description={t('radarrFollow.dialogHint')}
+      className="max-h-[90dvh] overflow-y-auto sm:max-w-3xl"
+      formTestId="followed-radarr-form"
+      onClose={onClose}
+      onSubmit={submit}
+      error={save.error}
+      footerStart={<TestButton onClick={() => test.mutate()} pending={test.isPending} disabled={!connectable} label={t('radarrFollow.test')} pendingLabel={t('radarrFollow.testing')} testId="followed-radarr-test" />}
+      submitLabel={t('radarrFollow.save')}
+      submitDisabled={save.isPending || !canSubmit}
+      submitTestId="followed-radarr-save"
+    >
+      <div className="my-6 grid gap-4 sm:grid-cols-2">
+        <div className="grid grid-cols-1 content-start gap-2">
+          <Label htmlFor="fr-name">{t('radarrFollow.name')}</Label>
+          <Input id="fr-name" value={form.name} onChange={(e) => set('name', e.target.value)} placeholder="Radarr 4k" autoFocus />
+        </div>
+        <div className="grid grid-cols-1 content-start gap-2">
+          <Label htmlFor="fr-version">{t('radarrFollow.version')}</Label>
+          <Input id="fr-version" value={form.versionName} onChange={(e) => set('versionName', e.target.value)} aria-invalid={!versionValid} />
+          <p className="text-xs text-muted-foreground">{versionValid ? t('radarrFollow.versionHint') : t('importRadarr.versionNameInvalid')}</p>
+        </div>
+        <div className="grid grid-cols-1 gap-2 sm:col-span-2">
+          <Label htmlFor="fr-url">{t('importRadarr.url')}</Label>
+          <Input id="fr-url" value={form.url} onChange={(e) => set('url', e.target.value)} placeholder="http://radarr:7878" />
+        </div>
+        <div className="grid grid-cols-1 gap-2 sm:col-span-2">
+          <Label htmlFor="fr-key">{t('importRadarr.apiKey')}</Label>
+          <Input
+            id="fr-key"
+            type="password"
+            value={form.apiKey ?? ''}
+            onFocus={() => form.apiKey === KEY_MASK && set('apiKey', '')}
+            onChange={(e) => set('apiKey', e.target.value)}
+            placeholder={radarr && !addressMoved ? t('radarrFollow.keyKept') : undefined}
+            autoComplete="new-password"
+          />
+          <p className="text-xs text-muted-foreground">{radarr ? (addressMoved && !keyTyped ? t('radarrFollow.keyAddressChanged') : t('radarrFollow.keyHintSaved')) : t('importRadarr.apiKeyHint')}</p>
+        </div>
 
-          <div className="my-6 grid gap-4 sm:grid-cols-2">
-            <div className="grid grid-cols-1 content-start gap-2">
-              <Label htmlFor="fr-name">{t('radarrFollow.name')}</Label>
-              <Input id="fr-name" value={form.name} onChange={(e) => set('name', e.target.value)} placeholder="Radarr 4k" autoFocus />
-            </div>
-            <div className="grid grid-cols-1 content-start gap-2">
-              <Label htmlFor="fr-version">{t('radarrFollow.version')}</Label>
-              <Input id="fr-version" value={form.versionName} onChange={(e) => set('versionName', e.target.value)} aria-invalid={!versionValid} />
-              <p className="text-xs text-muted-foreground">{versionValid ? t('radarrFollow.versionHint') : t('importRadarr.versionNameInvalid')}</p>
-            </div>
-            <div className="grid grid-cols-1 gap-2 sm:col-span-2">
-              <Label htmlFor="fr-url">{t('importRadarr.url')}</Label>
-              <Input id="fr-url" value={form.url} onChange={(e) => set('url', e.target.value)} placeholder="http://radarr:7878" />
-            </div>
-            <div className="grid grid-cols-1 gap-2 sm:col-span-2">
-              <Label htmlFor="fr-key">{t('importRadarr.apiKey')}</Label>
-              <Input
-                id="fr-key"
-                type="password"
-                value={form.apiKey ?? ''}
-                onFocus={() => form.apiKey === KEY_MASK && set('apiKey', '')}
-                onChange={(e) => set('apiKey', e.target.value)}
-                placeholder={radarr && !addressMoved ? t('radarrFollow.keyKept') : undefined}
-                autoComplete="new-password"
-              />
-              <p className="text-xs text-muted-foreground">{radarr ? (addressMoved && !keyTyped ? t('radarrFollow.keyAddressChanged') : t('radarrFollow.keyHintSaved')) : t('importRadarr.apiKeyHint')}</p>
-            </div>
-
-            <div className="flex flex-col gap-3 sm:col-span-2">
-              <div className="flex flex-wrap items-center gap-3">
-                <h3 className="font-medium">{t('radarrFollow.mapping')}</h3>
-                <Button type="button" variant="outline" size="sm" onClick={() => load.mutate()} disabled={load.isPending || !connectable} data-testid="followed-radarr-load">
-                  <RefreshCwIcon className={load.isPending ? 'animate-spin' : undefined} />
-                  {preview ? t('radarrFollow.reload') : t('radarrFollow.load')}
-                </Button>
-              </div>
-              <ErrorAlert error={load.error} fallback={t('importRadarr.previewFailed')} />
-              {preview ? (
-                <>
-                  <ProfileMappingTable preview={preview} value={form.profileMap} onChange={(value) => set('profileMap', value)} />
-                  <RootFolderMappingTable preview={preview} value={form.rootFolderMap} onChange={(value) => set('rootFolderMap', value)} />
-                  {!mapped && <p className="text-xs text-muted-foreground">{t('importRadarr.mappingIncomplete')}</p>}
-                </>
-              ) : (
-                <p className="text-xs text-muted-foreground">{t('radarrFollow.mappingHint')}</p>
-              )}
-            </div>
-
-            <WebhookHelp radarr={radarr} />
-
-            <div className="flex flex-col gap-3 sm:col-span-2">
-              <Toggle id="fr-tags" label={t('importRadarr.importTags')} checked={form.importTags} onChange={(value) => set('importTags', value)} />
-              <Toggle id="fr-monitored" label={t('importRadarr.keepMonitored')} checked={form.keepMonitored} onChange={(value) => set('keepMonitored', value)} />
-              <Toggle id="fr-without-file" label={t('importRadarr.includeWithoutFile')} checked={form.includeMoviesWithoutFile} onChange={(value) => set('includeMoviesWithoutFile', value)} />
-              <Toggle id="fr-enabled" label={t('radarrFollow.enabledToggle')} hint={t('radarrFollow.enabledHint')} checked={form.enabled} onChange={(value) => set('enabled', value)} />
-            </div>
-          </div>
-
-          <ErrorAlert error={save.error} className="mb-4" />
-
-          <DialogFooter className="items-center sm:justify-between">
-            <Button type="button" variant="outline" onClick={() => test.mutate()} disabled={test.isPending || !connectable} data-testid="followed-radarr-test">
-              <FlaskConicalIcon className={test.isPending ? 'animate-pulse' : undefined} />
-              {test.isPending ? t('radarrFollow.testing') : t('radarrFollow.test')}
+        <div className="flex flex-col gap-3 sm:col-span-2">
+          <div className="flex flex-wrap items-center gap-3">
+            <h3 className="font-medium">{t('radarrFollow.mapping')}</h3>
+            <Button type="button" variant="outline" size="sm" onClick={() => load.mutate()} disabled={load.isPending || !connectable} data-testid="followed-radarr-load">
+              <RefreshCwIcon className={load.isPending ? 'animate-spin' : undefined} />
+              {preview ? t('radarrFollow.reload') : t('radarrFollow.load')}
             </Button>
-            <div className="flex gap-2">
-              <Button type="button" variant="ghost" onClick={onClose}>
-                {t('common.cancel')}
-              </Button>
-              <Button type="submit" disabled={save.isPending || !canSubmit} data-testid="followed-radarr-save">
-                {t('radarrFollow.save')}
-              </Button>
-            </div>
-          </DialogFooter>
-        </form>
-      </DialogContent>
-    </Dialog>
+          </div>
+          <ErrorAlert error={load.error} fallback={t('importRadarr.previewFailed')} />
+          {preview ? (
+            <>
+              <ProfileMappingTable preview={preview} value={form.profileMap} onChange={(value) => set('profileMap', value)} />
+              <RootFolderMappingTable preview={preview} value={form.rootFolderMap} onChange={(value) => set('rootFolderMap', value)} />
+              {!mapped && <p className="text-xs text-muted-foreground">{t('importRadarr.mappingIncomplete')}</p>}
+            </>
+          ) : (
+            <p className="text-xs text-muted-foreground">{t('radarrFollow.mappingHint')}</p>
+          )}
+        </div>
+
+        <WebhookHelp radarr={radarr} />
+
+        <div className="flex flex-col gap-3 sm:col-span-2">
+          <Toggle id="fr-tags" label={t('importRadarr.importTags')} checked={form.importTags} onChange={(value) => set('importTags', value)} />
+          <Toggle id="fr-monitored" label={t('importRadarr.keepMonitored')} checked={form.keepMonitored} onChange={(value) => set('keepMonitored', value)} />
+          <Toggle id="fr-without-file" label={t('importRadarr.includeWithoutFile')} checked={form.includeMoviesWithoutFile} onChange={(value) => set('includeMoviesWithoutFile', value)} />
+          <Toggle id="fr-enabled" label={t('radarrFollow.enabledToggle')} hint={t('radarrFollow.enabledHint')} checked={form.enabled} onChange={(value) => set('enabled', value)} />
+        </div>
+      </div>
+    </EntryDialog>
   )
 }
 

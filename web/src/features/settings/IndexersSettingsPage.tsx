@@ -10,13 +10,10 @@ import { formatTime } from '@/i18n'
 import { toast } from 'sonner'
 import { indexers, KEY_MASK, type Indexer, type IndexerImplementation, type IndexerRequest, type IndexerTestResult } from '@/api/client'
 import { IconAction } from '@/components/IconAction'
-import { ErrorAlert } from '@/components/ErrorAlert'
-import { ConfirmDialog } from '@/components/ConfirmDialog'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Toggle } from '@/components/Toggle'
-import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
@@ -24,6 +21,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { sameDestination } from '@/lib/address'
 import { toastError } from '@/lib/toastError'
+import { EmptyRow, EntryDialog, RemoveDialog, TestButton, useRemoval } from '@/features/settings/crud'
 
 const DEFAULT_CATEGORIES = [2000, 2010, 2020, 2030, 2040, 2045, 2050, 2060, 2070, 2080]
 
@@ -88,20 +86,9 @@ export function IndexersSettingsPage() {
   const queryClient = useQueryClient()
   const list = useQuery({ queryKey: ['indexers'], queryFn: indexers.list, refetchInterval: 30_000 })
   const [editing, setEditing] = useState<Indexer | 'new' | null>(null)
-  const [pendingRemove, setPendingRemove] = useState<Indexer | null>(null)
   const invalidate = () => queryClient.invalidateQueries({ queryKey: ['indexers'] })
 
-  const remove = useMutation({
-    mutationFn: (id: number) => indexers.remove(id),
-    onSuccess: async () => {
-      setPendingRemove(null)
-      await invalidate()
-    },
-    onError: (e) => {
-      setPendingRemove(null)
-      toastError(e, t('indexers.removeFailed'))
-    },
-  })
+  const removal = useRemoval<Indexer>({ remove: indexers.remove, onRemoved: invalidate, failed: t('indexers.removeFailed') })
   const test = useMutation({
     mutationFn: (id: number) => indexers.testSaved(id),
     onSuccess: (result) => {
@@ -184,7 +171,7 @@ export function IndexersSettingsPage() {
                     <IconAction label={t('indexers.edit')} onClick={() => setEditing(indexer)}>
                       <PencilIcon />
                     </IconAction>
-                    <IconAction label={t('indexers.delete')} onClick={() => setPendingRemove(indexer)} destructive>
+                    <IconAction label={t('indexers.delete')} onClick={() => removal.ask(indexer)} destructive>
                       <Trash2Icon />
                     </IconAction>
                   </div>
@@ -192,11 +179,7 @@ export function IndexersSettingsPage() {
               </TableRow>
             ))}
             {list.data?.length === 0 && (
-              <TableRow>
-                <TableCell colSpan={6} className="text-muted-foreground">
-                  {t('indexers.empty')}
-                </TableCell>
-              </TableRow>
+              <EmptyRow colSpan={6}>{t('indexers.empty')}</EmptyRow>
             )}
           </TableBody>
         </Table>
@@ -211,14 +194,11 @@ export function IndexersSettingsPage() {
         />
       )}
 
-      <ConfirmDialog
-        open={pendingRemove !== null}
-        onOpenChange={(open) => !open && setPendingRemove(null)}
+      <RemoveDialog
+        removal={removal}
         title={t('indexers.deleteTitle')}
-        description={t('indexers.confirmDelete', { name: pendingRemove?.name ?? '' })}
+        description={t('indexers.confirmDelete', { name: removal.pending?.name ?? '' })}
         confirmLabel={t('indexers.delete')}
-        onConfirm={() => { if (pendingRemove) remove.mutate(pendingRemove.id) }}
-        disabled={remove.isPending}
       />
     </>
   )
@@ -304,197 +284,183 @@ function IndexerDialog({ indexer, onClose, onSaved }: { indexer: Indexer | null;
   const optionalNumber = (value: string) => (value === '' ? null : Number(value))
 
   return (
-    <Dialog open onOpenChange={(open) => !open && onClose()}>
-      <DialogContent className="sm:max-w-2xl">
-        <form onSubmit={submit} data-testid="indexer-form">
-          <DialogHeader>
-            <DialogTitle>{indexer ? t('indexers.editTitle', { name: indexer.name }) : t('indexers.new')}</DialogTitle>
-          </DialogHeader>
-          {indexer?.prowlarrId !== null && indexer?.prowlarrId !== undefined && (
-            <Alert className="mt-4">
-              <AlertDescription>{t('indexers.prowlarrManaged')}</AlertDescription>
-            </Alert>
-          )}
+    <EntryDialog
+      title={indexer ? t('indexers.editTitle', { name: indexer.name }) : t('indexers.new')}
+      formTestId="indexer-form"
+      onClose={onClose}
+      onSubmit={submit}
+      error={save.error}
+      footerStart={<TestButton onClick={() => test.mutate()} pending={test.isPending} disabled={!canSubmit} label={t('indexers.test')} pendingLabel={t('indexers.testing')} testId="indexer-test" />}
+      submitLabel={t('indexers.save')}
+      submitDisabled={save.isPending || !canSubmit}
+      submitTestId="indexer-save"
+    >
+      {indexer?.prowlarrId !== null && indexer?.prowlarrId !== undefined && (
+        <Alert className="mt-4">
+          <AlertDescription>{t('indexers.prowlarrManaged')}</AlertDescription>
+        </Alert>
+      )}
 
-          <div className="my-6 grid gap-4 sm:grid-cols-2">
-            <div className="grid grid-cols-1 content-start gap-2">
-              <Label htmlFor="indexer-name">{t('indexers.name')}</Label>
-              <Input id="indexer-name" value={form.name} onChange={(e) => set('name', e.target.value)} placeholder="Prowlarr" autoFocus />
-            </div>
+      <div className="my-6 grid gap-4 sm:grid-cols-2">
+        <div className="grid grid-cols-1 content-start gap-2">
+          <Label htmlFor="indexer-name">{t('indexers.name')}</Label>
+          <Input id="indexer-name" value={form.name} onChange={(e) => set('name', e.target.value)} placeholder="Prowlarr" autoFocus />
+        </div>
 
-            <div className="grid grid-cols-1 content-start gap-2">
-              <Label htmlFor="indexer-implementation">{t('indexers.implementation')}</Label>
-              <Select value={form.implementation} onValueChange={(value) => set('implementation', value as IndexerImplementation)}>
-                <SelectTrigger id="indexer-implementation" className="w-full">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  {implementations.map((i) => (
-                    <SelectItem key={i} value={i}>
-                      {t(`indexers.implementations.${i}`)}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-              {!isTorznab && <p className="text-xs text-muted-foreground">{t('indexers.mockHint')}</p>}
-            </div>
+        <div className="grid grid-cols-1 content-start gap-2">
+          <Label htmlFor="indexer-implementation">{t('indexers.implementation')}</Label>
+          <Select value={form.implementation} onValueChange={(value) => set('implementation', value as IndexerImplementation)}>
+            <SelectTrigger id="indexer-implementation" className="w-full">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {implementations.map((i) => (
+                <SelectItem key={i} value={i}>
+                  {t(`indexers.implementations.${i}`)}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+          {!isTorznab && <p className="text-xs text-muted-foreground">{t('indexers.mockHint')}</p>}
+        </div>
 
-            {isTorznab && (
-              <>
-                <div className="grid grid-cols-1 content-start gap-2 sm:col-span-2">
-                  <Label htmlFor="indexer-url">{t('indexers.url')}</Label>
-                  <Input
-                    id="indexer-url"
-                    value={form.baseUrl ?? ''}
-                    onChange={(e) => set('baseUrl', e.target.value)}
-                    placeholder="http://prowlarr:9696/1"
-                    inputMode="url"
-                  />
-                  <p className="text-xs text-muted-foreground">{t('indexers.urlHint')}</p>
-                </div>
-                <div className="grid grid-cols-1 content-start gap-2">
-                  <Label htmlFor="indexer-apipath">{t('indexers.apiPath')}</Label>
-                  <Input id="indexer-apipath" value={form.apiPath} onChange={(e) => set('apiPath', e.target.value)} placeholder="/api" />
-                </div>
-                <div className="grid grid-cols-1 content-start gap-2">
-                  <Label htmlFor="indexer-apikey">{t('indexers.apiKey')}</Label>
-                  <Input
-                    id="indexer-apikey"
-                    type="password"
-                    autoComplete="off"
-                    value={form.apiKey ?? ''}
-                    onChange={(e) => set('apiKey', e.target.value)}
-                    onFocus={() => form.apiKey === KEY_MASK && set('apiKey', '')}
-                  />
-                  {addressMoved && !form.apiKey && <p className="text-xs text-muted-foreground">{t('indexers.apiKeyAddressChanged')}</p>}
-                </div>
-              </>
-            )}
-
+        {isTorznab && (
+          <>
             <div className="grid grid-cols-1 content-start gap-2 sm:col-span-2">
-              <Label htmlFor="indexer-categories">{t('indexers.categories')}</Label>
-              <Input id="indexer-categories" value={categories} onChange={(e) => setCategories(e.target.value)} placeholder={DEFAULT_CATEGORIES.join(', ')} />
-              <p className="text-xs text-muted-foreground">{t('indexers.categoriesHint')}</p>
-            </div>
-
-            <div className="grid grid-cols-1 content-start gap-2">
-              <Label htmlFor="indexer-tv-categories">{t('indexers.tvCategories')}</Label>
+              <Label htmlFor="indexer-url">{t('indexers.url')}</Label>
               <Input
-                id="indexer-tv-categories"
-                value={tvCategories}
-                onChange={(e) => setTvCategories(e.target.value)}
-                placeholder={t('indexers.fromCaps')}
-                data-testid="indexer-tv-categories"
+                id="indexer-url"
+                value={form.baseUrl ?? ''}
+                onChange={(e) => set('baseUrl', e.target.value)}
+                placeholder="http://prowlarr:9696/1"
+                inputMode="url"
               />
+              <p className="text-xs text-muted-foreground">{t('indexers.urlHint')}</p>
             </div>
             <div className="grid grid-cols-1 content-start gap-2">
-              <Label htmlFor="indexer-anime-categories">{t('indexers.animeCategories')}</Label>
-              <Input
-                id="indexer-anime-categories"
-                value={animeCategories}
-                onChange={(e) => setAnimeCategories(e.target.value)}
-                placeholder={t('indexers.fromCaps')}
-                data-testid="indexer-anime-categories"
-              />
+              <Label htmlFor="indexer-apipath">{t('indexers.apiPath')}</Label>
+              <Input id="indexer-apipath" value={form.apiPath} onChange={(e) => set('apiPath', e.target.value)} placeholder="/api" />
             </div>
-            <p className="text-xs text-muted-foreground sm:col-span-2">{t('indexers.seriesCategoriesHint')}</p>
-
             <div className="grid grid-cols-1 content-start gap-2">
-              <Label htmlFor="indexer-priority">{t('indexers.priority')}</Label>
+              <Label htmlFor="indexer-apikey">{t('indexers.apiKey')}</Label>
               <Input
-                id="indexer-priority"
-                type="number"
-                min={1}
-                max={50}
-                value={form.priority}
-                onChange={(e) => set('priority', number(e.target.value, 25))}
+                id="indexer-apikey"
+                type="password"
+                autoComplete="off"
+                value={form.apiKey ?? ''}
+                onChange={(e) => set('apiKey', e.target.value)}
+                onFocus={() => form.apiKey === KEY_MASK && set('apiKey', '')}
               />
-              <p className="text-xs text-muted-foreground">{t('indexers.priorityHint')}</p>
+              {addressMoved && !form.apiKey && <p className="text-xs text-muted-foreground">{t('indexers.apiKeyAddressChanged')}</p>}
             </div>
+          </>
+        )}
 
-            <div className="grid grid-cols-1 content-start gap-2">
-              <Label htmlFor="indexer-seeders">{t('indexers.minimumSeeders')}</Label>
-              <Input
-                id="indexer-seeders"
-                type="number"
-                min={0}
-                value={form.minimumSeeders}
-                onChange={(e) => set('minimumSeeders', number(e.target.value, 0))}
-              />
-            </div>
+        <div className="grid grid-cols-1 content-start gap-2 sm:col-span-2">
+          <Label htmlFor="indexer-categories">{t('indexers.categories')}</Label>
+          <Input id="indexer-categories" value={categories} onChange={(e) => setCategories(e.target.value)} placeholder={DEFAULT_CATEGORIES.join(', ')} />
+          <p className="text-xs text-muted-foreground">{t('indexers.categoriesHint')}</p>
+        </div>
 
-            <div className="grid grid-cols-1 content-start gap-2">
-              <Label htmlFor="indexer-ratelimit">{t('indexers.rateLimit')}</Label>
-              <Input
-                id="indexer-ratelimit"
-                type="number"
-                min={0}
-                max={3600}
-                value={form.rateLimitSeconds}
-                onChange={(e) => set('rateLimitSeconds', number(e.target.value, 0))}
-              />
-              <p className="text-xs text-muted-foreground">{t('indexers.rateLimitHint')}</p>
-            </div>
+        <div className="grid grid-cols-1 content-start gap-2">
+          <Label htmlFor="indexer-tv-categories">{t('indexers.tvCategories')}</Label>
+          <Input
+            id="indexer-tv-categories"
+            value={tvCategories}
+            onChange={(e) => setTvCategories(e.target.value)}
+            placeholder={t('indexers.fromCaps')}
+            data-testid="indexer-tv-categories"
+          />
+        </div>
+        <div className="grid grid-cols-1 content-start gap-2">
+          <Label htmlFor="indexer-anime-categories">{t('indexers.animeCategories')}</Label>
+          <Input
+            id="indexer-anime-categories"
+            value={animeCategories}
+            onChange={(e) => setAnimeCategories(e.target.value)}
+            placeholder={t('indexers.fromCaps')}
+            data-testid="indexer-anime-categories"
+          />
+        </div>
+        <p className="text-xs text-muted-foreground sm:col-span-2">{t('indexers.seriesCategoriesHint')}</p>
 
-            <div className="grid grid-cols-2 gap-2">
-              <div className="grid grid-cols-1 content-start gap-2">
-                <Label htmlFor="indexer-seedratio">{t('indexers.seedRatio')}</Label>
-                <Input
-                  id="indexer-seedratio"
-                  type="number"
-                  min={0}
-                  step={0.1}
-                  value={form.seedRatio ?? ''}
-                  onChange={(e) => set('seedRatio', optionalNumber(e.target.value))}
-                />
-              </div>
-              <div className="grid grid-cols-1 content-start gap-2">
-                <Label htmlFor="indexer-seedtime">{t('indexers.seedTime')}</Label>
-                <Input
-                  id="indexer-seedtime"
-                  type="number"
-                  min={0}
-                  value={form.seedTimeMinutes ?? ''}
-                  onChange={(e) => set('seedTimeMinutes', optionalNumber(e.target.value))}
-                />
-              </div>
-            </div>
+        <div className="grid grid-cols-1 content-start gap-2">
+          <Label htmlFor="indexer-priority">{t('indexers.priority')}</Label>
+          <Input
+            id="indexer-priority"
+            type="number"
+            min={1}
+            max={50}
+            value={form.priority}
+            onChange={(e) => set('priority', number(e.target.value, 25))}
+          />
+          <p className="text-xs text-muted-foreground">{t('indexers.priorityHint')}</p>
+        </div>
 
-            <div className="flex flex-col gap-3 sm:col-span-2">
-              <Toggle id="indexer-rss" label={t('indexers.enableRss')} checked={form.enableRss} onChange={(v) => set('enableRss', v)} />
-              <Toggle
-                id="indexer-auto"
-                label={t('indexers.enableAutomaticSearch')}
-                checked={form.enableAutomaticSearch}
-                onChange={(v) => set('enableAutomaticSearch', v)}
-              />
-              <Toggle
-                id="indexer-interactive"
-                label={t('indexers.enableInteractiveSearch')}
-                checked={form.enableInteractiveSearch}
-                onChange={(v) => set('enableInteractiveSearch', v)}
-              />
-            </div>
+        <div className="grid grid-cols-1 content-start gap-2">
+          <Label htmlFor="indexer-seeders">{t('indexers.minimumSeeders')}</Label>
+          <Input
+            id="indexer-seeders"
+            type="number"
+            min={0}
+            value={form.minimumSeeders}
+            onChange={(e) => set('minimumSeeders', number(e.target.value, 0))}
+          />
+        </div>
+
+        <div className="grid grid-cols-1 content-start gap-2">
+          <Label htmlFor="indexer-ratelimit">{t('indexers.rateLimit')}</Label>
+          <Input
+            id="indexer-ratelimit"
+            type="number"
+            min={0}
+            max={3600}
+            value={form.rateLimitSeconds}
+            onChange={(e) => set('rateLimitSeconds', number(e.target.value, 0))}
+          />
+          <p className="text-xs text-muted-foreground">{t('indexers.rateLimitHint')}</p>
+        </div>
+
+        <div className="grid grid-cols-2 gap-2">
+          <div className="grid grid-cols-1 content-start gap-2">
+            <Label htmlFor="indexer-seedratio">{t('indexers.seedRatio')}</Label>
+            <Input
+              id="indexer-seedratio"
+              type="number"
+              min={0}
+              step={0.1}
+              value={form.seedRatio ?? ''}
+              onChange={(e) => set('seedRatio', optionalNumber(e.target.value))}
+            />
           </div>
+          <div className="grid grid-cols-1 content-start gap-2">
+            <Label htmlFor="indexer-seedtime">{t('indexers.seedTime')}</Label>
+            <Input
+              id="indexer-seedtime"
+              type="number"
+              min={0}
+              value={form.seedTimeMinutes ?? ''}
+              onChange={(e) => set('seedTimeMinutes', optionalNumber(e.target.value))}
+            />
+          </div>
+        </div>
 
-          <ErrorAlert error={save.error} className="mb-4" />
-
-          <DialogFooter className="items-center sm:justify-between">
-            <Button type="button" variant="outline" onClick={() => test.mutate()} disabled={test.isPending || !canSubmit} data-testid="indexer-test">
-              <FlaskConicalIcon className={test.isPending ? 'animate-pulse' : undefined} />
-              {test.isPending ? t('indexers.testing') : t('indexers.test')}
-            </Button>
-            <div className="flex gap-2">
-              <Button type="button" variant="ghost" onClick={onClose}>
-                {t('common.cancel')}
-              </Button>
-              <Button type="submit" disabled={save.isPending || !canSubmit} data-testid="indexer-save">
-                {t('indexers.save')}
-              </Button>
-            </div>
-          </DialogFooter>
-        </form>
-      </DialogContent>
-    </Dialog>
+        <div className="flex flex-col gap-3 sm:col-span-2">
+          <Toggle id="indexer-rss" label={t('indexers.enableRss')} checked={form.enableRss} onChange={(v) => set('enableRss', v)} />
+          <Toggle
+            id="indexer-auto"
+            label={t('indexers.enableAutomaticSearch')}
+            checked={form.enableAutomaticSearch}
+            onChange={(v) => set('enableAutomaticSearch', v)}
+          />
+          <Toggle
+            id="indexer-interactive"
+            label={t('indexers.enableInteractiveSearch')}
+            checked={form.enableInteractiveSearch}
+            onChange={(v) => set('enableInteractiveSearch', v)}
+          />
+        </div>
+      </div>
+    </EntryDialog>
   )
 }

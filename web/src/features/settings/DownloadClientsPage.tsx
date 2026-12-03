@@ -8,17 +8,15 @@ import { TableFrame } from '@/components/TableFrame'
 import { PageHeader } from '@/components/PageHeader'
 import { downloadClients, KEY_MASK, type DownloadClient, type DownloadClientImplementation, type DownloadClientRequest, type DownloadClientTestResult } from '@/api/client'
 import { IconAction } from '@/components/IconAction'
-import { ErrorAlert } from '@/components/ErrorAlert'
-import { ConfirmDialog } from '@/components/ConfirmDialog'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Toggle } from '@/components/Toggle'
-import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { toastError } from '@/lib/toastError'
+import { EmptyRow, EnabledBadge, EntryDialog, RemoveDialog, TestButton, useRemoval } from '@/features/settings/crud'
 
 const implementations: DownloadClientImplementation[] = ['qBittorrent', 'mock']
 
@@ -64,20 +62,9 @@ export function DownloadClientsPage() {
   const queryClient = useQueryClient()
   const list = useQuery({ queryKey: ['downloadClients'], queryFn: downloadClients.list })
   const [editing, setEditing] = useState<DownloadClient | 'new' | null>(null)
-  const [pendingRemove, setPendingRemove] = useState<DownloadClient | null>(null)
   const invalidate = () => queryClient.invalidateQueries({ queryKey: ['downloadClients'] })
 
-  const remove = useMutation({
-    mutationFn: (id: number) => downloadClients.remove(id),
-    onSuccess: async () => {
-      setPendingRemove(null)
-      await invalidate()
-    },
-    onError: (e) => {
-      setPendingRemove(null)
-      toastError(e, t('downloadClients.removeFailed'))
-    },
-  })
+  const removal = useRemoval<DownloadClient>({ remove: downloadClients.remove, onRemoved: invalidate, failed: t('downloadClients.removeFailed') })
   const test = useMutation({
     mutationFn: (id: number) => downloadClients.testSaved(id),
     onSuccess: (result) => toast.success(testSummary(t, result)),
@@ -129,15 +116,7 @@ export function DownloadClientsPage() {
                 </TableCell>
                 <TableCell className="align-top">{client.priority}</TableCell>
                 <TableCell className="align-top">
-                  {client.enabled ? (
-                    <Badge variant="outline" className="border-emerald-600/30 bg-emerald-500/15 text-emerald-700 dark:border-emerald-400/30 dark:text-emerald-300">
-                      {t('downloadClients.enabled')}
-                    </Badge>
-                  ) : (
-                    <Badge variant="outline" className="border-border bg-muted text-muted-foreground">
-                      {t('downloadClients.disabled')}
-                    </Badge>
-                  )}
+                  <EnabledBadge enabled={client.enabled} on={t('downloadClients.enabled')} off={t('downloadClients.disabled')} />
                 </TableCell>
                 <TableCell className="align-top">
                   <div className="flex items-center justify-end gap-1">
@@ -147,7 +126,7 @@ export function DownloadClientsPage() {
                     <IconAction label={t('downloadClients.edit')} onClick={() => setEditing(client)}>
                       <PencilIcon />
                     </IconAction>
-                    <IconAction label={t('downloadClients.delete')} onClick={() => setPendingRemove(client)} destructive>
+                    <IconAction label={t('downloadClients.delete')} onClick={() => removal.ask(client)} destructive>
                       <Trash2Icon />
                     </IconAction>
                   </div>
@@ -155,11 +134,7 @@ export function DownloadClientsPage() {
               </TableRow>
             ))}
             {list.data?.length === 0 && (
-              <TableRow>
-                <TableCell colSpan={6} className="text-muted-foreground">
-                  {t('downloadClients.empty')}
-                </TableCell>
-              </TableRow>
+              <EmptyRow colSpan={6}>{t('downloadClients.empty')}</EmptyRow>
             )}
           </TableBody>
         </Table>
@@ -174,14 +149,11 @@ export function DownloadClientsPage() {
         />
       )}
 
-      <ConfirmDialog
-        open={pendingRemove !== null}
-        onOpenChange={(open) => !open && setPendingRemove(null)}
+      <RemoveDialog
+        removal={removal}
         title={t('downloadClients.deleteTitle')}
-        description={t('downloadClients.confirmDelete', { name: pendingRemove?.name ?? '' })}
+        description={t('downloadClients.confirmDelete', { name: removal.pending?.name ?? '' })}
         confirmLabel={t('downloadClients.delete')}
-        onConfirm={() => { if (pendingRemove) remove.mutate(pendingRemove.id) }}
-        disabled={remove.isPending}
       />
     </>
   )
@@ -234,115 +206,100 @@ function DownloadClientDialog({ client, onClose, onSaved }: { client: DownloadCl
   const number = (value: string, fallback: number) => (value === '' ? fallback : Number(value))
 
   return (
-    <Dialog open onOpenChange={(open) => !open && onClose()}>
-      <DialogContent className="sm:max-w-2xl">
-        <form onSubmit={submit} data-testid="download-client-form">
-          <DialogHeader>
-            <DialogTitle>{client ? t('downloadClients.editTitle', { name: client.name }) : t('downloadClients.new')}</DialogTitle>
-          </DialogHeader>
+    <EntryDialog
+      title={client ? t('downloadClients.editTitle', { name: client.name }) : t('downloadClients.new')}
+      formTestId="download-client-form"
+      onClose={onClose}
+      onSubmit={submit}
+      error={save.error}
+      footerStart={<TestButton onClick={() => test.mutate()} pending={test.isPending} disabled={!canSubmit} label={t('downloadClients.test')} pendingLabel={t('downloadClients.testing')} testId="download-client-test" />}
+      submitLabel={t('downloadClients.save')}
+      submitDisabled={save.isPending || !canSubmit}
+      submitTestId="download-client-save"
+    >
+      <div className="my-6 grid gap-4 sm:grid-cols-2">
+        <div className="grid grid-cols-1 content-start gap-2">
+          <Label htmlFor="dc-name">{t('downloadClients.name')}</Label>
+          <Input id="dc-name" value={form.name} onChange={(e) => set('name', e.target.value)} placeholder="qBittorrent" autoFocus />
+        </div>
 
-          <div className="my-6 grid gap-4 sm:grid-cols-2">
+        <div className="grid grid-cols-1 content-start gap-2">
+          <Label htmlFor="dc-implementation">{t('downloadClients.implementation')}</Label>
+          <Select value={form.implementation} onValueChange={(value) => set('implementation', value as DownloadClientImplementation)}>
+            <SelectTrigger id="dc-implementation" className="w-full">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {implementations.map((i) => (
+                <SelectItem key={i} value={i}>
+                  {t(`downloadClients.implementations.${i}`)}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+          {!isQbt && <p className="text-xs text-muted-foreground">{t('downloadClients.mockHint')}</p>}
+        </div>
+
+        {isQbt && (
+          <>
             <div className="grid grid-cols-1 content-start gap-2">
-              <Label htmlFor="dc-name">{t('downloadClients.name')}</Label>
-              <Input id="dc-name" value={form.name} onChange={(e) => set('name', e.target.value)} placeholder="qBittorrent" autoFocus />
+              <Label htmlFor="dc-host">{t('downloadClients.host')}</Label>
+              <Input id="dc-host" value={form.host ?? ''} onChange={(e) => set('host', e.target.value)} placeholder="qbittorrent" />
+              <p className="text-xs text-muted-foreground">{t('downloadClients.hostHint')}</p>
             </div>
-
+            <div className="grid grid-cols-2 gap-4">
+              <div className="grid grid-cols-1 content-start gap-2">
+                <Label htmlFor="dc-port">{t('downloadClients.port')}</Label>
+                <Input id="dc-port" type="number" min={1} max={65535} value={form.port} onChange={(e) => set('port', number(e.target.value, 8080))} />
+              </div>
+              <div className="grid grid-cols-1 content-start gap-2">
+                <Label htmlFor="dc-urlbase">{t('downloadClients.urlBase')}</Label>
+                <Input id="dc-urlbase" value={form.urlBase ?? ''} onChange={(e) => set('urlBase', e.target.value)} placeholder="/qbittorrent" />
+              </div>
+            </div>
             <div className="grid grid-cols-1 content-start gap-2">
-              <Label htmlFor="dc-implementation">{t('downloadClients.implementation')}</Label>
-              <Select value={form.implementation} onValueChange={(value) => set('implementation', value as DownloadClientImplementation)}>
-                <SelectTrigger id="dc-implementation" className="w-full">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  {implementations.map((i) => (
-                    <SelectItem key={i} value={i}>
-                      {t(`downloadClients.implementations.${i}`)}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-              {!isQbt && <p className="text-xs text-muted-foreground">{t('downloadClients.mockHint')}</p>}
+              <Label htmlFor="dc-username">{t('downloadClients.username')}</Label>
+              <Input id="dc-username" value={form.username ?? ''} onChange={(e) => set('username', e.target.value)} autoComplete="off" />
             </div>
-
-            {isQbt && (
-              <>
-                <div className="grid grid-cols-1 content-start gap-2">
-                  <Label htmlFor="dc-host">{t('downloadClients.host')}</Label>
-                  <Input id="dc-host" value={form.host ?? ''} onChange={(e) => set('host', e.target.value)} placeholder="qbittorrent" />
-                  <p className="text-xs text-muted-foreground">{t('downloadClients.hostHint')}</p>
-                </div>
-                <div className="grid grid-cols-2 gap-4">
-                  <div className="grid grid-cols-1 content-start gap-2">
-                    <Label htmlFor="dc-port">{t('downloadClients.port')}</Label>
-                    <Input id="dc-port" type="number" min={1} max={65535} value={form.port} onChange={(e) => set('port', number(e.target.value, 8080))} />
-                  </div>
-                  <div className="grid grid-cols-1 content-start gap-2">
-                    <Label htmlFor="dc-urlbase">{t('downloadClients.urlBase')}</Label>
-                    <Input id="dc-urlbase" value={form.urlBase ?? ''} onChange={(e) => set('urlBase', e.target.value)} placeholder="/qbittorrent" />
-                  </div>
-                </div>
-                <div className="grid grid-cols-1 content-start gap-2">
-                  <Label htmlFor="dc-username">{t('downloadClients.username')}</Label>
-                  <Input id="dc-username" value={form.username ?? ''} onChange={(e) => set('username', e.target.value)} autoComplete="off" />
-                </div>
-                <div className="grid grid-cols-1 content-start gap-2">
-                  <Label htmlFor="dc-password">{t('downloadClients.password')}</Label>
-                  <Input
-                    id="dc-password"
-                    type="password"
-                    value={form.password ?? ''}
-                    onChange={(e) => set('password', e.target.value)}
-                    onFocus={() => form.password === KEY_MASK && set('password', '')}
-                    autoComplete="new-password"
-                  />
-                  <p className="text-xs text-muted-foreground">{addressMoved && !form.password ? t('downloadClients.passwordAddressChanged') : t('downloadClients.passwordHint')}</p>
-                </div>
-              </>
-            )}
-
             <div className="grid grid-cols-1 content-start gap-2">
-              <Label htmlFor="dc-category">{t('downloadClients.category')}</Label>
-              <Input id="dc-category" value={form.category} onChange={(e) => set('category', e.target.value)} placeholder="bigarr-movies" />
-              <p className="text-xs text-muted-foreground">{t('downloadClients.categoryHint')}</p>
+              <Label htmlFor="dc-password">{t('downloadClients.password')}</Label>
+              <Input
+                id="dc-password"
+                type="password"
+                value={form.password ?? ''}
+                onChange={(e) => set('password', e.target.value)}
+                onFocus={() => form.password === KEY_MASK && set('password', '')}
+                autoComplete="new-password"
+              />
+              <p className="text-xs text-muted-foreground">{addressMoved && !form.password ? t('downloadClients.passwordAddressChanged') : t('downloadClients.passwordHint')}</p>
             </div>
+          </>
+        )}
 
-            <div className="grid grid-cols-1 content-start gap-2">
-              <Label htmlFor="dc-series-category">{t('downloadClients.seriesCategory')}</Label>
-              <Input id="dc-series-category" value={form.seriesCategory} onChange={(e) => set('seriesCategory', e.target.value)} placeholder="bigarr-tv" />
-              <p className="text-xs text-muted-foreground">{t('downloadClients.seriesCategoryHint')}</p>
-            </div>
+        <div className="grid grid-cols-1 content-start gap-2">
+          <Label htmlFor="dc-category">{t('downloadClients.category')}</Label>
+          <Input id="dc-category" value={form.category} onChange={(e) => set('category', e.target.value)} placeholder="bigarr-movies" />
+          <p className="text-xs text-muted-foreground">{t('downloadClients.categoryHint')}</p>
+        </div>
 
-            <div className="grid grid-cols-1 content-start gap-2">
-              <Label htmlFor="dc-priority">{t('downloadClients.priority')}</Label>
-              <Input id="dc-priority" type="number" min={1} max={50} value={form.priority} onChange={(e) => set('priority', number(e.target.value, 1))} />
-              <p className="text-xs text-muted-foreground">{t('downloadClients.priorityHint')}</p>
-            </div>
+        <div className="grid grid-cols-1 content-start gap-2">
+          <Label htmlFor="dc-series-category">{t('downloadClients.seriesCategory')}</Label>
+          <Input id="dc-series-category" value={form.seriesCategory} onChange={(e) => set('seriesCategory', e.target.value)} placeholder="bigarr-tv" />
+          <p className="text-xs text-muted-foreground">{t('downloadClients.seriesCategoryHint')}</p>
+        </div>
 
-            <div className="flex flex-col gap-3 sm:col-span-2">
-              <Toggle id="dc-enabled" label={t('downloadClients.enabledToggle')} checked={form.enabled} onChange={(v) => set('enabled', v)} />
-              {isQbt && <Toggle id="dc-ssl" label={t('downloadClients.useSsl')} checked={form.useSsl} onChange={(v) => set('useSsl', v)} />}
-              <Toggle id="dc-paused" label={t('downloadClients.addPaused')} checked={form.addPaused} onChange={(v) => set('addPaused', v)} />
-            </div>
-          </div>
+        <div className="grid grid-cols-1 content-start gap-2">
+          <Label htmlFor="dc-priority">{t('downloadClients.priority')}</Label>
+          <Input id="dc-priority" type="number" min={1} max={50} value={form.priority} onChange={(e) => set('priority', number(e.target.value, 1))} />
+          <p className="text-xs text-muted-foreground">{t('downloadClients.priorityHint')}</p>
+        </div>
 
-          <ErrorAlert error={save.error} className="mb-4" />
-
-          <DialogFooter className="items-center sm:justify-between">
-            <Button type="button" variant="outline" onClick={() => test.mutate()} disabled={test.isPending || !canSubmit} data-testid="download-client-test">
-              <FlaskConicalIcon className={test.isPending ? 'animate-pulse' : undefined} />
-              {test.isPending ? t('downloadClients.testing') : t('downloadClients.test')}
-            </Button>
-            <div className="flex gap-2">
-              <Button type="button" variant="ghost" onClick={onClose}>
-                {t('common.cancel')}
-              </Button>
-              <Button type="submit" disabled={save.isPending || !canSubmit} data-testid="download-client-save">
-                {t('downloadClients.save')}
-              </Button>
-            </div>
-          </DialogFooter>
-        </form>
-      </DialogContent>
-    </Dialog>
+        <div className="flex flex-col gap-3 sm:col-span-2">
+          <Toggle id="dc-enabled" label={t('downloadClients.enabledToggle')} checked={form.enabled} onChange={(v) => set('enabled', v)} />
+          {isQbt && <Toggle id="dc-ssl" label={t('downloadClients.useSsl')} checked={form.useSsl} onChange={(v) => set('useSsl', v)} />}
+          <Toggle id="dc-paused" label={t('downloadClients.addPaused')} checked={form.addPaused} onChange={(v) => set('addPaused', v)} />
+        </div>
+      </div>
+    </EntryDialog>
   )
 }

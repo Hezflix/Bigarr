@@ -8,7 +8,6 @@ import { movies, rootFolders, series as seriesApi, type MediaKind, type RootFold
 import { IconAction } from '@/components/IconAction'
 import { ErrorAlert } from '@/components/ErrorAlert'
 import { PathPicker } from '@/components/PathPicker'
-import { ConfirmDialog } from '@/components/ConfirmDialog'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Progress } from '@/components/ui/progress'
@@ -20,6 +19,7 @@ import { MapSeriesFolderDialog } from '@/features/series/MapSeriesFolderDialog'
 import { formatBytes } from '@/i18n'
 import { StorageBar, usagePerRootFolder } from './StorageBar'
 import { toastError } from '@/lib/toastError'
+import { EmptyRow, RemoveDialog, useRemoval } from '@/features/settings/crud'
 
 export function LibrarySettingsPage() {
   const { t } = useTranslation()
@@ -35,7 +35,6 @@ export function LibrarySettingsPage() {
   )
   const [path, setPath] = useState('')
   const [kind, setKind] = useState<MediaKind>('movies')
-  const [pendingRemove, setPendingRemove] = useState<RootFolder | null>(null)
   const [importing, setImporting] = useState<UnmappedFolder | null>(null)
   const [mapping, setMapping] = useState<UnmappedFolder | null>(null)
 
@@ -46,17 +45,7 @@ export function LibrarySettingsPage() {
       await queryClient.invalidateQueries({ queryKey: ['rootFolders'] })
     },
   })
-  const remove = useMutation({
-    mutationFn: (id: number) => rootFolders.remove(id),
-    onSuccess: async () => {
-      setPendingRemove(null)
-      await queryClient.invalidateQueries({ queryKey: ['rootFolders'] })
-    },
-    onError: (e) => {
-      setPendingRemove(null)
-      toastError(e, t('settings.removeFailed'))
-    },
-  })
+  const removal = useRemoval<RootFolder>({ remove: rootFolders.remove, onRemoved: () => queryClient.invalidateQueries({ queryKey: ['rootFolders'] }), failed: t('settings.removeFailed') })
 
   const submit = (e: FormEvent) => {
     e.preventDefault()
@@ -94,14 +83,10 @@ export function LibrarySettingsPage() {
             </TableHeader>
             <TableBody>
               {roots.data?.map((r) => (
-                <RootFolderRow key={r.id} root={r} files={files === null ? null : (files.get(r.id) ?? 0)} onRequestRemove={() => setPendingRemove(r)} />
+                <RootFolderRow key={r.id} root={r} files={files === null ? null : (files.get(r.id) ?? 0)} onRequestRemove={() => removal.ask(r)} />
               ))}
               {roots.data?.length === 0 && (
-                <TableRow>
-                  <TableCell colSpan={7} className="text-muted-foreground">
-                    {t('settings.noRootFolders')}
-                  </TableCell>
-                </TableRow>
+                <EmptyRow colSpan={7}>{t('settings.noRootFolders')}</EmptyRow>
               )}
             </TableBody>
           </Table>
@@ -185,14 +170,11 @@ export function LibrarySettingsPage() {
       {mapping && <MapSeriesFolderDialog folder={mapping} onClose={() => setMapping(null)} />}
       {importing && <ManualImportDialog path={importing.path} title={importing.relativePath} onClose={() => setImporting(null)} />}
 
-      <ConfirmDialog
-        open={pendingRemove !== null}
-        onOpenChange={(open) => !open && setPendingRemove(null)}
+      <RemoveDialog
+        removal={removal}
         title={t('settings.removeRootTitle')}
-        description={t('settings.confirmRemoveRoot', { path: pendingRemove?.path ?? '' })}
+        description={t('settings.confirmRemoveRoot', { path: removal.pending?.path ?? '' })}
         confirmLabel={t('settings.remove')}
-        onConfirm={() => { if (pendingRemove) remove.mutate(pendingRemove.id) }}
-        disabled={remove.isPending}
       />
     </>
   )
