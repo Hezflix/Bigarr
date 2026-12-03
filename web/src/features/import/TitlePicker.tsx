@@ -65,8 +65,8 @@ export function TitlePicker({
   latest.current = onChange
 
   const inLibrary = useQuery({
-    queryKey: ['library', 'search', term],
-    queryFn: () => library.search(term, 10),
+    queryKey: ['library', 'search', kind, term],
+    queryFn: () => library.search(term, { limit: 10, kind }),
     enabled: open && searching,
     staleTime: 30_000,
   })
@@ -86,7 +86,7 @@ export function TitlePicker({
   })
 
   const guesses = bestGuesses(items, guess.title, guess.year, 5, guess.first)
-  const found = (kind === 'movie' ? inLibrary.data?.movies : inLibrary.data?.series) ?? []
+  const found = inLibrary.data?.items ?? []
   const close = () => {
     setOpen(false)
     setText('')

@@ -12,7 +12,10 @@ namespace Bigarr.Api.Tests.Library;
 public sealed class LibraryTitleQueryTests
 {
     private static LibraryTitleRow Row(int id, string title, int? year = null, params string[] alternatives) =>
-        new(id, title, year, [], [.. alternatives]);
+        new(LibraryItemKind.Movie, id, title, year, [.. alternatives]);
+
+    private static LibraryTitleRow Show(int id, string title, int? year = null, params string[] alternatives) =>
+        new(LibraryItemKind.Series, id, title, year, [.. alternatives]);
 
     private static readonly LibraryTitleRow[] Rows =
     [
@@ -33,7 +36,7 @@ public sealed class LibraryTitleQueryTests
     ];
 
     private static List<int> Ids(string term, int limit = 10) =>
-        [.. LibraryTitleQuery.Parse(term)!.Rank(Rows, LibraryItemKind.Movie, limit).Select(r => r.Id)];
+        [.. LibraryTitleQuery.Parse(term)!.Rank(Rows, limit).Select(r => r.Id)];
 
     [Fact]
     public void An_exact_title_comes_before_titles_that_start_with_it()
@@ -70,12 +73,12 @@ public sealed class LibraryTitleQueryTests
     [Fact]
     public void An_alternative_title_matches_and_says_which_one()
     {
-        var result = Assert.Single(LibraryTitleQuery.Parse("voyage chihiro")!.Rank(Rows, LibraryItemKind.Movie, 10));
+        var result = Assert.Single(LibraryTitleQuery.Parse("voyage chihiro")!.Rank(Rows, 10));
         Assert.Equal(6, result.Id);
         Assert.Equal("Le Voyage de Chihiro", result.MatchedTitle);
 
         // The main title wins when both match: no alternative is reported.
-        Assert.Null(LibraryTitleQuery.Parse("matrix")!.Rank(Rows, LibraryItemKind.Movie, 10)[0].MatchedTitle);
+        Assert.Null(LibraryTitleQuery.Parse("matrix")!.Rank(Rows, 10)[0].MatchedTitle);
     }
 
     [Fact]
@@ -98,7 +101,7 @@ public sealed class LibraryTitleQueryTests
     public void Typo_hits_rank_after_strict_hits()
     {
         var rows = new[] { Row(1, "Chihuahua Story"), Row(2, "Chihiro"), Row(3, "Chihirro Days") };
-        var ids = LibraryTitleQuery.Parse("chihiro")!.Rank(rows, LibraryItemKind.Movie, 10).Select(r => r.Id).ToList();
+        var ids = LibraryTitleQuery.Parse("chihiro")!.Rank(rows, 10).Select(r => r.Id).ToList();
         Assert.Equal([2, 3], ids);
     }
 
@@ -138,9 +141,52 @@ public sealed class LibraryTitleQueryTests
     [Fact]
     public void A_typo_in_an_alternative_title_names_it()
     {
-        var result = Assert.Single(LibraryTitleQuery.Parse("voyage de chihirro")!.Rank(Rows, LibraryItemKind.Movie, 10));
+        var result = Assert.Single(LibraryTitleQuery.Parse("voyage de chihirro")!.Rank(Rows, 10));
         Assert.Equal(6, result.Id);
         Assert.Equal("Le Voyage de Chihiro", result.MatchedTitle);
+    }
+
+    [Fact]
+    public void Films_and_series_rank_in_one_list_a_better_series_before_a_weaker_film()
+    {
+        var rows = new[] { Row(1, "Breaking Away", 1979), Show(1, "Breaking Bad", 2008), Row(2, "Breaking Bad Habits", 2015), Show(2, "Bad Sisters", 2022) };
+
+        var found = LibraryTitleQuery.Parse("breaking bad")!.Rank(rows, 10);
+
+        // The exact series first, then the film that starts with the term; "Breaking Away" lacks "bad".
+        Assert.Equal([(LibraryItemKind.Series, 1), (LibraryItemKind.Movie, 2)], found.Select(r => (r.Kind, r.Id)));
+    }
+
+    [Fact]
+    public void The_limit_counts_films_and_series_together()
+    {
+        var rows = new[] { Row(1, "Dune", 2021), Show(1, "Dune Messiah", 2026), Row(2, "Dune Part Two", 2024) };
+
+        var found = LibraryTitleQuery.Parse("dune")!.Rank(rows, 2);
+
+        Assert.Equal([(LibraryItemKind.Movie, 1), (LibraryItemKind.Series, 1)], found.Select(r => (r.Kind, r.Id)));
+    }
+
+    [Fact]
+    public void On_a_tie_the_preferred_kind_goes_first()
+    {
+        var rows = new[] { Row(1, "Fargo", 1996), Show(1, "Fargo", 2014) };
+        LibraryItemKind[] Kinds(LibraryItemKind? prefer) => [.. LibraryTitleQuery.Parse("fargo")!.Rank(rows, 10, prefer).Select(r => r.Kind)];
+
+        Assert.Equal([LibraryItemKind.Series, LibraryItemKind.Movie], Kinds(LibraryItemKind.Series));
+        Assert.Equal([LibraryItemKind.Movie, LibraryItemKind.Series], Kinds(LibraryItemKind.Movie));
+        // No preference: the title, then the newer year.
+        Assert.Equal([LibraryItemKind.Series, LibraryItemKind.Movie], Kinds(null));
+    }
+
+    [Fact]
+    public void The_preference_never_beats_a_better_match()
+    {
+        var rows = new[] { Row(1, "Fargo", 1996), Show(1, "Fargo Stories", 2014) };
+
+        var found = LibraryTitleQuery.Parse("fargo")!.Rank(rows, 10, LibraryItemKind.Series);
+
+        Assert.Equal([LibraryItemKind.Movie, LibraryItemKind.Series], found.Select(r => r.Kind));
     }
 
     [Fact]
@@ -176,29 +222,34 @@ public sealed class LibrarySearchEndpointTests(BigarrApiFactory factory) : IClas
         }
 
         var chihiro = await client.GetFromJsonAsync<LibrarySearchResponse>("/api/v1/library/search?term=chihiro", Json);
-        var spirited = Assert.Single(chihiro!.Movies);
+        var spirited = Assert.Single(chihiro!.Items);
         Assert.Equal(("Spirited Away", 2001, LibraryItemKind.Movie), (spirited.Title, spirited.Year, spirited.Kind));
         Assert.Equal("Le Voyage de Chihiro", spirited.MatchedTitle);
-        Assert.Empty(chihiro.Series);
+
+        // Only series asked for: the film is not one.
+        var seriesOnly = await client.GetFromJsonAsync<LibrarySearchResponse>("/api/v1/library/search?term=chihiro&kind=series", Json);
+        Assert.Empty(seriesOnly!.Items);
+        var moviesOnly = await client.GetFromJsonAsync<LibrarySearchResponse>("/api/v1/library/search?term=chihiro&kind=movie&prefer=series", Json);
+        Assert.Equal(spirited.Id, Assert.Single(moviesOnly!.Items).Id);
 
         // A typo comes through the endpoint.
         var typo = await client.GetFromJsonAsync<LibrarySearchResponse>("/api/v1/library/search?term=voyage%20de%20chihirro", Json);
-        var found = Assert.Single(typo!.Movies);
+        var found = Assert.Single(typo!.Items);
         Assert.Equal(("Spirited Away", "Le Voyage de Chihiro"), (found.Title, found.MatchedTitle));
 
         // The original title is read too, though it is not among the alternative titles.
         var original = await client.GetFromJsonAsync<LibrarySearchResponse>("/api/v1/library/search?term=" + Uri.EscapeDataString("千と千尋の神隠し"), Json);
-        var viaOriginal = Assert.Single(original!.Movies);
+        var viaOriginal = Assert.Single(original!.Items);
         Assert.Equal(("Spirited Away", "千と千尋の神隠し"), (viaOriginal.Title, viaOriginal.MatchedTitle));
 
         var amelie = await client.GetFromJsonAsync<LibrarySearchResponse>("/api/v1/library/search?term=amelie%202001", Json);
-        Assert.Equal("Amélie", Assert.Single(amelie!.Movies).Title);
+        Assert.Equal("Amélie", Assert.Single(amelie!.Items).Title);
 
         // In the catalogue, not in the library.
         var matrix = await client.GetFromJsonAsync<LibrarySearchResponse>("/api/v1/library/search?term=matrix", Json);
-        Assert.Empty(matrix!.Movies);
+        Assert.Empty(matrix!.Items);
 
         var blank = await client.GetFromJsonAsync<LibrarySearchResponse>("/api/v1/library/search?term=", Json);
-        Assert.Empty(blank!.Movies);
+        Assert.Empty(blank!.Items);
     }
 }

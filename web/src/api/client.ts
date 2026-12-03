@@ -531,9 +531,19 @@ export type LibrarySearchResult = Schemas['LibrarySearchResult']
 
 export type LibrarySearch = Schemas['LibrarySearchResponse']
 
+export type LibraryKind = LibrarySearchResult['kind']
+
 export const library = {
-  /** Films and series by title, alternative titles and year: the command palette's content search. */
-  search: (term: string, limit = 8) => api<LibrarySearch>(`/api/v1/library/search?term=${encodeURIComponent(term)}&limit=${limit}`),
+  /**
+   * Films and series by title, alternative titles and year, in one list ranked by the server: the command palette's
+   * content search. `kind` keeps only films or only series; `prefer` puts that kind first when two match equally well.
+   */
+  search: (term: string, { limit = 8, kind, prefer }: { limit?: number; kind?: LibraryKind; prefer?: LibraryKind } = {}) => {
+    const params = new URLSearchParams({ term, limit: String(limit) })
+    if (kind) params.set('kind', kind)
+    if (prefer) params.set('prefer', prefer)
+    return api<LibrarySearch>(`/api/v1/library/search?${params}`)
+  },
 }
 
 // ---- filesystem ------------------------------------------------------------

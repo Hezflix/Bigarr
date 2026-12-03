@@ -8,7 +8,7 @@ import type { PaletteAction, PaletteContextActions, PaletteParamOption } from '.
 import { AddGroup, ContentGroups, firstResult, useContentSearch } from './ContentGroups'
 import { paletteFilter } from './filter'
 import { Kbd } from './Kbd'
-import { type RecentItem, recentKey, useRecent } from './recent'
+import { preferredKind, type RecentItem, recentKey, useRecent } from './recent'
 import { type PaletteTarget, usePaletteGo } from './target'
 import { useGlobalActions } from './useGlobalActions'
 
@@ -45,7 +45,8 @@ export function CommandPalette({ open, onOpenChange, contextual }: Props) {
   }, [sections])
 
   // The library search is only for the list itself: the question and a parameter's values reuse the input for other text.
-  const content = useContentSearch(confirming || param ? '' : query)
+  // A film and a series that match equally well: the kind of the page on screen, or of the last one opened, goes first.
+  const content = useContentSearch(confirming || param ? '' : query, preferredKind(pathname, recent))
 
   // What a library hit competes with for the first place: the pages and actions that match the term.
   const rivals = [...pageActions, ...globalActions]

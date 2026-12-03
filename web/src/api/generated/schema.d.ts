@@ -160,6 +160,8 @@ export interface paths {
                 query?: {
                     term?: string;
                     limit?: number;
+                    kind?: string;
+                    prefer?: string;
                 };
                 header?: never;
                 path?: never;
@@ -13395,8 +13397,7 @@ export interface components {
         /** @enum {unknown} */
         LibraryItemKind: "movie" | "series";
         LibrarySearchResponse: {
-            movies: components["schemas"]["LibrarySearchResult"][];
-            series: components["schemas"]["LibrarySearchResult"][];
+            items: components["schemas"]["LibrarySearchResult"][];
         };
         LibrarySearchResult: {
             kind: components["schemas"]["LibraryItemKind"];

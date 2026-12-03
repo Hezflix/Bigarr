@@ -19,7 +19,8 @@ public enum LibraryItemKind
 /// <param name="MatchedTitle">The alternative title that matched, when the main title did not.</param>
 public sealed record LibrarySearchResult(LibraryItemKind Kind, int Id, string Title, int? Year, string? PosterUrl, string? MatchedTitle);
 
-public sealed record LibrarySearchResponse(List<LibrarySearchResult> Movies, List<LibrarySearchResult> Series);
+/// <summary>Films and series in one list, best match first: a series that matches better comes before a film.</summary>
+public sealed record LibrarySearchResponse(List<LibrarySearchResult> Items);
 
 /// <summary>
 /// Films and series of the library by title, alternative titles and year, for the command palette. The library page
@@ -37,41 +38,63 @@ public static class LibrarySearchEndpoints
         return app;
     }
 
-    private static async Task<Ok<LibrarySearchResponse>> SearchAsync(BigarrDbContext db, CancellationToken ct, string? term = null, int limit = DefaultLimit)
+    /// <param name="kind">"movie" or "series": only that kind. Anything else, or nothing, searches both.</param>
+    /// <param name="prefer">"movie" or "series": the kind that goes first when a film and a series match equally well.</param>
+    private static async Task<Ok<LibrarySearchResponse>> SearchAsync(
+        BigarrDbContext db,
+        CancellationToken ct,
+        string? term = null,
+        int limit = DefaultLimit,
+        string? kind = null,
+        string? prefer = null)
     {
         var query = LibraryTitleQuery.Parse(term);
         if (query is null)
         {
-            return TypedResults.Ok(new LibrarySearchResponse([], []));
+            return TypedResults.Ok(new LibrarySearchResponse([]));
         }
 
         limit = Math.Clamp(limit, 1, MaxLimit);
+        var only = ParseKind(kind);
 
         // Alternative titles are a JSON column: read whole, picked apart here. Images are another one, and only the few
         // rows that rank need their poster: they are read afterwards.
-        var movies = (await db.Movies.AsNoTracking()
-                .Select(m => new { m.Id, m.Title, m.OriginalTitle, m.Year, m.AlternativeTitles })
-                .ToListAsync(ct))
-            .Select(m => new LibraryTitleRow(m.Id, m.Title, m.Year, [], OtherTitles(m.OriginalTitle, m.AlternativeTitles)));
-        var series = (await db.Series.AsNoTracking()
-                .Select(s => new { s.Id, s.Title, s.OriginalTitle, s.Year, s.AlternativeTitles })
-                .ToListAsync(ct))
-            .Select(s => new LibraryTitleRow(s.Id, s.Title, s.Year, [], OtherTitles(s.OriginalTitle, s.AlternativeTitles)));
+        var rows = new List<LibraryTitleRow>();
+        if (only is null or LibraryItemKind.Movie)
+        {
+            rows.AddRange((await db.Movies.AsNoTracking()
+                    .Select(m => new { m.Id, m.Title, m.OriginalTitle, m.Year, m.AlternativeTitles })
+                    .ToListAsync(ct))
+                .Select(m => new LibraryTitleRow(LibraryItemKind.Movie, m.Id, m.Title, m.Year, OtherTitles(m.OriginalTitle, m.AlternativeTitles))));
+        }
 
-        var foundMovies = query.Rank(movies, LibraryItemKind.Movie, limit);
-        var foundSeries = query.Rank(series, LibraryItemKind.Series, limit);
+        if (only is null or LibraryItemKind.Series)
+        {
+            rows.AddRange((await db.Series.AsNoTracking()
+                    .Select(s => new { s.Id, s.Title, s.OriginalTitle, s.Year, s.AlternativeTitles })
+                    .ToListAsync(ct))
+                .Select(s => new LibraryTitleRow(LibraryItemKind.Series, s.Id, s.Title, s.Year, OtherTitles(s.OriginalTitle, s.AlternativeTitles))));
+        }
 
-        var movieIds = foundMovies.Select(r => r.Id).ToList();
-        var posters = (await db.Movies.AsNoTracking().Where(m => movieIds.Contains(m.Id)).Select(m => new { m.Id, m.Images }).ToListAsync(ct))
+        var found = query.Rank(rows, limit, ParseKind(prefer));
+
+        var movieIds = found.Where(r => r.Kind == LibraryItemKind.Movie).Select(r => r.Id).ToList();
+        var moviePosters = (await db.Movies.AsNoTracking().Where(m => movieIds.Contains(m.Id)).Select(m => new { m.Id, m.Images }).ToListAsync(ct))
             .ToDictionary(m => m.Id, m => Poster(m.Images));
-        var seriesIds = foundSeries.Select(r => r.Id).ToList();
+        var seriesIds = found.Where(r => r.Kind == LibraryItemKind.Series).Select(r => r.Id).ToList();
         var seriesPosters = (await db.Series.AsNoTracking().Where(s => seriesIds.Contains(s.Id)).Select(s => new { s.Id, s.Images }).ToListAsync(ct))
             .ToDictionary(s => s.Id, s => Poster(s.Images));
 
         return TypedResults.Ok(new LibrarySearchResponse(
-            [.. foundMovies.Select(r => r with { PosterUrl = posters.GetValueOrDefault(r.Id) })],
-            [.. foundSeries.Select(r => r with { PosterUrl = seriesPosters.GetValueOrDefault(r.Id) })]));
+            [.. found.Select(r => r with { PosterUrl = (r.Kind == LibraryItemKind.Movie ? moviePosters : seriesPosters).GetValueOrDefault(r.Id) })]));
     }
+
+    private static LibraryItemKind? ParseKind(string? kind) => kind?.ToLowerInvariant() switch
+    {
+        "movie" => LibraryItemKind.Movie,
+        "series" => LibraryItemKind.Series,
+        _ => null,
+    };
 
     /// <summary>
     /// What a film or series is also called: its original title (a Radarr or Sonarr import brings none among the alternative
@@ -83,7 +106,7 @@ public static class LibrarySearchEndpoints
     private static string? Poster(List<MediaImage> images) => images.FirstOrDefault(i => i.Type == ImageType.Poster)?.RemoteUrl;
 }
 
-public sealed record LibraryTitleRow(int Id, string Title, int? Year, List<MediaImage> Images, List<string> AlternativeTitles);
+public sealed record LibraryTitleRow(LibraryItemKind Kind, int Id, string Title, int? Year, List<string> AlternativeTitles);
 
 /// <summary>
 /// A palette term against library titles. Case, accents and punctuation do not count ("amelie" finds "Amélie"), every
@@ -172,7 +195,11 @@ public sealed class LibraryTitleQuery
         return new LibraryTitleQuery(words, null);
     }
 
-    public List<LibrarySearchResult> Rank(IEnumerable<LibraryTitleRow> rows, LibraryItemKind kind, int limit)
+    /// <summary>
+    /// The rows that match, best first, films and series together. When two match equally well, <paramref name="prefer"/>'s
+    /// kind goes first (the kind the user is working in), then the title and the newer year decide.
+    /// </summary>
+    public List<LibrarySearchResult> Rank(IEnumerable<LibraryTitleRow> rows, int limit, LibraryItemKind? prefer = null)
     {
         // Titles are folded once, for the strict pass and the fuzzy one.
         var folded = rows.Select(row => (Row: row, Titles: Fold(row))).ToList();
@@ -201,16 +228,13 @@ public sealed class LibraryTitleQuery
         return matches
             .Where(x => x.Match.Score > 0)
             .OrderByDescending(x => x.Match.Score)
+            .ThenBy(x => x.Row.Kind == prefer ? 0 : 1)
             .ThenBy(x => x.Row.Title, StringComparer.OrdinalIgnoreCase)
             .ThenByDescending(x => x.Row.Year)
+            .ThenBy(x => x.Row.Kind)
+            .ThenBy(x => x.Row.Id)
             .Take(limit)
-            .Select(x => new LibrarySearchResult(
-                kind,
-                x.Row.Id,
-                x.Row.Title,
-                x.Row.Year,
-                x.Row.Images.FirstOrDefault(i => i.Type == ImageType.Poster)?.RemoteUrl,
-                x.Match.Alternative))
+            .Select(x => new LibrarySearchResult(x.Row.Kind, x.Row.Id, x.Row.Title, x.Row.Year, PosterUrl: null, x.Match.Alternative))
             .ToList();
     }
 
