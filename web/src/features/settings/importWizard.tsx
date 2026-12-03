@@ -1,17 +1,20 @@
-import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
+import { useEffect, useMemo, useRef, useState, type ComponentType, type FormEvent, type ReactNode } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { cn } from 'cn'
 import { UploadIcon } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { TableFrame } from '@/components/TableFrame'
-import type { RadarrImportState } from '@/api/client'
+import type { RadarrImportPreview, RadarrImportPreviewRequest, RadarrImportState, RadarrTagPreview } from '@/api/client'
 import { ErrorAlert } from '@/components/ErrorAlert'
+import { Toggle } from '@/components/Toggle'
 import { Alert, AlertDescription } from '@/components/ui/alert'
+import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Progress } from '@/components/ui/progress'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
+import { mappingComplete, slugPattern, suggestedMapping } from '@/features/settings/RadarrMapping'
 import { formatBytes } from '@/i18n'
 import { toastError } from '@/lib/toastError'
 
@@ -83,7 +86,7 @@ export function ConnectForm({
   apiKey: string
   onApiKey: (apiKey: string) => void
   placeholder: string
-  texts: { url: string; urlHint: string; apiKey: string; apiKeyHint: string; previewFailed: string; previewing: string; preview: string }
+  texts: ConnectTexts
   error: unknown
   pending: boolean
   onSubmit: () => void
@@ -111,6 +114,256 @@ export function ConnectForm({
         </Button>
       </div>
     </form>
+  )
+}
+
+type ConnectTexts = { url: string; urlHint: string; apiKey: string; apiKeyHint: string; previewFailed: string; previewing: string; preview: string }
+
+/**
+ * A Radarr or Sonarr import page: connect, map, follow the run. `queryKey` is the import status's query, `stale` the
+ * query keys a finished import made stale (a constant), `Mapping` and `Run` the steps that differ per application.
+ */
+export function ImportAppPage<P, S extends { state: RadarrImportState }>({
+  app,
+  queryKey,
+  api,
+  stale,
+  texts,
+  placeholder,
+  Mapping,
+  Run,
+}: {
+  app: 'radarr' | 'sonarr'
+  queryKey: string
+  api: { preview: (body: RadarrImportPreviewRequest) => Promise<P>; status: () => Promise<S> }
+  stale: readonly string[]
+  texts: { title: string; intro: string; connect: ConnectTexts }
+  placeholder: string
+  Mapping: ComponentType<{ preview: P; url: string; apiKey: string; onBack: () => void; onStarted: () => void }>
+  Run: ComponentType<{ status: S; onAgain: () => void }>
+}) {
+  const queryClient = useQueryClient()
+  const [url, setUrl] = useState('')
+  const [apiKey, setApiKey] = useState('')
+  const [preview, setPreview] = useState<P | null>(null)
+
+  const { step, setStep, status } = useImportRun({ queryKey, queryFn: api.status, firstStep: 'connect' as 'connect' | 'map', invalidate: stale })
+
+  const previewMutation = useMutation({
+    mutationFn: () => api.preview({ url: url.trim(), apiKey: apiKey.trim() }),
+    onSuccess: (result) => {
+      setPreview(result)
+      setStep('map')
+    },
+  })
+
+  return (
+    <>
+      <h2 className="text-xl font-semibold tracking-tight">{texts.title}</h2>
+      <p className="max-w-3xl text-sm text-muted-foreground">{texts.intro}</p>
+
+      {(step === 'connect' || step === null) && (
+        <ConnectForm
+          app={app}
+          url={url}
+          onUrl={setUrl}
+          apiKey={apiKey}
+          onApiKey={setApiKey}
+          placeholder={placeholder}
+          texts={texts.connect}
+          error={previewMutation.error}
+          pending={previewMutation.isPending}
+          onSubmit={() => previewMutation.mutate()}
+        />
+      )}
+
+      {step === 'map' && preview && (
+        <Mapping
+          preview={preview}
+          url={url.trim()}
+          apiKey={apiKey.trim()}
+          onBack={() => setStep('connect')}
+          onStarted={() => {
+            void queryClient.invalidateQueries({ queryKey: [queryKey] })
+            setStep('run')
+          }}
+        />
+      )}
+
+      {step === 'run' && status.data && (
+        <Run
+          status={status.data}
+          onAgain={() => {
+            setPreview(null)
+            setStep('connect')
+          }}
+        />
+      )}
+    </>
+  )
+}
+
+/**
+ * The mapping step's form state, Radarr's and Sonarr's alike: the version name, the two mappings as the preview
+ * suggests them (`preview` in the tables' shape), the options every import has, and whether it can start.
+ */
+export function useMappingForm(preview: RadarrImportPreview, suggestedVersionName: string) {
+  const [versionName, setVersionName] = useState(suggestedVersionName)
+  const [profileMap, setProfileMap] = useState<Record<number, number>>(() => suggestedMapping(preview).profileMap)
+  const [rootFolderMap, setRootFolderMap] = useState<Record<string, number>>(() => suggestedMapping(preview).rootFolderMap)
+  const [importTags, setImportTags] = useState(true)
+  const [importExclusions, setImportExclusions] = useState(true)
+  const [importHistory, setImportHistory] = useState(true)
+  const [importBlocklist, setImportBlocklist] = useState(true)
+  const [importCustomFormats, setImportCustomFormats] = useState(true)
+  const [importProfileQualities, setImportProfileQualities] = useState(true)
+  const [importNaming, setImportNaming] = useState(true)
+  const [keepMonitored, setKeepMonitored] = useState(true)
+  const [follow, setFollow] = useState(false)
+
+  const versionValid = slugPattern.test(versionName.trim())
+  const mapped = useMemo(() => mappingComplete(preview, { profileMap, rootFolderMap }), [preview, profileMap, rootFolderMap])
+  const canStart = versionValid && mapped
+
+  return {
+    versionName,
+    setVersionName,
+    profileMap,
+    setProfileMap,
+    rootFolderMap,
+    setRootFolderMap,
+    importTags,
+    setImportTags,
+    importExclusions,
+    setImportExclusions,
+    importHistory,
+    setImportHistory,
+    importBlocklist,
+    setImportBlocklist,
+    importCustomFormats,
+    setImportCustomFormats,
+    importProfileQualities,
+    setImportProfileQualities,
+    importNaming,
+    setImportNaming,
+    keepMonitored,
+    setKeepMonitored,
+    follow,
+    setFollow,
+    versionValid,
+    canStart,
+  }
+}
+
+/** The name of the version the import creates, with its hint and, when it is not a slug, the error. */
+export function VersionNameField({ app, value, onChange, valid, hint }: { app: 'radarr' | 'sonarr'; value: string; onChange: (value: string) => void; valid: boolean; hint: string }) {
+  const { t } = useTranslation()
+  return (
+    <section className="flex max-w-xl flex-col gap-2">
+      <Label htmlFor={`${app}-version-name`}>{t('importRadarr.versionName')}</Label>
+      <Input id={`${app}-version-name`} value={value} onChange={(e) => onChange(e.target.value)} aria-invalid={!valid} />
+      <p className="text-xs text-muted-foreground">{hint}</p>
+      {!valid && <p className="text-xs text-destructive">{t('importRadarr.versionNameInvalid')}</p>}
+    </section>
+  )
+}
+
+/** The tags in use, with their count, and whether to bring them; `noTags` when none is used. */
+export function TagsSection({
+  app,
+  tags,
+  noTags,
+  checked,
+  onChange,
+}: {
+  app: 'radarr' | 'sonarr'
+  tags: RadarrTagPreview[]
+  noTags: string
+  checked: boolean
+  onChange: (value: boolean) => void
+}) {
+  const { t } = useTranslation()
+  const usedTags = tags.filter((tag) => tag.movies > 0)
+  return (
+    <section className="flex flex-col gap-3">
+      <h2 className="text-xl font-semibold tracking-tight">{t('importRadarr.tags')}</h2>
+      {usedTags.length === 0 ? (
+        <p className="text-sm text-muted-foreground">{noTags}</p>
+      ) : (
+        <div className="flex flex-wrap gap-2">
+          {usedTags.map((tag) => (
+            <Badge key={tag.id} variant="secondary">
+              {tag.label} · {tag.movies}
+            </Badge>
+          ))}
+        </div>
+      )}
+      <Toggle id={`${app}-import-tags`} label={t('importRadarr.importTags')} checked={checked} onChange={onChange} disabled={usedTags.length === 0} />
+    </section>
+  )
+}
+
+/** Back and start under the mapping; `incomplete` says why it cannot start yet. */
+export function StartBar({
+  app,
+  onBack,
+  onStart,
+  canStart,
+  pending,
+  incomplete,
+}: {
+  app: 'radarr' | 'sonarr'
+  onBack: () => void
+  onStart: () => void
+  canStart: boolean
+  pending: boolean
+  incomplete: string
+}) {
+  const { t } = useTranslation()
+  return (
+    <div className="flex flex-wrap items-center gap-3">
+      <Button type="button" variant="ghost" onClick={onBack}>
+        {t('importRadarr.back')}
+      </Button>
+      <Button type="button" onClick={onStart} disabled={!canStart || pending} data-testid={`${app}-start`}>
+        {pending ? t('importRadarr.starting') : t('importRadarr.start')}
+      </Button>
+      {!canStart && <span className="text-xs text-muted-foreground">{incomplete}</span>}
+    </div>
+  )
+}
+
+/** The run step of a Radarr or Sonarr import: its report, its issues and, once it is over, a fresh start. */
+export function ImportRunStep({
+  app,
+  status,
+  counters,
+  issues,
+  again,
+  onAgain,
+}: {
+  app: 'radarr' | 'sonarr'
+  status: ImportProgressStatus
+  counters: readonly (readonly [string, number])[]
+  issues: Omit<Parameters<typeof ImportIssues>[0], 'busy'>
+  again: string
+  onAgain: () => void
+}) {
+  const busy = isImportBusy(status)
+  return (
+    <div className="flex flex-col gap-6" data-testid={`${app}-run`}>
+      <ImportReport status={status} counters={counters} />
+
+      <ImportIssues busy={busy} {...issues} />
+
+      {!busy && (
+        <div>
+          <Button type="button" variant="outline" onClick={onAgain} data-testid={`${app}-again`}>
+            {again}
+          </Button>
+        </div>
+      )}
+    </div>
   )
 }
 
