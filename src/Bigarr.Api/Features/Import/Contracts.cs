@@ -113,7 +113,11 @@ public sealed record ManualImportResponse(
 
 /// <param name="ExtraPaths">The side files to bring, as listed; null lets the import find them like an automatic one, empty brings none.</param>
 /// <param name="ReleaseGroup">The file's release group: null keeps the one the names give, blank imports it without one.</param>
-public sealed record ManualImportItemRequest(string Path, int VersionId, int? QualityId = null, int? GrabId = null, List<string>? ExtraPaths = null, string? ReleaseGroup = null);
+/// <param name="PartPaths">
+/// Files stitched after <paramref name="Path"/>, in this order, into the one file the version gets (a film split in CD1,
+/// CD2). Copied by ffmpeg without re-encoding; the parts themselves stay where they are.
+/// </param>
+public sealed record ManualImportItemRequest(string Path, int VersionId, int? QualityId = null, int? GrabId = null, List<string>? ExtraPaths = null, string? ReleaseGroup = null, List<string>? PartPaths = null);
 
 /// <param name="ProgressId">Chosen by the caller: <c>GET /api/v1/manualimport/progress/{id}</c> counts the files done while the import runs.</param>
 public sealed record ManualImportRequest(List<ManualImportItemRequest> Files, TransferMode? TransferMode = null, Guid? ProgressId = null);

@@ -1,7 +1,7 @@
 import { type FormEvent, type ReactNode, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { cn } from 'cn'
-import { CheckIcon, Loader2Icon } from 'lucide-react'
+import { CheckIcon, CombineIcon, Loader2Icon } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 import { ErrorAlert } from '@/components/ErrorAlert'
@@ -422,4 +422,27 @@ export function useImportProgress() {
     dismiss: () => setRun((r) => (r?.stage === 'done' ? null : r)),
     progress: run ? ({ stage: run.stage, done: run.stage === 'running' ? Math.min(last.current, run.total) : run.total, total: run.total, imported: run.imported } satisfies ImportProgress) : null,
   }
+}
+
+/** The files stitched after this row's, in order, into the one file it imports. */
+export function MergedParts({ parts, onUnmerge, testId }: { parts: string[]; onUnmerge: () => void; testId: string }) {
+  const { t } = useTranslation()
+  return (
+    <div className="mt-2 grid gap-1 rounded-md border border-dashed px-2 py-1.5 text-xs" data-testid={`${testId}-parts`}>
+      <span className="flex items-center gap-1 font-medium text-muted-foreground">
+        <CombineIcon className="size-3.5" />
+        {t('manualImport.merge.with', { count: parts.length })}
+        <button type="button" className="ml-auto font-normal underline underline-offset-4 hover:text-foreground" onClick={onUnmerge} data-testid={`${testId}-unmerge`}>
+          {t('manualImport.merge.undo')}
+        </button>
+      </span>
+      {parts.map((name, i) => (
+        <span key={name} className="break-all">
+          <span className="tabular-nums text-muted-foreground">{i + 2}. </span>
+          {name}
+        </span>
+      ))}
+      <span className="text-muted-foreground">{t('manualImport.merge.note')}</span>
+    </div>
+  )
 }

@@ -3,6 +3,7 @@ using Bigarr.Api.Infrastructure;
 using Bigarr.Api.Infrastructure.Decision;
 using Bigarr.Api.Infrastructure.Downloads;
 using Bigarr.Api.Infrastructure.Matching;
+using Bigarr.Api.Infrastructure.Media;
 using Bigarr.Api.Infrastructure.Persistence;
 using Bigarr.Decision;
 using Bigarr.Domain.Acquisition;
@@ -21,7 +22,7 @@ namespace Bigarr.Api.Features.Import;
 /// Manual import: list the video files of a path or of a queued download with what Bigarr makes of
 /// them (film, quality, version that would take it, reasons), then import what the user picked, forced.
 /// </summary>
-public sealed class ManualImportService(BigarrDbContext db, ImportService importer, MediaManagementService settings, DownloadClientResolver resolver, TargetContextFactory contexts, CustomFormatScorer scorer, QueueState queue, ManualImportProgress progress, ILogger<ManualImportService> logger)
+public sealed class ManualImportService(BigarrDbContext db, ImportService importer, MediaManagementService settings, DownloadClientResolver resolver, TargetContextFactory contexts, CustomFormatScorer scorer, QueueState queue, ManualImportProgress progress, FfmpegConcatenator concatenator, ILogger<ManualImportService> logger)
 {
     public async Task<Result<ManualImportResponse>> ListAsync(string? path, int? grabId, int? movieId, CancellationToken ct)
     {
@@ -77,7 +78,7 @@ public sealed class ManualImportService(BigarrDbContext db, ImportService import
         var files = File.Exists(path)
             ? [new FileInfo(path)]
             : new DirectoryInfo(path).EnumerateFiles("*", new EnumerationOptions { RecurseSubdirectories = true, IgnoreInaccessible = true })
-                .Where(f => VideoFiles.IsVideo(f.Name) && !f.Name.EndsWith(".bigarr-partial", StringComparison.Ordinal))
+                .Where(f => VideoFiles.IsVideo(f.Name) && !f.Name.EndsWith(".bigarr-partial", StringComparison.Ordinal) && !MergedParts.IsScratch(f))
                 .OrderByDescending(f => f.Length)
                 .ToList();
 
@@ -175,7 +176,7 @@ public sealed class ManualImportService(BigarrDbContext db, ImportService import
         using var counter = progress.Start(request.ProgressId, request.Files.Count);
         foreach (var item in request.Files)
         {
-            results.Add(await ImportOneAsync(item, mode, ct));
+            results.Add(await ImportOneAsync(item, mode, config, ct));
             db.ChangeTracker.Clear();
             counter.Advance();
         }
@@ -203,11 +204,17 @@ public sealed class ManualImportService(BigarrDbContext db, ImportService import
             : Failure.Conflict("This download cannot be imported by hand yet", $"{active.ReleaseTitle} is in state {active.State}; only a failed import, or a download that is over, can be imported by hand.");
     }
 
-    private async Task<ManualImportResultResponse> ImportOneAsync(ManualImportItemRequest item, TransferMode mode, CancellationToken ct)
+    private async Task<ManualImportResultResponse> ImportOneAsync(ManualImportItemRequest item, TransferMode mode, MediaManagementConfig config, CancellationToken ct)
     {
         if (string.IsNullOrWhiteSpace(item.Path) || !Path.IsPathRooted(item.Path) || !File.Exists(item.Path))
         {
             return new ManualImportResultResponse(item.Path, item.VersionId, false, "File not found.", null, null, false);
+        }
+
+        (List<string>? Paths, string? Error)? parts = item.PartPaths is { Count: > 0 } ? MergedParts.Validate(item.Path, item.PartPaths) : null;
+        if (parts is { Error: { } partError })
+        {
+            return new ManualImportResultResponse(item.Path, item.VersionId, false, partError, null, null, false);
         }
 
         var version = await importer.LoadVersionAsync(item.VersionId, ct);
@@ -254,13 +261,38 @@ public sealed class ManualImportService(BigarrDbContext db, ImportService import
         }
 
         var releaseTitle = grab?.ReleaseTitle ?? Path.GetFileNameWithoutExtension(item.Path);
-        var plan = new ImportPlan(item.Path, version, releaseTitle, parsed, quality, grab?.IndexerFlags ?? IndexerFlags.None, grab, Force: true, mode, ExtraPaths: item.ExtraPaths);
+        // A film split in parts (CD1, CD2): stitched into one file first (MergedParts), imported as that one file.
+        string? merged = null;
+        if (parts is { Paths: { } partPaths })
+        {
+            var stitched = await MergedParts.StitchAsync(concatenator, Path.GetFullPath(Path.Combine(version.RootFolder.Path, version.FolderName)), partPaths, logger, ct);
+            if (stitched.Path is null)
+            {
+                return new ManualImportResultResponse(item.Path, item.VersionId, false, stitched.Error, null, null, false);
+            }
+
+            merged = stitched.Path;
+        }
+
+        var plan = new ImportPlan(
+            merged ?? item.Path,
+            version,
+            releaseTitle,
+            parsed,
+            quality,
+            grab?.IndexerFlags ?? IndexerFlags.None,
+            grab,
+            Force: true,
+            mode,
+            // A merged file sits alone in its folder: its extras are looked for next to the first part.
+            ExtraPaths: item.ExtraPaths ?? (merged is null ? null : ExtraPathsNextTo(item.Path, config)),
+            MergedFrom: parts?.Paths);
         try
         {
             var outcome = await importer.ExecuteAsync(plan, ct);
             if (outcome.Success)
             {
-                logger.LogInformation("Manually imported {Path} → {Destination} for {Movie} [{Version}]", item.Path, outcome.DestinationPath, version.Movie.Title, version.Name);
+                logger.LogInformation("Manually imported {Path}{Parts} → {Destination} for {Movie} [{Version}]", item.Path, parts?.Paths is { } p ? $" (+{p.Count - 1} parts merged)" : string.Empty, outcome.DestinationPath, version.Movie.Title, version.Name);
             }
 
             return new ManualImportResultResponse(item.Path, item.VersionId, outcome.Success, outcome.Reason, outcome.File?.Id, outcome.DestinationPath, outcome.Upgraded);
@@ -274,7 +306,20 @@ public sealed class ManualImportService(BigarrDbContext db, ImportService import
             logger.LogError(ex, "Manual import of {Path} crashed", item.Path);
             return new ManualImportResultResponse(item.Path, item.VersionId, false, ex.Message, null, null, false);
         }
+        finally
+        {
+            if (merged is not null)
+            {
+                MergedParts.DeleteScratch(merged, logger);
+            }
+        }
     }
+
+    /// <summary>The extra files the settings would take next to <paramref name="video"/> (the first part of a merge).</summary>
+    private List<string> ExtraPathsNextTo(string video, MediaManagementConfig config) =>
+        !config.ImportExtraFiles
+            ? []
+            : ListExtras(video, null, ExtraFiles.ParseExtensions(config.ExtraFileExtensions), Path.GetDirectoryName(video)!).Select(e => e.Path).ToList();
 
     /// <summary>What the import would bring with this video; the user keeps or drops each one. Nothing when the setting is off.</summary>
     private List<ManualImportExtraResponse> ListExtras(string video, string? releasePath, IReadOnlySet<string>? extensions, string listingRoot)

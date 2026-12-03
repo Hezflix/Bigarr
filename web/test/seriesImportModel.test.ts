@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'bun:test'
-import { merge, moveToSeason, mostCommon, range, renumber, sharedSeries, unmerge } from '../src/features/import/seriesImportModel'
+import { byName, merge, unmerge } from '../src/features/import/mergeParts'
+import { moveToSeason, mostCommon, range, renumber, sharedSeries } from '../src/features/import/seriesImportModel'
 
 // Season 1: E01–E03 (ids 11–13); season 2: E01–E10 (ids 201–210).
 const episodes = [
@@ -100,5 +101,12 @@ describe('merge', () => {
     const back = unmerge(merge(rows(), ['/d/a.mkv', '/d/b.mkv']), '/d/a.mkv')
     expect(back['/d/a.mkv']).toEqual(row([11]))
     expect(back['/d/b.mkv']).toEqual({ ...row([12]), selected: false })
+  })
+})
+
+describe('byName', () => {
+  test('natural order: CD2 before CD10, whatever order the table shows', () => {
+    const files = [{ path: '/d/b', name: 'Film.CD10.mkv' }, { path: '/d/a', name: 'Film.CD2.mkv' }, { path: '/d/c', name: 'Film.CD1.mkv' }]
+    expect(byName(files)).toEqual(['/d/c', '/d/a', '/d/b'])
   })
 })

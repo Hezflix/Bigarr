@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type MouseEvent } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { cn } from 'cn'
-import { ChevronDownIcon, CombineIcon, XIcon } from 'lucide-react'
+import { ChevronDownIcon, XIcon } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import {
   series as seriesApi,
@@ -21,11 +21,12 @@ import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover
 import { SeasonSelect } from '@/components/SeasonSelect'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { type BulkAction, SeriesBatchBar, SeriesSelectionBar } from '@/features/import/SeriesImportBars'
-import { merge, mostCommon, moveToSeason, range, sharedSeries, unmerge } from '@/features/import/seriesImportModel'
+import { merge, unmerge } from '@/features/import/mergeParts'
+import { mostCommon, moveToSeason, range, sharedSeries } from '@/features/import/seriesImportModel'
 import { TitlePicker } from '@/features/import/TitlePicker'
 import { titleFromFileName } from '@/features/import/titleGuess'
 import { VersionSelect } from '@/features/import/VersionSelect'
-import { ImportFileCell, ImportFooter, ImportListingState, ImportPathForm, ImportQualityCell, ImportReleaseGroupCell, type TransferChoice, useImportListing, useImportRun } from '@/features/import/manualImportParts'
+import { ImportFileCell, ImportFooter, MergedParts, ImportListingState, ImportPathForm, ImportQualityCell, ImportReleaseGroupCell, type TransferChoice, useImportListing, useImportRun } from '@/features/import/manualImportParts'
 import { ReasonList } from '@/features/search/ReasonsDisplay'
 
 /**
@@ -284,7 +285,7 @@ export function SeriesManualImportDialog({ grabId, path: initialPath, seriesId, 
                           result={result}
                           className="max-w-[22rem]"
                         >
-                          {selection.parts.length > 0 && <MergedParts parts={selection.parts.map((p) => byPath(p)?.relativePath ?? p)} onUnmerge={() => setSelections((all) => unmerge(all, file.path))} />}
+                          {selection.parts.length > 0 && <MergedParts parts={selection.parts.map((p) => byPath(p)?.relativePath ?? p)} onUnmerge={() => setSelections((all) => unmerge(all, file.path))} testId="series-manual-import" />}
                           {file.rejections.length > 0 && selection.seriesId === file.seriesId && (
                             <ReasonList reasons={file.rejections} temporary className="mt-1 max-w-[20rem] text-xs" />
                           )}
@@ -368,29 +369,6 @@ export function SeriesManualImportDialog({ grabId, path: initialPath, seriesId, 
         />
       </DialogContent>
     </Dialog>
-  )
-}
-
-/** The files stitched after this row's, in order, into the one file its episodes get. */
-function MergedParts({ parts, onUnmerge }: { parts: string[]; onUnmerge: () => void }) {
-  const { t } = useTranslation()
-  return (
-    <div className="mt-2 grid gap-1 rounded-md border border-dashed px-2 py-1.5 text-xs" data-testid="series-manual-import-parts">
-      <span className="flex items-center gap-1 font-medium text-muted-foreground">
-        <CombineIcon className="size-3.5" />
-        {t('seriesImport.merge.with', { count: parts.length })}
-        <button type="button" className="ml-auto font-normal underline underline-offset-4 hover:text-foreground" onClick={onUnmerge} data-testid="series-manual-import-unmerge">
-          {t('seriesImport.merge.undo')}
-        </button>
-      </span>
-      {parts.map((name, i) => (
-        <span key={name} className="break-all">
-          <span className="tabular-nums text-muted-foreground">{i + 2}. </span>
-          {name}
-        </span>
-      ))}
-      <span className="text-muted-foreground">{t('seriesImport.merge.note')}</span>
-    </div>
   )
 }
 

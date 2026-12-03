@@ -1401,6 +1401,14 @@
     }
   },
   "manualImport": {
+    "merge": {
+      "action": "Merge into one file",
+      "with_one": "Stitched with {{count}} more part",
+      "with_other": "Stitched with {{count}} more parts",
+      "undo": "Unmerge",
+      "note": "Imported as one file, without re-encoding. The parts stay where they are.",
+      "sameVersion": "{{count}} selected files go to {{version}} of {{movie}}: imported one by one, each would replace the one before. If they are parts of the film (CD1, CD2…), merge them into one file, in name order."
+    },
     "title": "Manual import",
     "titleFor": "Manual import — {{title}}",
     "hint": "Pick the movie and the version for each file. The import is forced: no upgrade check, an existing file is replaced through the recycle bin.",
@@ -1543,12 +1551,7 @@
       "incomplete_other": "{{count}} selected files have no episode yet: they are not imported."
     },
     "merge": {
-      "action": "Merge into one file",
-      "hint": "The selected files are parts of one episode: they are stitched in this order into a single file (ffmpeg, no re-encoding) and imported as the first row's episodes. The parts themselves stay where they are.",
-      "with_one": "Stitched with {{count}} more part",
-      "with_other": "Stitched with {{count}} more parts",
-      "undo": "Unmerge",
-      "note": "Imported as one file for this row's episodes, without re-encoding."
+      "hint": "The selected files are parts of one episode: they are stitched in this order into a single file (ffmpeg, no re-encoding) and imported as the first row's episodes. The parts themselves stay where they are."
     }
   },
   "oneShot": {

@@ -1,22 +1,28 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { cn } from 'cn'
+import { CombineIcon } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { TableFrame } from '@/components/TableFrame'
 import { manualImport, movies, type ManualImportFile, type ManualImportItem, type ManualImportResult } from '@/api/client'
 import { Badge } from '@/components/ui/badge'
+import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { TitlePicker } from '@/features/import/TitlePicker'
 import { VersionSelect } from '@/features/import/VersionSelect'
-import { ImportFileCell, ImportFooter, ImportListingState, ImportPathForm, ImportQualityCell, ImportReleaseGroupCell, type TransferChoice, useImportListing, useImportRun } from '@/features/import/manualImportParts'
+import { byName, merge, unmerge } from '@/features/import/mergeParts'
+import { ImportFileCell, ImportFooter, MergedParts, ImportListingState, ImportPathForm, ImportQualityCell, ImportReleaseGroupCell, type TransferChoice, useImportListing, useImportRun } from '@/features/import/manualImportParts'
 import { ReasonList } from '@/features/search/ReasonsDisplay'
 import { approvedStyle } from '@/features/search/releaseTable'
 
 
-/** `extras`: paths of the listed extra files the user keeps (all of them at first). */
-type Selection = { selected: boolean; movieId: number | null; versionId: number | null; qualityId: number; extras: string[]; releaseGroup: string | null }
+/**
+ * `extras`: paths of the listed extra files the user keeps (all of them at first). `parts`: the files stitched after
+ * this one into a single file (CD2…); `partOf`: the row this file was stitched into (it leaves the table).
+ */
+type Selection = { selected: boolean; movieId: number | null; versionId: number | null; qualityId: number; extras: string[]; releaseGroup: string | null; parts: string[]; partOf: string | null }
 
 /**
  * Manual import: the files under a path or behind a queued download, each with the film, version and
@@ -54,6 +60,8 @@ export function ManualImportDialog({ grabId, path: initialPath, movieId: forMovi
               qualityId: f.qualityId,
               extras: f.extras.map((e) => e.path),
               releaseGroup: null,
+              parts: [],
+              partOf: null,
             } satisfies Selection,
           ]
         }),
@@ -65,7 +73,9 @@ export function ManualImportDialog({ grabId, path: initialPath, movieId: forMovi
   const sortedMovies = useMemo(() => [...(library.data ?? [])].sort((a, b) => a.sortTitle.localeCompare(b.sortTitle)), [library.data])
 
   const items: ManualImportItem[] = Object.entries(selections).flatMap(([filePath, s]) =>
-    !s.selected || s.versionId === null ? [] : [{ path: filePath, versionId: s.versionId, qualityId: s.qualityId, grabId: grabId ?? null, extraPaths: s.extras, releaseGroup: s.releaseGroup }])
+    !s.selected || s.partOf !== null || s.versionId === null
+      ? []
+      : [{ path: filePath, versionId: s.versionId, qualityId: s.qualityId, grabId: grabId ?? null, extraPaths: s.extras, releaseGroup: s.releaseGroup, partPaths: s.parts.length > 0 ? s.parts : null }])
 
   const { run, counter, bottom } = useImportRun({
     items,
@@ -79,7 +89,16 @@ export function ManualImportDialog({ grabId, path: initialPath, movieId: forMovi
 
   const update = (filePath: string, patch: Partial<Selection>) => setSelections((s) => ({ ...s, [filePath]: { ...s[filePath], ...patch } }))
 
-  const files = listing.data?.files ?? []
+  const listed = listing.data?.files ?? []
+  // A file stitched into another row is shown there, not as a row of its own.
+  const files = listed.filter((f) => !selections[f.path]?.partOf)
+  // Ticked files bound for one version would replace each other one by one: the parts of one film (CD1, CD2), most likely.
+  const byVersion = new Map<number, ManualImportFile[]>()
+  for (const f of files) {
+    const s = selections[f.path]
+    if (s?.selected && s.versionId !== null) byVersion.set(s.versionId, [...(byVersion.get(s.versionId) ?? []), f])
+  }
+  const sharing = [...byVersion.values()].filter((group) => group.length > 1)
   // The header box ticks every row that can be imported; a row with no version stays out, as its own box is disabled.
   const tickable = files.filter((f) => selections[f.path] && selections[f.path].versionId !== null)
   const tickedCount = tickable.filter((f) => selections[f.path].selected).length
@@ -100,6 +119,22 @@ export function ManualImportDialog({ grabId, path: initialPath, movieId: forMovi
         {!grabId && <ImportPathForm id="mi-path" path={path} onPath={setPath} placeholder={t('manualImport.pathPlaceholder')} loading={listing.isFetching} onLoad={load} />}
 
         <ImportListingState fetching={listing.isFetching} error={listing.error} empty={!!listing.data && files.length === 0} />
+
+        {sharing.map((group) => {
+          const s = selections[group[0].path]
+          const movie = sortedMovies.find((m) => m.id === s.movieId)
+          return (
+            <div key={group[0].path} className="flex flex-wrap items-center gap-2 rounded-lg border border-dashed px-3 py-2 text-sm" data-testid="manual-import-same-version">
+              <span className="flex-1 text-muted-foreground">
+                {t('manualImport.merge.sameVersion', { count: group.length, version: movie?.versions.find((v) => v.id === s.versionId)?.name ?? '', movie: movie?.title ?? '' })}
+              </span>
+              <Button type="button" size="sm" variant="outline" className="gap-1" onClick={() => setSelections((all) => merge(all, byName(group)))} data-testid="manual-import-merge">
+                <CombineIcon />
+                {t('manualImport.merge.action')}
+              </Button>
+            </div>
+          )
+        })}
 
         {listing.data && files.length > 0 && (
           <TableFrame>
@@ -149,7 +184,11 @@ export function ManualImportDialog({ grabId, path: initialPath, movieId: forMovi
                         extrasTestId="manual-import-extras"
                         result={result}
                         className="max-w-[24rem]"
-                      />
+                      >
+                        {selection.parts.length > 0 && (
+                          <MergedParts parts={selection.parts.map((p) => listed.find((f) => f.path === p)?.relativePath ?? p)} onUnmerge={() => setSelections((all) => unmerge(all, file.path))} testId="manual-import" />
+                        )}
+                      </ImportFileCell>
                       <ImportQualityCell value={selection.qualityId} onChange={(qualityId) => update(file.path, { qualityId })} />
                       <ImportReleaseGroupCell value={selection.releaseGroup} detected={file.releaseGroup} onChange={(releaseGroup) => update(file.path, { releaseGroup })} fileName={file.relativePath} />
                       <TableCell className="align-top">

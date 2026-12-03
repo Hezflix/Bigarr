@@ -115,7 +115,7 @@ export function SeriesSelectionBar({
         <RenumberButton key={`${hint.season}-${hint.start}`} rows={rows} seriesId={shared} hint={hint} onApply={(result) => onAction({ kind: 'renumber', result })} />
         <Button type="button" size="sm" variant="outline" className="gap-1" disabled={rows.length < 2} onClick={() => onAction({ kind: 'merge' })} title={t('seriesImport.merge.hint')} data-testid="series-import-merge">
           <CombineIcon />
-          {t('seriesImport.merge.action')}
+          {t('manualImport.merge.action')}
         </Button>
         <Button type="button" size="sm" variant="ghost" className="ml-auto" onClick={onClear}>
           {t('seriesImport.bulk.clear')}
