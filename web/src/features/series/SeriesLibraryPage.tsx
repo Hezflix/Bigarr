@@ -17,7 +17,8 @@ import { LibraryHeader } from '@/features/library/LibraryHeader'
 import { useSelection } from '@/features/library/selection'
 import { SeriesBulkToolbar } from './SeriesBulkToolbar'
 import { SpecialsFilmsButton } from './SpecialsFilmsButton'
-import { SeriesLibraryControls, SeriesPosterGrid, SeriesTable, type SeriesLookups } from './SeriesLibraryViews'
+import type { Lookups } from '@/features/library/cells'
+import { SeriesLibraryControls, SeriesPosterGrid, SeriesTable } from './SeriesLibraryViews'
 import {
   sameSeriesFilter,
   seriesFilterCount,
@@ -66,7 +67,7 @@ export function SeriesLibraryPage() {
   )
   const networks = useMemo(() => [...new Set(items.map((s) => s.network ?? ''))].sort((a, b) => (a === '' ? 1 : b === '' ? -1 : a.localeCompare(b))), [items])
   const rank = useMemo(() => new Map((definitions.data ?? []).map((d, i) => [d.name, i])), [definitions.data])
-  const lookups = useMemo<SeriesLookups>(
+  const lookups = useMemo<Lookups>(
     () => ({
       profiles: new Map((profiles.data ?? []).map((p) => [p.id, p.name])),
       tags: new Map((tagList.data ?? []).map((tag) => [tag.id, tag.label])),

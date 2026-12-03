@@ -30,7 +30,8 @@ import {
   type SavedView,
   type SortKey,
 } from './libraryView'
-import { MovieTable, type Lookups } from './MovieTable'
+import type { Lookups } from './cells'
+import { MovieTable } from './MovieTable'
 import { PosterGrid } from './PosterGrid'
 import { SpecialsFilmsButton } from '../series/SpecialsFilmsButton'
 import { useSelection } from './selection'
