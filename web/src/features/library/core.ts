@@ -116,6 +116,92 @@ export function versionConditionsMatch(v: LibraryVersion, filter: VersionConditi
   }
 }
 
+/** The version-level conditions with the scope they apply to: the part of a library filter both kinds share. */
+export type ScopedConditions = VersionConditions & { scope: FilterScope }
+
+/** Whether any of the shared version-level conditions is set. A kind with its own version conditions adds them. */
+export function hasVersionConditions(filter: VersionConditions): boolean {
+  return filter.monitored !== 'any' || filter.status !== 'any' || filter.qualities.length > 0 || filter.tags.length > 0 || filter.rootFolders.length > 0
+}
+
+/**
+ * The scope switch of a library filter: which of the item's versions the version-level conditions must hold for.
+ * `hasConditions` tells whether the filter has any version-level condition (without one, every item passes);
+ * `matches` checks one version.
+ */
+export function scopeMatches<V extends LibraryVersion, F extends ScopedConditions>(versions: V[], filter: F, hasConditions: (filter: F) => boolean, matches: (v: V) => boolean): boolean {
+  if (!hasConditions(filter)) return true
+
+  switch (filter.scope) {
+    case 'any':
+      return versions.some(matches)
+    case 'all':
+      return versions.length > 0 && versions.every(matches)
+    default: {
+      const version = filter.scope === 'default' ? versions.find((v) => v.isDefault) : versions.find((v) => v.name === filter.scope.slice('version:'.length))
+      // An item without that version has no file for it: "no 4k file" includes the items that never had a 4k version.
+      if (!version) return filter.status === 'noFile' && !hasConditions({ ...filter, status: 'any' })
+      return matches(version)
+    }
+  }
+}
+
+/** The keys of `F` whose values are lists. */
+type ListKeys<F> = { [K in keyof F]: F[K] extends readonly unknown[] ? K : never }[keyof F]
+
+/**
+ * Filter equality for a kind: the order of the values in `lists` does not count, nor does the scope when the filter has
+ * no version-level condition.
+ */
+export function sameFilterBy<F extends ScopedConditions>(hasConditions: (filter: F) => boolean, lists: readonly ListKeys<F>[]) {
+  const normalized = (filter: F): F => {
+    const result: F = {
+      ...filter,
+      // Without version conditions the scope means nothing.
+      scope: hasConditions(filter) ? filter.scope : 'any',
+    }
+    for (const key of lists) result[key] = [...(filter[key] as unknown[])].sort() as F[typeof key]
+    return result
+  }
+  return (a: F, b: F): boolean => JSON.stringify(normalized(a)) === JSON.stringify(normalized(b))
+}
+
+// ---- built-in views --------------------------------------------------------
+
+export type BasePreset<F> = {
+  id: string
+  filter: F
+  sort?: { key: 'added'; direction: SortDirection }
+  /** For the label: the version a "Missing <name>" preset is about. */
+  version?: string
+}
+
+/**
+ * The built-in views both libraries open with. "Missing <name>" is offered for the secondary flavours (`4k`…): every
+ * version name but the most common one, which is the default almost everywhere and already covered by "Missing".
+ */
+export function basePresets<F extends ScopedConditions & { addedWithinDays: number | null }>(empty: F, names: VersionName[]): BasePreset<F>[] {
+  return [
+    { id: 'all', filter: empty },
+    { id: 'missing', filter: { ...empty, scope: 'default', monitored: 'monitored', status: 'missing' } },
+    // Items with that version wanted and still without a file; which items lack the version altogether is the "Lacks version" filter's job.
+    ...names.slice(1, 3).map((v) => ({ id: `missing-${v.name}`, version: v.name, filter: { ...empty, scope: `version:${v.name}` as const, monitored: 'monitored' as const, status: 'missing' as const } })),
+    { id: 'cutoffUnmet', filter: { ...empty, status: 'cutoffUnmet' } },
+    { id: 'recent', filter: { ...empty, addedWithinDays: 30 }, sort: { key: 'added', direction: 'desc' } },
+    { id: 'unmonitored', filter: { ...empty, scope: 'all', monitored: 'unmonitored' } },
+  ]
+}
+
+/**
+ * The view a root folder opens from the storage bar: the items with a file in it, biggest first. The sort is the size of
+ * the version name holding most of the folder's bytes (`4k` in `/movies-4k`): the folder's own files decide the order,
+ * where the items' total size would count the files they keep in other folders.
+ */
+export function rootFolderViewWith<F extends VersionConditions>(empty: F, items: LibraryItem[], rootFolderId: number): { filter: F; sort: 'size' | `size:${string}`; direction: SortDirection } {
+  const main = mainVersionIn(items, rootFolderId)
+  return { filter: { ...empty, status: 'available', rootFolders: [rootFolderId] }, sort: main ? `size:${main}` : 'size', direction: 'desc' }
+}
+
 // ---- sorting ---------------------------------------------------------------
 
 const collator = new Intl.Collator(undefined, { sensitivity: 'base', numeric: true })
@@ -184,4 +270,48 @@ export function usePersistedPrefs<P extends object>(key: string, read: (key: str
   }, [])
 
   return [stored.key === key ? stored.prefs : read(key), update] as const
+}
+
+/** What `readPrefsWith` reads and repairs in a library's stored prefs. */
+type StoredPrefs<F> = {
+  mode: ViewMode
+  filter: F
+  cardFields: string[]
+  columns: string[]
+  savedViews: { mode: ViewMode; filter: F }[]
+}
+
+/**
+ * The reader `usePersistedPrefs` takes for a library page. The stored value is spread over `defaults`, so a key added by
+ * a later version of the page gets its default, and every filter over `emptyFilter`. `absent` gives the prefs when
+ * nothing is stored yet (the defaults otherwise); with `known`, the card fields and columns the page no longer knows
+ * are dropped.
+ */
+export function readPrefsWith<F extends object, P extends StoredPrefs<F>>(
+  defaults: P,
+  emptyFilter: F,
+  options: { absent?: () => P; known?: { cardFields: readonly string[]; columns: readonly string[] } } = {},
+): (key: string) => P {
+  const { absent, known } = options
+  return (key) => {
+    try {
+      const raw = localStorage.getItem(key)
+      if (!raw) return absent ? absent() : defaults
+      const stored = JSON.parse(raw) as Partial<P>
+      return {
+        ...defaults,
+        ...stored,
+        mode: stored.mode === undefined ? defaults.mode : viewMode(stored.mode),
+        filter: { ...emptyFilter, ...stored.filter },
+        ...(known && {
+          cardFields: (stored.cardFields ?? defaults.cardFields).filter((f) => known.cardFields.includes(f)),
+          columns: (stored.columns ?? defaults.columns).filter((c) => known.columns.includes(c)),
+        }),
+        savedViews: (stored.savedViews ?? []).map((view) => ({ ...view, mode: viewMode(view.mode), filter: { ...emptyFilter, ...view.filter } })),
+      }
+    } catch {
+      /* storage unavailable or a corrupt value: start from the defaults */
+      return defaults
+    }
+  }
 }

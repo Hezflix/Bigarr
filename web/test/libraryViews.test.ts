@@ -1,7 +1,21 @@
-import { describe, expect, test } from 'bun:test'
+import { afterEach, describe, expect, test } from 'bun:test'
 import type { MovieSummary, SeriesSummary, VersionSummary } from '../src/api/client'
-import { mainVersionIn, sortItems, totalSize, versionConditionsMatch, versionNames, emptyConditions } from '../src/features/library/core'
-import { emptyFilter, matchesFilter, presets, rootFolderView, sortMovies } from '../src/features/library/libraryView'
+import {
+  basePresets,
+  emptyConditions,
+  hasVersionConditions,
+  mainVersionIn,
+  readPrefsWith,
+  rootFolderViewWith,
+  sameFilterBy,
+  scopeMatches,
+  sortItems,
+  totalSize,
+  versionConditionsMatch,
+  versionNames,
+  type ScopedConditions,
+} from '../src/features/library/core'
+import { emptyFilter, matchesFilter, presets, rootFolderView, sameFilter, sortMovies } from '../src/features/library/libraryView'
 import {
   emptySeriesFilter,
   progressOf,
@@ -144,6 +158,96 @@ describe('library core', () => {
     expect(versionConditionsMatch(v, { ...emptyConditions, status: 'noFile' })).toBe(false)
     expect(versionConditionsMatch(films[1].versions[0], { ...emptyConditions, qualities: ['Bluray-1080p'] })).toBe(false)
     expect(versionConditionsMatch(shows[2].versions[0], { ...emptyConditions, qualities: ['HDTV-720p'] }, (x) => (x as (typeof shows)[number]['versions'][number]).qualities)).toBe(true)
+  })
+})
+
+describe('library core: the model both kinds share', () => {
+  type Filter = ScopedConditions & { addedWithinDays: number | null; names: string[] }
+  const empty: Filter = { scope: 'any', ...emptyConditions, addedWithinDays: null, names: [] }
+  const run = (patch: Partial<Filter>, has = hasVersionConditions) =>
+    titles(films.filter((m) => scopeMatches(m.versions, { ...empty, ...patch }, has, (v) => versionConditionsMatch(v, { ...empty, ...patch }))))
+
+  test('scopeMatches: any, all, the default version and a named one', () => {
+    expect(run({})).toEqual(['Alien', 'Brazil', 'Cube'])
+    expect(run({ status: 'missing' })).toEqual(['Brazil', 'Cube'])
+    expect(run({ status: 'missing', scope: 'all' })).toEqual(['Brazil'])
+    expect(run({ status: 'missing', scope: 'default' })).toEqual(['Brazil'])
+    expect(run({ status: 'missing', scope: 'version:4k' })).toEqual(['Cube'])
+  })
+
+  test('scopeMatches: an item without the scoped version has no file for it, unless another condition is set', () => {
+    expect(run({ status: 'noFile', scope: 'version:4k' })).toEqual(['Brazil', 'Cube'])
+    expect(run({ status: 'noFile', scope: 'version:4k', monitored: 'monitored' })).toEqual([])
+    // A kind's own version condition counts as another condition.
+    const withNames = (f: Filter) => hasVersionConditions(f) || f.names.length > 0
+    expect(run({ status: 'noFile', scope: 'version:4k', names: ['x'] }, withNames)).toEqual(['Cube'])
+  })
+
+  test('sameFilterBy ignores the order of the listed keys and a scope without conditions', () => {
+    const same = sameFilterBy<Filter>(hasVersionConditions, ['tags', 'names'])
+    expect(same({ ...empty, tags: [2, 1], names: ['b', 'a'] }, { ...empty, tags: [1, 2], names: ['a', 'b'] })).toBe(true)
+    expect(same({ ...empty, scope: 'all' }, empty)).toBe(true)
+    expect(same({ ...empty, scope: 'all', status: 'missing' }, { ...empty, status: 'missing' })).toBe(false)
+    expect(same({ ...empty, qualities: ['b', 'a'] }, { ...empty, qualities: ['a', 'b'] })).toBe(false)
+    expect(sameFilter({ ...emptyFilter, scope: 'all', played: 'never' }, { ...emptyFilter, played: 'never' })).toBe(false)
+    expect(sameFilter({ ...emptyFilter, hasVersions: ['4k', '1080p'] }, { ...emptyFilter, hasVersions: ['1080p', '4k'] })).toBe(true)
+  })
+
+  test('basePresets: the six views both libraries open with', () => {
+    const list = basePresets(empty, versionNames(films))
+    expect(list.map((p) => p.id)).toEqual(['all', 'missing', 'missing-4k', 'cutoffUnmet', 'recent', 'unmonitored'])
+    expect(list[2]).toEqual({ id: 'missing-4k', version: '4k', filter: { ...empty, scope: 'version:4k', monitored: 'monitored', status: 'missing' } })
+    expect(list[4].sort).toEqual({ key: 'added', direction: 'desc' })
+    expect(presets(versionNames(films)).slice(0, 6)).toEqual(basePresets(emptyFilter, versionNames(films)))
+    expect(seriesPresets(versionNames(shows)).slice(0, 6)).toEqual(basePresets(emptySeriesFilter, versionNames(shows)))
+  })
+
+  test('rootFolderViewWith: the folder with a file, sorted by its main version, or by total size', () => {
+    expect(rootFolderViewWith(empty, films, 2)).toEqual({ filter: { ...empty, status: 'available', rootFolders: [2] }, sort: 'size:4k', direction: 'desc' })
+    expect(rootFolderViewWith(empty, films, 99).sort).toBe('size')
+  })
+})
+
+describe('library core: stored prefs', () => {
+  const store = new Map<string, string>()
+  const original = Object.getOwnPropertyDescriptor(globalThis, 'localStorage')
+  Object.defineProperty(globalThis, 'localStorage', {
+    configurable: true,
+    value: { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => store.set(k, v) },
+  })
+  afterEach(() => store.clear())
+  // Restored once the file's tests ran: bun runs describe bodies first, then the tests.
+  const restore = () => (original ? Object.defineProperty(globalThis, 'localStorage', original) : Reflect.deleteProperty(globalThis, 'localStorage'))
+
+  type Prefs = { mode: 'posters' | 'table'; filter: { status: string; tags: number[] }; cardFields: string[]; columns: string[]; savedViews: { mode: 'posters' | 'table'; filter: { status: string; tags: number[] } }[]; extra: number }
+  const filter = { status: 'any', tags: [] }
+  const defaults: Prefs = { mode: 'posters', filter, cardFields: ['title'], columns: ['year'], savedViews: [], extra: 1 }
+
+  test('nothing stored: the defaults, or what absent gives', () => {
+    expect(readPrefsWith(defaults, filter)('k')).toBe(defaults)
+    expect(readPrefsWith(defaults, filter, { absent: () => ({ ...defaults, mode: 'table' }) })('k').mode).toBe('table')
+  })
+
+  test('a stored value is spread over the defaults, its filters over the empty filter', () => {
+    store.set('k', JSON.stringify({ mode: 'matrix', filter: { tags: [3] }, savedViews: [{ id: 'v', filter: { status: 'missing' } }] }))
+    expect(readPrefsWith(defaults, filter)('k')).toEqual({
+      ...defaults,
+      mode: 'table',
+      filter: { status: 'any', tags: [3] },
+      savedViews: [{ id: 'v', mode: 'table', filter: { status: 'missing', tags: [] } } as Prefs['savedViews'][number]],
+    })
+  })
+
+  test('unknown card fields and columns: kept without known, dropped with it', () => {
+    store.set('k', JSON.stringify({ cardFields: ['title', 'gone'], columns: ['gone', 'year'] }))
+    expect(readPrefsWith(defaults, filter)('k')).toMatchObject({ cardFields: ['title', 'gone'], columns: ['gone', 'year'] })
+    expect(readPrefsWith(defaults, filter, { known: { cardFields: ['title'], columns: ['year'] } })('k')).toMatchObject({ cardFields: ['title'], columns: ['year'] })
+  })
+
+  test('a corrupt value gives the defaults', () => {
+    store.set('k', '{not json')
+    expect(readPrefsWith(defaults, filter)('k')).toBe(defaults)
+    restore()
   })
 })
 

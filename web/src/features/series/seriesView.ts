@@ -1,13 +1,17 @@
 import type { EpisodeStatistics, NewItemMonitoring, SeriesStatus, SeriesSummary, SeriesType, VersionMode } from '@/api/client'
 import {
+  basePresets,
   emptyConditions,
-  mainVersionIn,
+  hasVersionConditions,
+  readPrefsWith,
+  rootFolderViewWith,
+  sameFilterBy,
+  scopeMatches,
   sortItems,
   splitVersionSort,
   totalSize,
   usePersistedPrefs,
   versionConditionsMatch,
-  viewMode,
   type Density,
   type FilterScope,
   type LibraryItem,
@@ -196,10 +200,6 @@ export function seriesFilterCount(filter: SeriesFilter): number {
   )
 }
 
-function hasVersionConditions(filter: SeriesFilter) {
-  return filter.monitored !== 'any' || filter.status !== 'any' || filter.qualities.length > 0 || filter.tags.length > 0 || filter.rootFolders.length > 0
-}
-
 const versionMatches = (v: SeriesRowVersion, filter: SeriesFilter) => versionConditionsMatch(v, filter, (x) => (x as SeriesRowVersion).qualities)
 
 export function seriesMatchesFilter(s: SeriesRow, filter: SeriesFilter, now: number): boolean {
@@ -209,20 +209,7 @@ export function seriesMatchesFilter(s: SeriesRow, filter: SeriesFilter, now: num
   if (filter.hasVersions.some((name) => !s.versions.some((v) => v.name === name))) return false
   if (filter.lacksVersions.some((name) => s.versions.some((v) => v.name === name))) return false
   if (filter.addedWithinDays !== null && now - Date.parse(s.addedAt) > filter.addedWithinDays * 86_400_000) return false
-  if (!hasVersionConditions(filter)) return true
-
-  switch (filter.scope) {
-    case 'any':
-      return s.versions.some((v) => versionMatches(v, filter))
-    case 'all':
-      return s.versions.length > 0 && s.versions.every((v) => versionMatches(v, filter))
-    default: {
-      const version = filter.scope === 'default' ? s.versions.find((v) => v.isDefault) : s.versions.find((v) => v.name === filter.scope.slice('version:'.length))
-      // A series without that version has no file for it: "no 4k file" includes the series that never had a 4k version.
-      if (!version) return filter.status === 'noFile' && filter.monitored === 'any' && filter.qualities.length === 0 && filter.tags.length === 0 && filter.rootFolders.length === 0
-      return versionMatches(version, filter)
-    }
-  }
+  return scopeMatches(s.versions, filter, hasVersionConditions, (v) => versionMatches(v, filter))
 }
 
 /** Title, original sort title, network or year. */
@@ -231,30 +218,11 @@ export function seriesMatchesSearch(s: SeriesRow, term: string): boolean {
   return s.title.toLowerCase().includes(term) || (s.network?.toLowerCase().includes(term) ?? false) || (s.year !== null && String(s.year) === term)
 }
 
-export function sameSeriesFilter(a: SeriesFilter, b: SeriesFilter): boolean {
-  return JSON.stringify(normalized(a)) === JSON.stringify(normalized(b))
-}
-
-function normalized(filter: SeriesFilter): SeriesFilter {
-  const sorted = <T>(values: T[]) => [...values].sort()
-  return {
-    ...filter,
-    scope: hasVersionConditions(filter) ? filter.scope : 'any',
-    qualities: sorted(filter.qualities),
-    tags: sorted(filter.tags),
-    rootFolders: sorted(filter.rootFolders),
-    hasVersions: sorted(filter.hasVersions),
-    lacksVersions: sorted(filter.lacksVersions),
-    seriesStatuses: sorted(filter.seriesStatuses),
-    seriesTypes: sorted(filter.seriesTypes),
-    networks: sorted(filter.networks),
-  }
-}
+export const sameSeriesFilter = sameFilterBy<SeriesFilter>(hasVersionConditions, ['qualities', 'tags', 'rootFolders', 'hasVersions', 'lacksVersions', 'seriesStatuses', 'seriesTypes', 'networks'])
 
 /** The storage bar's link: the series with a file in that root folder, biggest first (as for films). */
 export function seriesRootFolderView(items: SeriesRow[], rootFolderId: number): Pick<SeriesPrefs, 'filter' | 'sort' | 'direction'> {
-  const main = mainVersionIn(items, rootFolderId)
-  return { filter: { ...emptySeriesFilter, status: 'available', rootFolders: [rootFolderId] }, sort: main ? `size:${main}` : 'size', direction: 'desc' }
+  return rootFolderViewWith(emptySeriesFilter, items, rootFolderId)
 }
 
 // ---- presets ---------------------------------------------------------------
@@ -270,16 +238,7 @@ export type SeriesPreset = {
 /** The film library's built-in views, plus continuing and ended shows. */
 export function seriesPresets(names: VersionName[]): SeriesPreset[] {
   return [
-    { id: 'all', filter: emptySeriesFilter },
-    { id: 'missing', filter: { ...emptySeriesFilter, scope: 'default', monitored: 'monitored', status: 'missing' } },
-    ...names.slice(1, 3).map((v) => ({
-      id: `missing-${v.name}`,
-      version: v.name,
-      filter: { ...emptySeriesFilter, scope: `version:${v.name}` as const, monitored: 'monitored' as const, status: 'missing' as const },
-    })),
-    { id: 'cutoffUnmet', filter: { ...emptySeriesFilter, status: 'cutoffUnmet' } },
-    { id: 'recent', filter: { ...emptySeriesFilter, addedWithinDays: 30 }, sort: { key: 'added', direction: 'desc' } },
-    { id: 'unmonitored', filter: { ...emptySeriesFilter, scope: 'all', monitored: 'unmonitored' } },
+    ...basePresets(emptySeriesFilter, names),
     // What airs next first: the shows to keep an eye on.
     { id: 'continuing', filter: { ...emptySeriesFilter, seriesStatuses: ['continuing'] }, sort: { key: 'nextAiring', direction: 'asc' } },
     { id: 'ended', filter: { ...emptySeriesFilter, seriesStatuses: ['ended'] } },
@@ -328,28 +287,11 @@ const storageKey = (userId: number | undefined) => `bigarr.seriesLibrary.${userI
 /** The layout the page used before it had a view menu: kept on the first visit. */
 const legacyLayoutKey = 'bigarr.series.layout'
 
-function readPrefs(key: string): SeriesPrefs {
-  try {
-    const raw = localStorage.getItem(key)
-    if (!raw) {
-      const legacy = localStorage.getItem(legacyLayoutKey)
-      return legacy === 'table' ? { ...defaultSeriesPrefs, mode: 'table' } : defaultSeriesPrefs
-    }
-    const stored = JSON.parse(raw) as Partial<SeriesPrefs>
-    return {
-      ...defaultSeriesPrefs,
-      ...stored,
-      mode: stored.mode === undefined ? defaultSeriesPrefs.mode : viewMode(stored.mode),
-      filter: { ...emptySeriesFilter, ...stored.filter },
-      cardFields: (stored.cardFields ?? defaultSeriesPrefs.cardFields).filter((f) => seriesCardFields.includes(f)),
-      columns: (stored.columns ?? defaultSeriesPrefs.columns).filter((c) => seriesColumns.includes(c)),
-      savedViews: (stored.savedViews ?? []).map((view) => ({ ...view, mode: viewMode(view.mode), filter: { ...emptySeriesFilter, ...view.filter } })),
-    }
-  } catch {
-    /* storage unavailable or a corrupt value: start from the defaults */
-    return defaultSeriesPrefs
-  }
-}
+/** Drops the stored card fields and columns the page no longer knows (the film library keeps them). */
+const readPrefs = readPrefsWith(defaultSeriesPrefs, emptySeriesFilter, {
+  absent: () => (localStorage.getItem(legacyLayoutKey) === 'table' ? { ...defaultSeriesPrefs, mode: 'table' } : defaultSeriesPrefs),
+  known: { cardFields: seriesCardFields, columns: seriesColumns },
+})
 
 export function useSeriesPrefs(userId: number | undefined) {
   return usePersistedPrefs(storageKey(userId), readPrefs)
