@@ -8,6 +8,7 @@ import { UserAvatar } from '@/components/UserAvatar'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
+import { Pager } from '@/components/Pager'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
@@ -191,15 +192,7 @@ function UserPlays({ userId }: { userId: number }) {
       {data && data.records.length > 0 && (
         <>
           <PlaysTable plays={data.records} showUser={false} onSelect={setSelected} />
-          <div className="flex items-center justify-end gap-2 text-sm text-muted-foreground">
-            <span className="tabular-nums">{t('playback.pageOf', { page, pages, total: data.totalRecords })}</span>
-            <Button variant="outline" size="sm" disabled={page <= 1} onClick={() => setPage(page - 1)}>
-              {t('playback.previous')}
-            </Button>
-            <Button variant="outline" size="sm" disabled={page >= pages} onClick={() => setPage(page + 1)}>
-              {t('playback.next')}
-            </Button>
-          </div>
+          <Pager always labelFirst page={page} pages={pages} onPage={setPage} label={t('playback.pageOf', { page, pages, total: data.totalRecords })} />
         </>
       )}
       <PlayDetailDialog play={selected} onClose={() => setSelected(null)} />
