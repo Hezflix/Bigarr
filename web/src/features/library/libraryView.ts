@@ -1,13 +1,17 @@
 import type { MovieSummary, VersionSummary } from '@/api/client'
 import {
+  basePresets,
   emptyConditions,
-  mainVersionIn,
+  hasVersionConditions as hasSharedConditions,
+  readPrefsWith,
+  rootFolderViewWith,
+  sameFilterBy,
+  scopeMatches,
   sortItems,
   splitVersionSort,
   totalSize,
   usePersistedPrefs,
   versionConditionsMatch,
-  viewMode,
   type Density,
   type FilterScope,
   type MonitoredFilter,
@@ -139,24 +143,8 @@ export const defaultPrefs: LibraryPrefs = {
 /** Per user and per browser: two people sharing a machine keep their own library layout. */
 const storageKey = (userId: number | undefined) => `bigarr.library.${userId ?? 'anonymous'}`
 
-function readPrefs(key: string): LibraryPrefs {
-  try {
-    const raw = localStorage.getItem(key)
-    if (!raw) return defaultPrefs
-    const stored = JSON.parse(raw) as Partial<LibraryPrefs>
-    // Spread over the defaults: a key added by a later version of the page gets its default.
-    return {
-      ...defaultPrefs,
-      ...stored,
-      mode: stored.mode === undefined ? defaultPrefs.mode : viewMode(stored.mode),
-      filter: { ...emptyFilter, ...stored.filter },
-      savedViews: (stored.savedViews ?? []).map((view) => ({ ...view, mode: viewMode(view.mode), filter: { ...emptyFilter, ...view.filter } })),
-    }
-  } catch {
-    /* storage unavailable or a corrupt value: start from the defaults */
-    return defaultPrefs
-  }
-}
+/** Keeps stored card fields and columns as they are, known or not. */
+const readPrefs = readPrefsWith(defaultPrefs, emptyFilter)
 
 export function useLibraryPrefs(userId: number | undefined) {
   return usePersistedPrefs(storageKey(userId), readPrefs)
@@ -179,7 +167,7 @@ export function activeFilterCount(filter: LibraryFilter): number {
 }
 
 function hasVersionConditions(filter: LibraryFilter) {
-  return filter.monitored !== 'any' || filter.status !== 'any' || filter.qualities.length > 0 || filter.tags.length > 0 || filter.rootFolders.length > 0 || filter.played !== 'any'
+  return hasSharedConditions(filter) || filter.played !== 'any'
 }
 
 export function playedMatches(v: Pick<VersionSummary, 'plays' | 'lastPlayedAt'>, played: PlayedFilter, now: number): boolean {
@@ -199,22 +187,9 @@ export function matchesFilter(movie: MovieSummary, filter: LibraryFilter, now: n
   if (filter.hasVersions.some((name) => !movie.versions.some((v) => v.name === name))) return false
   if (filter.lacksVersions.some((name) => movie.versions.some((v) => v.name === name))) return false
   if (filter.addedWithinDays !== null && now - Date.parse(movie.addedAt) > filter.addedWithinDays * 86_400_000) return false
-  if (!hasVersionConditions(filter)) return true
-
-  switch (filter.scope) {
-    case 'any':
-      return movie.versions.some((v) => versionMatches(v, filter, now))
-    case 'all':
-      // Every version never played: the plays whose version could not be told count too, the film was played.
-      if (filter.played === 'never' && movie.plays > 0) return false
-      return movie.versions.length > 0 && movie.versions.every((v) => versionMatches(v, filter, now))
-    default: {
-      const version = filter.scope === 'default' ? movie.versions.find((v) => v.isDefault) : movie.versions.find((v) => v.name === filter.scope.slice('version:'.length))
-      // A film without that version has no file for it: "no 4k file" includes the films that never had a 4k version.
-      if (!version) return filter.status === 'noFile' && filter.monitored === 'any' && filter.qualities.length === 0 && filter.tags.length === 0 && filter.rootFolders.length === 0 && filter.played === 'any'
-      return versionMatches(version, filter, now)
-    }
-  }
+  // Every version never played: the plays whose version could not be told count too, the film was played.
+  if (filter.scope === 'all' && filter.played === 'never' && movie.plays > 0) return false
+  return scopeMatches(movie.versions, filter, hasVersionConditions, (v) => versionMatches(v, filter, now))
 }
 
 export function matchesSearch(movie: MovieSummary, term: string): boolean {
@@ -222,23 +197,7 @@ export function matchesSearch(movie: MovieSummary, term: string): boolean {
   return movie.title.toLowerCase().includes(term) || (movie.year !== null && String(movie.year) === term)
 }
 
-export function sameFilter(a: LibraryFilter, b: LibraryFilter): boolean {
-  return JSON.stringify(normalized(a)) === JSON.stringify(normalized(b))
-}
-
-function normalized(filter: LibraryFilter): LibraryFilter {
-  const sorted = <T>(values: T[]) => [...values].sort()
-  return {
-    ...filter,
-    // Without version conditions the scope means nothing.
-    scope: hasVersionConditions(filter) ? filter.scope : 'any',
-    qualities: sorted(filter.qualities),
-    tags: sorted(filter.tags),
-    rootFolders: sorted(filter.rootFolders),
-    hasVersions: sorted(filter.hasVersions),
-    lacksVersions: sorted(filter.lacksVersions),
-  }
-}
+export const sameFilter = sameFilterBy<LibraryFilter>(hasVersionConditions, ['qualities', 'tags', 'rootFolders', 'hasVersions', 'lacksVersions'])
 
 // ---- sorting ---------------------------------------------------------------
 
@@ -288,8 +247,7 @@ export function sortMovies(movies: MovieSummary[], sort: SortKey, direction: Sor
  * where the films' total size would count the files they keep in other folders.
  */
 export function rootFolderView(movies: MovieSummary[], rootFolderId: number): Pick<LibraryPrefs, 'filter' | 'sort' | 'direction'> {
-  const main = mainVersionIn(movies, rootFolderId)
-  return { filter: { ...emptyFilter, status: 'available', rootFolders: [rootFolderId] }, sort: main ? `size:${main}` : 'size', direction: 'desc' }
+  return rootFolderViewWith(emptyFilter, movies, rootFolderId)
 }
 
 // ---- saved views -----------------------------------------------------------
@@ -302,19 +260,10 @@ export type Preset = {
   version?: string
 }
 
-/**
- * Built-in views. "Missing <name>" is offered for the secondary flavours (`4k`…): every version name but the most
- * common one, which is the default almost everywhere and already covered by "Missing".
- */
+/** The built-in views both libraries have (`basePresets`), plus the films nobody played. */
 export function presets(names: VersionName[]): Preset[] {
   return [
-    { id: 'all', filter: emptyFilter },
-    { id: 'missing', filter: { ...emptyFilter, scope: 'default', monitored: 'monitored', status: 'missing' } },
-    // Films with that version wanted and still without a file; which films lack the version altogether is the "Lacks version" filter's job.
-    ...names.slice(1, 3).map((v) => ({ id: `missing-${v.name}`, version: v.name, filter: { ...emptyFilter, scope: `version:${v.name}` as const, monitored: 'monitored' as const, status: 'missing' as const } })),
-    { id: 'cutoffUnmet', filter: { ...emptyFilter, status: 'cutoffUnmet' } },
-    { id: 'recent', filter: { ...emptyFilter, addedWithinDays: 30 }, sort: { key: 'added', direction: 'desc' } },
-    { id: 'unmonitored', filter: { ...emptyFilter, scope: 'all', monitored: 'unmonitored' } },
+    ...basePresets(emptyFilter, names),
     // Nobody ever played any version, the longest in the library first: what to look at when the disk fills up.
     { id: 'neverPlayed', filter: { ...emptyFilter, scope: 'all', played: 'never' }, sort: { key: 'added', direction: 'asc' } },
   ]
