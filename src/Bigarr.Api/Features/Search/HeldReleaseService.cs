@@ -93,6 +93,7 @@ public sealed class HeldReleaseService(BigarrDbContext db, GrabService grabs, Ti
                 DownloadUrl = release.DownloadUrl,
                 MagnetUrl = release.MagnetUrl,
                 InfoHash = release.InfoHash,
+                InfoUrl = release.InfoUrl,
                 Size = release.Size,
                 Seeders = release.Seeders,
                 Flags = release.Flags,
@@ -202,7 +203,8 @@ public sealed class HeldReleaseService(BigarrDbContext db, GrabService grabs, Ti
             row.IndexerName,
             row.PublishDate,
             row.EpisodeIds,
-            row.Numbering);
+            row.Numbering,
+            InfoUrl: row.InfoUrl);
         var grab = await grabs.GrabAsync(request, GrabTrigger, ct);
         if (grab.IsSuccess)
         {

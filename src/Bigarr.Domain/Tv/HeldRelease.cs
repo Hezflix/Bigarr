@@ -38,6 +38,9 @@ public sealed class HeldRelease
 
     public string? InfoHash { get; set; }
 
+    /// <summary>The release's page on the indexer, handed back to the grab so its history keeps <c>nzbInfoUrl</c>.</summary>
+    public string? InfoUrl { get; set; }
+
     public long Size { get; set; }
 
     public int? Seeders { get; set; }

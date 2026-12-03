@@ -18,6 +18,7 @@ public sealed class HeldReleaseConfiguration : IEntityTypeConfiguration<HeldRele
         builder.Property(h => h.DownloadUrl).HasMaxLength(4000);
         builder.Property(h => h.MagnetUrl).HasMaxLength(4000);
         builder.Property(h => h.InfoHash).HasMaxLength(64);
+        builder.Property(h => h.InfoUrl).HasMaxLength(4000);
         builder.Property(h => h.Quality).HasMaxLength(64);
         builder.Property(h => h.Reason).HasMaxLength(1000);
         builder.Property(h => h.Source).HasMaxLength(64);
