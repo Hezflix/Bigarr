@@ -295,6 +295,33 @@ function FilterMenu({ filter, onChange, names, qualities, tags, rootFolders }: F
           </DropdownMenuRadioGroup>
         </DropdownMenuSubContent>
       </DropdownMenuSub>
+      <CommonFilterSubs filter={filter} set={set} qualities={qualities} tags={tags} rootFolders={rootFolders} />
+      <DropdownMenuSeparator />
+      <VersionPresenceSubs names={names} has={filter.hasVersions} lacks={filter.lacksVersions} onChange={(patch) => set(patch)} />
+      <AddedSub value={filter.addedWithinDays} onChange={(addedWithinDays) => set({ addedWithinDays })} />
+    </FilterMenuShell>
+  )
+}
+
+type CommonFilter = { qualities: string[]; tags: number[]; rootFolders: number[] }
+
+/** The quality, tag and root folder conditions, which films and series filter alike. */
+export function CommonFilterSubs({
+  filter,
+  set,
+  qualities,
+  tags,
+  rootFolders,
+}: {
+  filter: CommonFilter
+  set: (patch: Partial<CommonFilter>) => void
+  qualities: string[]
+  tags: Tag[]
+  rootFolders: RootFolder[]
+}) {
+  const { t } = useTranslation()
+  return (
+    <>
       <CheckboxSub
         label={t('library.filter.quality')}
         options={qualities.map((q) => ({ value: q, label: q }))}
@@ -313,10 +340,7 @@ function FilterMenu({ filter, onChange, names, qualities, tags, rootFolders }: F
         values={filter.rootFolders}
         onToggle={(value) => set({ rootFolders: toggle(filter.rootFolders, value) })}
       />
-      <DropdownMenuSeparator />
-      <VersionPresenceSubs names={names} has={filter.hasVersions} lacks={filter.lacksVersions} onChange={(patch) => set(patch)} />
-      <AddedSub value={filter.addedWithinDays} onChange={(addedWithinDays) => set({ addedWithinDays })} />
-    </FilterMenuShell>
+    </>
   )
 }
 

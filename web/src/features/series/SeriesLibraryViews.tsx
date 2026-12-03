@@ -7,10 +7,28 @@ import { Badge } from '@/components/ui/badge'
 import { CardContent } from '@/components/ui/card'
 import { DropdownMenuSeparator } from '@/components/ui/dropdown-menu'
 import { formatBytes, formatDate } from '@/i18n'
-import type { Density, PosterSize, SortDirection, VersionName } from '@/features/library/core'
+import {
+  CardChips,
+  CardQuality,
+  CardTitle,
+  DateCell,
+  distinct,
+  type Lookups,
+  profileNames,
+  QualityCell,
+  RootFolderCell,
+  SizeCell,
+  sizeColumnWidth,
+  type Split,
+  TagsCell,
+  tableSplit,
+  YearCell,
+} from '@/features/library/cells'
+import { totalSize, type Density, type PosterSize, type SortDirection, type VersionName } from '@/features/library/core'
 import {
   AddedSub,
   CheckboxSub,
+  CommonFilterSubs,
   FilterMenuShell,
   LibrarySearchBar,
   MonitoredSub,
@@ -43,13 +61,6 @@ import {
   type SeriesRowVersion,
   type SeriesSortKey,
 } from './seriesView'
-
-/** Names behind the ids a summary carries. */
-export type SeriesLookups = {
-  profiles: ReadonlyMap<number, string>
-  tags: ReadonlyMap<number, string>
-  rootFolders: ReadonlyMap<number, string>
-}
 
 const seriesLink: ItemLink<SeriesRow> = (s, props) => <Link to="/series/$seriesId" params={{ seriesId: String(s.id) }} {...props} />
 
@@ -156,19 +167,7 @@ function SeriesFilterMenu({
       <ScopeSub value={filter.scope} onChange={(scope) => set({ scope })} names={names} />
       <MonitoredSub value={filter.monitored} onChange={(monitored) => set({ monitored })} />
       <StatusSub value={filter.status} onChange={(status) => set({ status })} labels={{ pending: t('seriesLibrary.filter.pending') }} />
-      <CheckboxSub
-        label={t('library.filter.quality')}
-        options={qualities.map((q) => ({ value: q, label: q }))}
-        values={filter.qualities}
-        onToggle={(value) => set({ qualities: toggle(filter.qualities, value) })}
-      />
-      <CheckboxSub label={t('library.filter.tags')} options={tags.map((tag) => ({ value: tag.id, label: tag.label }))} values={filter.tags} onToggle={(value) => set({ tags: toggle(filter.tags, value) })} />
-      <CheckboxSub
-        label={t('library.filter.rootFolder')}
-        options={rootFolders.map((root) => ({ value: root.id, label: root.path }))}
-        values={filter.rootFolders}
-        onToggle={(value) => set({ rootFolders: toggle(filter.rootFolders, value) })}
-      />
+      <CommonFilterSubs filter={filter} set={set} qualities={qualities} tags={tags} rootFolders={rootFolders} />
       <DropdownMenuSeparator />
       <CheckboxSub
         label={t('seriesLibrary.filter.seriesStatus')}
@@ -244,7 +243,7 @@ function SeriesCardInfo({
   const { t } = useTranslation()
   const show = (field: SeriesCardField) => fields.includes(field)
   const version = defaultVersion(s)
-  const size = s.versions.reduce((sum, v) => sum + (v.size ?? 0), 0)
+  const size = totalSize(s)
   const qualities = [...new Set(s.versions.flatMap((v) => v.qualities))]
   const meta = [
     show('year') ? (s.year ?? t('common.none')) : null,
@@ -254,19 +253,19 @@ function SeriesCardInfo({
 
   return (
     <CardContent className={cn('flex flex-col gap-1', density === 'compact' ? 'px-2 py-1.5' : 'px-3 py-2.5')}>
-      {show('title') && <span className={cn('leading-snug font-medium', posterSize === 'small' || density === 'compact' ? 'line-clamp-1 text-xs' : 'line-clamp-2 text-sm')}>{s.title}</span>}
+      {show('title') && <CardTitle title={s.title} density={density} posterSize={posterSize} />}
       {meta.length > 0 && <span className="truncate text-xs text-muted-foreground tabular-nums">{meta.join(' · ')}</span>}
       {sizeSplit && show('size') && <SizeSplit item={s} emphasis={emphasis} />}
       {show('nextAiring') && s.nextAiring && <span className="truncate text-xs text-muted-foreground tabular-nums">{t('seriesLibrary.nextAiring', { date: formatDate(s.nextAiring) })}</span>}
       {show('episodes') && version && <EpisodeProgress statistics={version.statistics} monitored={version.monitored} />}
-      {show('quality') && <span className="truncate text-xs text-muted-foreground">{qualities.length > 0 ? qualities.join(' · ') : t('library.noFile')}</span>}
+      {show('quality') && <CardQuality qualities={qualities} />}
       {show('versions') && (s.versions.length > 0 || s.seriesType !== 'standard') && (
-        <div className="pointer-events-none relative z-10 mt-0.5 flex flex-wrap gap-1">
+        <CardChips>
           {s.seriesType !== 'standard' && <Badge variant="secondary">{t(`seriesType.${s.seriesType}`)}</Badge>}
           {s.versions.map((v) => (
             <SeriesVersionChip key={v.id} version={v} className="pointer-events-auto" />
           ))}
-        </div>
+        </CardChips>
       )}
     </CardContent>
   )
@@ -305,14 +304,12 @@ const sortable: Partial<Record<SeriesColumn, SeriesSortKey>> = {
 
 const perVersion: Partial<Record<SeriesColumn, 'size' | 'progress'>> = { size: 'size', episodes: 'progress' }
 
-type Split = 'under' | 'inline' | null
-
 type TableProps = Selection & {
   items: SeriesRow[]
   columns: SeriesColumn[]
   density: Density
   posterSize: PosterSize
-  lookups: SeriesLookups
+  lookups: Lookups
   sort: SeriesSortKey
   direction: SortDirection
   onSort: (key: SeriesSortKey) => void
@@ -324,11 +321,11 @@ type TableProps = Selection & {
 export function SeriesTable({ items, columns, density, posterSize, lookups, sort, direction, onSort, sizeSplit, versionNames, ...selection }: TableProps) {
   const { t } = useTranslation()
   const sortLabel = useSeriesSortLabel()
-  const split: Split = sizeSplit && versionNames.length > 1 ? (density === 'comfortable' ? 'under' : 'inline') : null
+  const split = tableSplit(sizeSplit, versionNames, density)
   const sortedBy = seriesSortedByVersion(sort)
   const emphasis = sortedBy?.metric === 'size' ? sortedBy.version : null
   const progressOfVersion = sortedBy?.metric === 'progress' ? sortedBy.version : null
-  const width = (column: SeriesColumn) => (column === 'size' && split !== null ? (split === 'under' ? '11rem' : '16.5rem') : widths[column])
+  const width = (column: SeriesColumn) => (column === 'size' ? sizeColumnWidth(split, widths.size) : widths[column])
   const specs: TableColumnSpec<SeriesColumn>[] = columns.map((c) => ({ id: c, label: t(`seriesLibrary.columns.${c}`), width: width(c), sortKey: sortable[c], metric: perVersion[c] }))
 
   return (
@@ -363,7 +360,7 @@ function Cell({
 }: {
   series: SeriesRow
   column: SeriesColumn
-  lookups: SeriesLookups
+  lookups: Lookups
   split: Split
   emphasis: string | null
   /** Sorted by one version's episodes, the cell shows that version's. */
@@ -371,11 +368,10 @@ function Cell({
   compact: boolean
 }): ReactNode {
   const { t } = useTranslation()
-  const distinct = <T,>(values: T[]) => [...new Set(values)]
   const none = <span className="text-muted-foreground">{t('common.none')}</span>
   switch (column) {
     case 'year':
-      return <span className="tabular-nums text-muted-foreground">{s.year ?? t('common.none')}</span>
+      return <YearCell year={s.year} />
     case 'network':
       return s.network ?? none
     case 'type':
@@ -396,55 +392,20 @@ function Cell({
           ))}
         </span>
       )
-    case 'quality': {
-      const qualities = distinct(s.versions.flatMap((v) => v.qualities))
-      return qualities.length > 0 ? qualities.join(' · ') : <span className="text-muted-foreground">{t('library.noFile')}</span>
-    }
+    case 'quality':
+      return <QualityCell qualities={distinct(s.versions.flatMap((v) => v.qualities))} />
     case 'profile':
-      return distinct(s.versions.map((v) => lookups.profiles.get(v.qualityProfileId) ?? v.qualityProfile)).join(' · ')
-    case 'size': {
-      const size = s.versions.reduce((sum, v) => sum + (v.size ?? 0), 0)
-      const total = <span className="tabular-nums">{size > 0 ? formatBytes(size) : none}</span>
-      if (split === 'under') {
-        return (
-          <span className="flex flex-col leading-tight">
-            {total}
-            <SizeSplit item={s} emphasis={emphasis} />
-          </span>
-        )
-      }
-      if (split === 'inline') {
-        return (
-          <span className="flex min-w-0 items-baseline gap-2">
-            <span className="min-w-[4.5rem] shrink-0">{total}</span>
-            <SizeSplit item={s} emphasis={emphasis} className="min-w-0" />
-          </span>
-        )
-      }
-      return total
-    }
+      return profileNames(s.versions, lookups, (v) => v.qualityProfile)
+    case 'size':
+      return <SizeCell item={s} split={split} emphasis={emphasis} />
     case 'nextAiring':
       return <span className="tabular-nums text-muted-foreground">{s.nextAiring ? formatDate(s.nextAiring) : t('common.none')}</span>
     case 'added':
-      return <span className="tabular-nums text-muted-foreground">{formatDate(s.addedAt)}</span>
-    case 'tags': {
-      const labels = distinct(s.versions.flatMap((v) => v.tags)).map((id) => lookups.tags.get(id) ?? `#${id}`)
-      return (
-        <span className="flex gap-1">
-          {labels.map((label) => (
-            <Badge key={label} variant="secondary" className="px-1.5 py-0 text-[11px]">
-              {label}
-            </Badge>
-          ))}
-        </span>
-      )
-    }
+      return <DateCell at={s.addedAt} />
+    case 'tags':
+      return <TagsCell item={s} lookups={lookups} />
     case 'rootFolder':
-      return (
-        <span className="text-muted-foreground" title={distinct(s.versions.map((v) => lookups.rootFolders.get(v.rootFolderId) ?? '')).join('\n')}>
-          {distinct(s.versions.map((v) => lookups.rootFolders.get(v.rootFolderId) ?? `#${v.rootFolderId}`)).join(' · ')}
-        </span>
-      )
+      return <RootFolderCell item={s} lookups={lookups} />
     case 'newSeasons':
       return <span className="text-muted-foreground">{distinct(s.versions.map((v) => t(`seriesLibrary.newSeasons.${v.monitorNewItems}`))).join(' · ')}</span>
   }

@@ -8,6 +8,7 @@ import type { MovieSummary } from '@/api/client'
 import { Poster } from '@/components/Poster'
 import { Card, CardContent } from '@/components/ui/card'
 import { formatBytes } from '@/i18n'
+import { CardChips, CardQuality, CardTitle } from './cells'
 import { useDocumentOffset, useElementWidth } from './layout'
 import type { LibraryItem } from './core'
 import type { ItemLink } from './LibraryTable'
@@ -164,11 +165,7 @@ function CardInfo({ movie, density, posterSize, fields, sizeSplit, emphasis }: C
 
   return (
     <CardContent className={cn('flex flex-col gap-1', density === 'compact' ? 'px-2 py-1.5' : 'px-3 py-2.5')}>
-      {show('title') && (
-        <span className={cn('leading-snug font-medium', posterSize === 'small' || density === 'compact' ? 'line-clamp-1 text-xs' : 'line-clamp-2 text-sm')}>
-          {movie.title}
-        </span>
-      )}
+      {show('title') && <CardTitle title={movie.title} density={density} posterSize={posterSize} />}
       {(meta.length > 0 || (show('rating') && rating !== null)) && (
         <span className="flex items-center gap-1.5 text-xs text-muted-foreground tabular-nums">
           {meta.join(' · ')}
@@ -181,13 +178,13 @@ function CardInfo({ movie, density, posterSize, fields, sizeSplit, emphasis }: C
         </span>
       )}
       {sizeSplit && show('size') && <SizeSplit item={movie} emphasis={emphasis} />}
-      {show('quality') && <span className="truncate text-xs text-muted-foreground">{qualities.length > 0 ? qualities.join(' · ') : t('library.noFile')}</span>}
+      {show('quality') && <CardQuality qualities={qualities} />}
       {show('versions') && movie.versions.length > 0 && (
-        <div className="pointer-events-none relative z-10 mt-0.5 flex flex-wrap gap-1">
+        <CardChips>
           {movie.versions.map((v) => (
             <VersionChip key={v.id} version={v} className="pointer-events-auto" />
           ))}
-        </div>
+        </CardChips>
       )}
     </CardContent>
   )
