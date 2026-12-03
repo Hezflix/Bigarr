@@ -30,6 +30,7 @@ import {
 import { Toaster } from '@/components/ui/sonner'
 import { OpenIssuesBadge } from '@/features/issues/issueBits'
 import { PendingBadge } from '@/features/requests/PendingBadge'
+import { HeldBadge } from '@/features/activity/HeldBadge'
 import { QueueBadge } from '@/features/activity/QueueBadge'
 import { NowPlayingBadge } from '@/features/playback/NowPlayingBadge'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
@@ -131,6 +132,7 @@ function AppSidebar() {
                           {item.pendingRequests && <PendingBadge className="group-data-[collapsible=icon]:hidden" />}
                           {item.openIssues && <OpenIssuesBadge className="group-data-[collapsible=icon]:hidden" />}
                           {item.queueCount && <QueueBadge className="group-data-[collapsible=icon]:hidden" />}
+                          {item.heldCount && <HeldBadge className="group-data-[collapsible=icon]:hidden" />}
                           {item.streamCount && <NowPlayingBadge className="group-data-[collapsible=icon]:hidden" />}
                         </Link>
                       </SidebarMenuButton>

@@ -11,6 +11,7 @@ using Microsoft.EntityFrameworkCore;
 namespace Bigarr.Api.Features.Search;
 
 /// <param name="Episodes"><c>S01E05</c>, <c>S01E05-E06</c>: TVDB numbers.</param>
+/// <param name="InfoUrl">The release's page on the tracker, when the indexer gave one.</param>
 public sealed record HeldReleaseResponse(
     int Id,
     int SeriesId,
@@ -32,7 +33,8 @@ public sealed record HeldReleaseResponse(
     string Source,
     DateTime HeldAt,
     DateTime LastSeenAt,
-    DateTime? DismissedAt);
+    DateTime? DismissedAt,
+    string? InfoUrl);
 
 /// <summary>
 /// The "held for review" list (S6's held releases surfaced): what RSS or a search would have taken for a series version
@@ -174,7 +176,8 @@ public sealed class HeldReleaseService(BigarrDbContext db, GrabService grabs, Ti
             r.Held.Source,
             r.Held.HeldAt,
             r.Held.LastSeenAt,
-            r.Held.DismissedAt)).ToList();
+            r.Held.DismissedAt,
+            r.Held.InfoUrl)).ToList();
     }
 
     public Task<int> CountAsync(CancellationToken ct) => db.HeldReleases.CountAsync(h => h.DismissedAt == null, ct);

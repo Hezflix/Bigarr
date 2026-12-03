@@ -87,6 +87,8 @@ export type NavItem = {
   pendingRequests?: boolean
   /** The count of open issues sits on this entry. */
   openIssues?: boolean
+  /** The count of releases held for review sits on this entry. */
+  heldCount?: boolean
   /** The count of items in the download queue sits on this entry. */
   queueCount?: boolean
   /** The count of streams playing now sits on this entry. */
@@ -142,7 +144,7 @@ export function useNavSections(): NavSection[] {
         { to: '/activity/releases', label: t('nav.releases'), icon: RssIcon },
         { to: '/activity/history', label: t('nav.history'), icon: HistoryIcon },
         { to: '/activity/blocklist', label: t('nav.blocklist'), icon: BanIcon },
-        { to: '/activity/held', label: t('nav.held'), icon: HandIcon },
+        { to: '/activity/held', label: t('nav.held'), icon: HandIcon, heldCount: true },
         ...(films ? [{ to: '/activity/compare' as const, label: t('nav.compare'), icon: GitCompareIcon }] : []),
         ...(series ? [{ to: '/activity/compare-sonarr' as const, label: t('nav.compareSonarr'), icon: GitCompareIcon }] : []),
       ],
