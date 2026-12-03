@@ -5,6 +5,7 @@ import { ArchiveIcon, CirclePauseIcon, DownloadIcon, HeartPulseIcon, HistoryIcon
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 import { backups, health, system, tasks, type Backup, type BackupSettings, type HealthIssueType, type ScheduledTask } from '@/api/client'
+import { IconAction } from '@/components/IconAction'
 import { ConfirmDialog } from '@/components/ConfirmDialog'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
@@ -164,22 +165,9 @@ export function SystemPage() {
                   <TableCell className="align-top whitespace-nowrap">{task.nextRunAt ? formatDateTime(task.nextRunAt) : <span className="text-muted-foreground">{t('common.none')}</span>}</TableCell>
                   <TableCell className="align-top">
                     <div className="flex justify-end">
-                      <Tooltip>
-                        <TooltipTrigger asChild>
-                          <Button
-                            type="button"
-                            variant="ghost"
-                            size="icon"
-                            onClick={() => run.mutate(task)}
-                            disabled={run.isPending || task.running}
-                            aria-label={t('tasks.runNow')}
-                            data-testid={`run-${task.name}`}
-                          >
-                            <PlayIcon className={run.isPending && run.variables?.name === task.name ? 'animate-pulse' : undefined} />
-                          </Button>
-                        </TooltipTrigger>
-                        <TooltipContent>{t('tasks.runNow')}</TooltipContent>
-                      </Tooltip>
+                      <IconAction label={t('tasks.runNow')} onClick={() => run.mutate(task)} disabled={run.isPending || task.running} testId={`run-${task.name}`}>
+                        <PlayIcon className={run.isPending && run.variables?.name === task.name ? 'animate-pulse' : undefined} />
+                      </IconAction>
                     </div>
                   </TableCell>
                 </TableRow>
@@ -394,22 +382,12 @@ function BackupsSection({ schedulerOff }: { schedulerOff: boolean }) {
                       </TooltipTrigger>
                       <TooltipContent>{t('backups.download')}</TooltipContent>
                     </Tooltip>
-                    <Tooltip>
-                      <TooltipTrigger asChild>
-                        <Button type="button" variant="ghost" size="icon" onClick={() => setPendingRestore(backup)} disabled={restarting} aria-label={t('backups.restore')}>
-                          <HistoryIcon />
-                        </Button>
-                      </TooltipTrigger>
-                      <TooltipContent>{t('backups.restore')}</TooltipContent>
-                    </Tooltip>
-                    <Tooltip>
-                      <TooltipTrigger asChild>
-                        <Button type="button" variant="ghost" size="icon" onClick={() => setPendingRemove(backup)} aria-label={t('backups.remove')}>
-                          <Trash2Icon />
-                        </Button>
-                      </TooltipTrigger>
-                      <TooltipContent>{t('backups.remove')}</TooltipContent>
-                    </Tooltip>
+                    <IconAction label={t('backups.restore')} onClick={() => setPendingRestore(backup)} disabled={restarting}>
+                      <HistoryIcon />
+                    </IconAction>
+                    <IconAction label={t('backups.remove')} onClick={() => setPendingRemove(backup)}>
+                      <Trash2Icon />
+                    </IconAction>
                   </div>
                 </TableCell>
               </TableRow>

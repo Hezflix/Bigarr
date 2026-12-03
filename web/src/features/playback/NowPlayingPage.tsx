@@ -5,6 +5,7 @@ import { AudioLinesIcon, CaptionsIcon, ChevronDownIcon, FilmIcon, GaugeIcon, Lay
 import { cn } from 'cn'
 import { useTranslation } from 'react-i18next'
 import { playback, type PlaybackSession, type PlaybackServerStatus, type PlexTranscode } from '@/api/client'
+import { IconAction } from '@/components/IconAction'
 import { UserAvatar } from '@/components/UserAvatar'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
@@ -316,25 +317,15 @@ function SessionCard({ session, live, onStop }: { session: PlaybackSession; live
 function StopButton({ session, onStop, className }: { session: PlaybackSession; onStop: (session: PlaybackSession) => void; className?: string }) {
   const { t } = useTranslation()
   return (
-    <Tooltip>
-      <TooltipTrigger asChild>
-        <Button
-          type="button"
-          size="icon-sm"
-          variant="ghost"
-          className={cn(
-            'bg-card/60 text-muted-foreground opacity-0 backdrop-blur-sm transition-opacity hover:bg-card/80 hover:text-destructive focus-visible:text-destructive focus-visible:opacity-100 group-hover/tile:opacity-100 [@media(hover:none)]:opacity-100',
-            className,
-          )}
-          aria-label={t('playback.stop')}
-          onClick={() => onStop(session)}
-          data-testid="stop"
-        >
-          <SquareIcon />
-        </Button>
-      </TooltipTrigger>
-      <TooltipContent>{t('playback.stop')}</TooltipContent>
-    </Tooltip>
+    <IconAction
+      label={t('playback.stop')}
+      onClick={() => onStop(session)}
+      className={cn( 'bg-card/60 text-muted-foreground opacity-0 backdrop-blur-sm transition-opacity hover:bg-card/80 hover:text-destructive focus-visible:text-destructive focus-visible:opacity-100 group-hover/tile:opacity-100 [@media(hover:none)]:opacity-100', className, )}
+      size="icon-sm"
+      testId="stop"
+    >
+      <SquareIcon />
+    </IconAction>
   )
 }
 

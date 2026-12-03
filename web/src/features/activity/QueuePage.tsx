@@ -7,6 +7,7 @@ import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 import { queue as queueApi, type Queue, type QueueEpisode, type QueueItem, type StatusMessage } from '@/api/client'
 import { episodeCode } from '@/lib/episodeCode'
+import { IconAction } from '@/components/IconAction'
 import { ErrorAlert } from '@/components/ErrorAlert'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import {
@@ -357,32 +358,17 @@ function QueueRow({ item, onRemove, onRetryImport, onManualImport }: { item: Que
         <div className="flex items-center justify-end gap-1">
           {item.state === 'importFailed' && (
             <>
-              <Tooltip>
-                <TooltipTrigger asChild>
-                  <Button type="button" variant="ghost" size="icon" onClick={onRetryImport} aria-label={t('queue.retryImport')} data-testid="queue-retry-import">
-                    <RotateCcwIcon />
-                  </Button>
-                </TooltipTrigger>
-                <TooltipContent>{t('queue.retryImport')}</TooltipContent>
-              </Tooltip>
-              <Tooltip>
-                <TooltipTrigger asChild>
-                  <Button type="button" variant="ghost" size="icon" onClick={onManualImport} aria-label={t('queue.manualImport')} data-testid="queue-manual-import">
-                    <FolderInputIcon />
-                  </Button>
-                </TooltipTrigger>
-                <TooltipContent>{t('queue.manualImport')}</TooltipContent>
-              </Tooltip>
+              <IconAction label={t('queue.retryImport')} onClick={onRetryImport} testId="queue-retry-import">
+                <RotateCcwIcon />
+              </IconAction>
+              <IconAction label={t('queue.manualImport')} onClick={onManualImport} testId="queue-manual-import">
+                <FolderInputIcon />
+              </IconAction>
             </>
           )}
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <Button type="button" variant="ghost" size="icon" className="text-destructive hover:text-destructive" onClick={onRemove} aria-label={t('queue.remove')}>
-                <Trash2Icon />
-              </Button>
-            </TooltipTrigger>
-            <TooltipContent>{t('queue.remove')}</TooltipContent>
-          </Tooltip>
+          <IconAction label={t('queue.remove')} onClick={onRemove} destructive>
+            <Trash2Icon />
+          </IconAction>
         </div>
       </TableCell>
     </TableRow>

@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link, useNavigate, useParams } from '@tanstack/react-router'
 import { EyeIcon, EyeOffIcon, FileVideoIcon, FileXIcon, FolderInputIcon, PencilIcon, PlusIcon, RefreshCwIcon, StarIcon, TextSearchIcon, Trash2Icon, TvIcon, ZapIcon } from 'lucide-react'
+import { IconAction } from '@/components/IconAction'
 import { ErrorAlert } from '@/components/ErrorAlert'
 import { AlsoKnownAs } from '@/components/AlsoKnownAs'
 import { otherTitles } from '@/components/otherTitles'
@@ -541,59 +542,25 @@ function VersionsTable({ movie, onChanged, onSearched, onEdit }: { movie: Movie;
                       <TooltipContent>{v.monitored ? t('versions.unmonitor') : t('versions.monitor')}</TooltipContent>
                     </Tooltip>
 
-                    <Tooltip>
-                      <TooltipTrigger asChild>
-                        <Button type="button" variant="ghost" size="icon" onClick={() => onEdit(v)} aria-label={t('versions.edit')} data-testid={`edit-version-${v.id}`}>
-                          <PencilIcon />
-                        </Button>
-                      </TooltipTrigger>
-                      <TooltipContent>{t('versions.edit')}</TooltipContent>
-                    </Tooltip>
+                    <IconAction label={t('versions.edit')} onClick={() => onEdit(v)} testId={`edit-version-${v.id}`}>
+                      <PencilIcon />
+                    </IconAction>
 
                     {!v.isDefault && v.mode === 'managed' && (
-                      <Tooltip>
-                        <TooltipTrigger asChild>
-                          <Button
-                            type="button"
-                            variant="ghost"
-                            size="icon"
-                            onClick={() => promote.mutate(v)}
-                            disabled={promote.isPending}
-                            aria-label={t('versions.promote')}
-                          >
-                            <StarIcon />
-                          </Button>
-                        </TooltipTrigger>
-                        <TooltipContent>{t('versions.promote')}</TooltipContent>
-                      </Tooltip>
+                      <IconAction label={t('versions.promote')} onClick={() => promote.mutate(v)} disabled={promote.isPending}>
+                        <StarIcon />
+                      </IconAction>
                     )}
 
                     {v.file && (
-                      <Tooltip>
-                        <TooltipTrigger asChild>
-                          <Button type="button" variant="ghost" size="icon" onClick={() => setPendingFileDelete(v)} aria-label={t('versions.deleteFile')} data-testid="delete-file">
-                            <FileXIcon />
-                          </Button>
-                        </TooltipTrigger>
-                        <TooltipContent>{t('versions.deleteFile')}</TooltipContent>
-                      </Tooltip>
+                      <IconAction label={t('versions.deleteFile')} onClick={() => setPendingFileDelete(v)} testId="delete-file">
+                        <FileXIcon />
+                      </IconAction>
                     )}
 
-                    <Tooltip>
-                      <TooltipTrigger asChild>
-                        <Button
-                          type="button"
-                          variant="ghost"
-                          size="icon"
-                          className="text-destructive hover:text-destructive"
-                          onClick={() => setPendingDelete(v)}
-                          aria-label={t('versions.delete')}
-                        >
-                          <Trash2Icon />
-                        </Button>
-                      </TooltipTrigger>
-                      <TooltipContent>{t('versions.delete')}</TooltipContent>
-                    </Tooltip>
+                    <IconAction label={t('versions.delete')} onClick={() => setPendingDelete(v)} destructive>
+                      <Trash2Icon />
+                    </IconAction>
                   </div>
                 </TableCell>
               </TableRow>

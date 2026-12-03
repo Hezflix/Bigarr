@@ -5,6 +5,7 @@ import { Trash2Icon } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 import { blocklist } from '@/api/client'
+import { IconAction } from '@/components/IconAction'
 import { Poster } from '@/components/Poster'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -136,22 +137,9 @@ export function BlocklistPage() {
                     </TableCell>
                     <TableCell className="align-top">
                       <div className="flex justify-end">
-                        <Tooltip>
-                          <TooltipTrigger asChild>
-                            <Button
-                              type="button"
-                              variant="ghost"
-                              size="icon"
-                              className="text-destructive hover:text-destructive"
-                              onClick={() => remove.mutate(entry.id)}
-                              disabled={remove.isPending}
-                              aria-label={t('blocklist.remove')}
-                            >
-                              <Trash2Icon />
-                            </Button>
-                          </TooltipTrigger>
-                          <TooltipContent>{t('blocklist.remove')}</TooltipContent>
-                        </Tooltip>
+                        <IconAction label={t('blocklist.remove')} onClick={() => remove.mutate(entry.id)} disabled={remove.isPending} destructive>
+                          <Trash2Icon />
+                        </IconAction>
                       </div>
                     </TableCell>
                   </TableRow>

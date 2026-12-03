@@ -3,10 +3,9 @@ import { useQuery } from '@tanstack/react-query'
 import { HistoryIcon } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { history } from '@/api/client'
-import { Button } from '@/components/ui/button'
+import { IconAction } from '@/components/IconAction'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Skeleton } from '@/components/ui/skeleton'
-import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { HistoryTable } from '@/features/activity/HistoryTable'
 import { foldGrabs } from './seasonHistory'
 
@@ -17,14 +16,9 @@ export function SeasonHistoryButton({ seriesId, seasonNumber, seasonName }: { se
   const label = t('seasonHistory.open', { season: seasonName })
   return (
     <>
-      <Tooltip>
-        <TooltipTrigger asChild>
-          <Button type="button" variant="ghost" size="icon" className="size-7" aria-label={label} onClick={() => setOpen(true)} data-testid="season-history">
-            <HistoryIcon aria-hidden="true" />
-          </Button>
-        </TooltipTrigger>
-        <TooltipContent>{label}</TooltipContent>
-      </Tooltip>
+      <IconAction label={label} onClick={() => setOpen(true)} className="size-7" testId="season-history">
+        <HistoryIcon aria-hidden="true" />
+      </IconAction>
       {open && <SeasonHistoryDialog seriesId={seriesId} seasonNumber={seasonNumber} seasonName={seasonName} onClose={() => setOpen(false)} />}
     </>
   )

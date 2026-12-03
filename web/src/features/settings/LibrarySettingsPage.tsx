@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { FolderInputIcon, LinkIcon, Trash2Icon } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { movies, rootFolders, series as seriesApi, type MediaKind, type RootFolder, type UnmappedFolder } from '@/api/client'
+import { IconAction } from '@/components/IconAction'
 import { ErrorAlert } from '@/components/ErrorAlert'
 import { PathPicker } from '@/components/PathPicker'
 import { ConfirmDialog } from '@/components/ConfirmDialog'
@@ -292,21 +293,9 @@ function RootFolderRow({ root, files, onRequestRemove }: { root: RootFolder; fil
           <Button type="button" size="sm" onClick={() => scan.mutate()} disabled={busy || scan.isPending || !root.accessible}>
             {busy ? t('settings.scanning') : t('settings.scan')}
           </Button>
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <Button
-                type="button"
-                variant="ghost"
-                size="icon"
-                className="text-destructive hover:text-destructive"
-                onClick={onRequestRemove}
-                aria-label={t('settings.remove')}
-              >
-                <Trash2Icon />
-              </Button>
-            </TooltipTrigger>
-            <TooltipContent>{t('settings.remove')}</TooltipContent>
-          </Tooltip>
+          <IconAction label={t('settings.remove')} onClick={onRequestRemove} destructive>
+            <Trash2Icon />
+          </IconAction>
         </div>
       </TableCell>
     </TableRow>

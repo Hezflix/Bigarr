@@ -6,6 +6,7 @@ import { useTranslation } from 'react-i18next'
 import { formatDateTime } from '@/i18n'
 import { toast } from 'sonner'
 import { KEY_MASK, mediaServers, type MediaServer, type MediaServerKind, type MediaServerRequest, type MediaServerTestResult } from '@/api/client'
+import { IconAction } from '@/components/IconAction'
 import { ErrorAlert } from '@/components/ErrorAlert'
 import { ConfirmDialog } from '@/components/ConfirmDialog'
 import { Badge } from '@/components/ui/badge'
@@ -16,7 +17,6 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
-import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { PlayRulesCard } from '@/features/playback/PlayRulesCard'
 import { sameDestination } from '@/lib/address'
 import { toastError } from '@/lib/toastError'
@@ -131,45 +131,18 @@ export function MediaServersPage() {
                 </TableCell>
                 <TableCell className="align-top">
                   <div className="flex items-center justify-end gap-1">
-                    <Tooltip>
-                      <TooltipTrigger asChild>
-                        <Button type="button" variant="ghost" size="icon" onClick={() => test.mutate(server.id)} disabled={test.isPending} aria-label={t('mediaServers.test')}>
-                          <FlaskConicalIcon className={test.isPending && test.variables === server.id ? 'animate-pulse' : undefined} />
-                        </Button>
-                      </TooltipTrigger>
-                      <TooltipContent>{t('mediaServers.test')}</TooltipContent>
-                    </Tooltip>
-                    <Tooltip>
-                      <TooltipTrigger asChild>
-                        <Button type="button" variant="ghost" size="icon" onClick={() => refresh.mutate(server.id)} disabled={refresh.isPending || !server.enabled} aria-label={t('mediaServers.refresh')}>
-                          <RefreshCwIcon className={refresh.isPending && refresh.variables === server.id ? 'animate-spin' : undefined} />
-                        </Button>
-                      </TooltipTrigger>
-                      <TooltipContent>{t('mediaServers.refresh')}</TooltipContent>
-                    </Tooltip>
-                    <Tooltip>
-                      <TooltipTrigger asChild>
-                        <Button type="button" variant="ghost" size="icon" onClick={() => setEditing(server)} aria-label={t('mediaServers.edit')}>
-                          <PencilIcon />
-                        </Button>
-                      </TooltipTrigger>
-                      <TooltipContent>{t('mediaServers.edit')}</TooltipContent>
-                    </Tooltip>
-                    <Tooltip>
-                      <TooltipTrigger asChild>
-                        <Button
-                          type="button"
-                          variant="ghost"
-                          size="icon"
-                          className="text-destructive hover:text-destructive"
-                          onClick={() => setPendingRemove(server)}
-                          aria-label={t('mediaServers.delete')}
-                        >
-                          <Trash2Icon />
-                        </Button>
-                      </TooltipTrigger>
-                      <TooltipContent>{t('mediaServers.delete')}</TooltipContent>
-                    </Tooltip>
+                    <IconAction label={t('mediaServers.test')} onClick={() => test.mutate(server.id)} disabled={test.isPending}>
+                      <FlaskConicalIcon className={test.isPending && test.variables === server.id ? 'animate-pulse' : undefined} />
+                    </IconAction>
+                    <IconAction label={t('mediaServers.refresh')} onClick={() => refresh.mutate(server.id)} disabled={refresh.isPending || !server.enabled}>
+                      <RefreshCwIcon className={refresh.isPending && refresh.variables === server.id ? 'animate-spin' : undefined} />
+                    </IconAction>
+                    <IconAction label={t('mediaServers.edit')} onClick={() => setEditing(server)}>
+                      <PencilIcon />
+                    </IconAction>
+                    <IconAction label={t('mediaServers.delete')} onClick={() => setPendingRemove(server)} destructive>
+                      <Trash2Icon />
+                    </IconAction>
                   </div>
                 </TableCell>
               </TableRow>

@@ -7,6 +7,7 @@ import { useTranslation } from 'react-i18next'
 import { formatTime } from '@/i18n'
 import { toast } from 'sonner'
 import { indexers, KEY_MASK, type Indexer, type IndexerImplementation, type IndexerRequest, type IndexerTestResult } from '@/api/client'
+import { IconAction } from '@/components/IconAction'
 import { ErrorAlert } from '@/components/ErrorAlert'
 import { ConfirmDialog } from '@/components/ConfirmDialog'
 import { Alert, AlertDescription } from '@/components/ui/alert'
@@ -176,44 +177,15 @@ export function IndexersSettingsPage() {
                 </TableCell>
                 <TableCell className="align-top">
                   <div className="flex items-center justify-end gap-1">
-                    <Tooltip>
-                      <TooltipTrigger asChild>
-                        <Button
-                          type="button"
-                          variant="ghost"
-                          size="icon"
-                          onClick={() => test.mutate(indexer.id)}
-                          disabled={test.isPending}
-                          aria-label={t('indexers.test')}
-                        >
-                          <FlaskConicalIcon className={test.isPending && test.variables === indexer.id ? 'animate-pulse' : undefined} />
-                        </Button>
-                      </TooltipTrigger>
-                      <TooltipContent>{t('indexers.test')}</TooltipContent>
-                    </Tooltip>
-                    <Tooltip>
-                      <TooltipTrigger asChild>
-                        <Button type="button" variant="ghost" size="icon" onClick={() => setEditing(indexer)} aria-label={t('indexers.edit')}>
-                          <PencilIcon />
-                        </Button>
-                      </TooltipTrigger>
-                      <TooltipContent>{t('indexers.edit')}</TooltipContent>
-                    </Tooltip>
-                    <Tooltip>
-                      <TooltipTrigger asChild>
-                        <Button
-                          type="button"
-                          variant="ghost"
-                          size="icon"
-                          className="text-destructive hover:text-destructive"
-                          onClick={() => setPendingRemove(indexer)}
-                          aria-label={t('indexers.delete')}
-                        >
-                          <Trash2Icon />
-                        </Button>
-                      </TooltipTrigger>
-                      <TooltipContent>{t('indexers.delete')}</TooltipContent>
-                    </Tooltip>
+                    <IconAction label={t('indexers.test')} onClick={() => test.mutate(indexer.id)} disabled={test.isPending}>
+                      <FlaskConicalIcon className={test.isPending && test.variables === indexer.id ? 'animate-pulse' : undefined} />
+                    </IconAction>
+                    <IconAction label={t('indexers.edit')} onClick={() => setEditing(indexer)}>
+                      <PencilIcon />
+                    </IconAction>
+                    <IconAction label={t('indexers.delete')} onClick={() => setPendingRemove(indexer)} destructive>
+                      <Trash2Icon />
+                    </IconAction>
                   </div>
                 </TableCell>
               </TableRow>

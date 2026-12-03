@@ -5,12 +5,12 @@ import { CopyIcon, FileSearchIcon, RefreshCwIcon } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 import type { MediaProbe } from '@/api/client'
+import { IconAction } from '@/components/IconAction'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Skeleton } from '@/components/ui/skeleton'
-import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { formatBytes, formatDateTime } from '@/i18n'
 import { formatBitrate, formatDuration, probeFormat, probeStreams, type ProbeStream, type ProbeStreamKind } from './probeStreams'
 import { errorMessage } from '@/lib/errorMessage'
@@ -24,14 +24,9 @@ const kinds: ProbeStreamKind[] = ['video', 'audio', 'subtitle', 'other']
 export function ProbeButton({ onClick, className, 'data-testid': testId }: { onClick: () => void; className?: string; 'data-testid'?: string }) {
   const { t } = useTranslation()
   return (
-    <Tooltip>
-      <TooltipTrigger asChild>
-        <Button type="button" size="icon" variant="ghost" className={cn('size-6', className)} onClick={onClick} aria-label={t('probe.open')} data-testid={testId}>
-          <FileSearchIcon />
-        </Button>
-      </TooltipTrigger>
-      <TooltipContent>{t('probe.open')}</TooltipContent>
-    </Tooltip>
+    <IconAction label={t('probe.open')} onClick={onClick} className={cn('size-6', className)} testId={testId}>
+      <FileSearchIcon />
+    </IconAction>
   )
 }
 

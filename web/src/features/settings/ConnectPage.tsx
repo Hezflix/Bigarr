@@ -5,6 +5,7 @@ import { CopyIcon, KeyRoundIcon, PlusIcon, ShieldCheckIcon, Trash2Icon } from 'l
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 import { apiKeys, slugify, system, type ApiKey, type ApiKeyCreated, type ApiKeyScope } from '@/api/client'
+import { IconAction } from '@/components/IconAction'
 import { ConfirmDialog } from '@/components/ConfirmDialog'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import {
@@ -224,24 +225,14 @@ export function ConnectPage() {
                     <TableCell>
                       <div className="flex justify-end">
                         {!key.revokedAt && (
-                          <Tooltip>
-                            <TooltipTrigger asChild>
-                              <Button type="button" variant="ghost" size="icon" onClick={() => setPendingScope({ key, scope: keyScope })} aria-label={t('connect.changeScope')} data-testid={`scope-${key.id}`}>
-                                <ShieldCheckIcon />
-                              </Button>
-                            </TooltipTrigger>
-                            <TooltipContent>{t('connect.changeScope')}</TooltipContent>
-                          </Tooltip>
+                          <IconAction label={t('connect.changeScope')} onClick={() => setPendingScope({ key, scope: keyScope })} testId={`scope-${key.id}`}>
+                            <ShieldCheckIcon />
+                          </IconAction>
                         )}
                         {!key.revokedAt && (
-                          <Tooltip>
-                            <TooltipTrigger asChild>
-                              <Button type="button" variant="ghost" size="icon" onClick={() => setPendingRevoke(key)} aria-label={t('connect.revoke')} data-testid={`revoke-${key.id}`}>
-                                <Trash2Icon />
-                              </Button>
-                            </TooltipTrigger>
-                            <TooltipContent>{t('connect.revoke')}</TooltipContent>
-                          </Tooltip>
+                          <IconAction label={t('connect.revoke')} onClick={() => setPendingRevoke(key)} testId={`revoke-${key.id}`}>
+                            <Trash2Icon />
+                          </IconAction>
                         )}
                       </div>
                     </TableCell>

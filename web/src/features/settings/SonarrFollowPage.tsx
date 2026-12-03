@@ -13,6 +13,7 @@ import {
   type FollowedSonarrTest,
   type SonarrImportPreview,
 } from '@/api/client'
+import { IconAction } from '@/components/IconAction'
 import { ErrorAlert } from '@/components/ErrorAlert'
 import { ConfirmDialog } from '@/components/ConfirmDialog'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
@@ -22,7 +23,6 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
-import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useSonarrLabels } from '@/features/settings/ImportSonarrPage'
 import { mappingComplete, ProfileMappingTable, RootFolderMappingTable, slugPattern, sonarrMappingPreview, suggestedMapping } from '@/features/settings/RadarrMapping'
 import { Toggle } from '@/components/Toggle'
@@ -180,45 +180,18 @@ export function SonarrFollowPage() {
                   </TableCell>
                   <TableCell className="align-top">
                     <div className="flex items-center justify-end gap-1">
-                      <Tooltip>
-                        <TooltipTrigger asChild>
-                          <Button type="button" variant="ghost" size="icon" onClick={() => sync.mutate(sonarr.id)} disabled={sync.isPending} aria-label={t('sonarrFollow.sync')}>
-                            <RefreshCwIcon className={sync.isPending && sync.variables === sonarr.id ? 'animate-spin' : undefined} />
-                          </Button>
-                        </TooltipTrigger>
-                        <TooltipContent>{t('sonarrFollow.sync')}</TooltipContent>
-                      </Tooltip>
-                      <Tooltip>
-                        <TooltipTrigger asChild>
-                          <Button type="button" variant="ghost" size="icon" onClick={() => test.mutate(sonarr.id)} disabled={test.isPending} aria-label={t('sonarrFollow.test')}>
-                            <FlaskConicalIcon className={test.isPending && test.variables === sonarr.id ? 'animate-pulse' : undefined} />
-                          </Button>
-                        </TooltipTrigger>
-                        <TooltipContent>{t('sonarrFollow.test')}</TooltipContent>
-                      </Tooltip>
-                      <Tooltip>
-                        <TooltipTrigger asChild>
-                          <Button type="button" variant="ghost" size="icon" onClick={() => setEditing(sonarr)} aria-label={t('sonarrFollow.edit')}>
-                            <PencilIcon />
-                          </Button>
-                        </TooltipTrigger>
-                        <TooltipContent>{t('sonarrFollow.edit')}</TooltipContent>
-                      </Tooltip>
-                      <Tooltip>
-                        <TooltipTrigger asChild>
-                          <Button
-                            type="button"
-                            variant="ghost"
-                            size="icon"
-                            className="text-destructive hover:text-destructive"
-                            onClick={() => setPendingRemove(sonarr)}
-                            aria-label={t('sonarrFollow.delete')}
-                          >
-                            <Trash2Icon />
-                          </Button>
-                        </TooltipTrigger>
-                        <TooltipContent>{t('sonarrFollow.delete')}</TooltipContent>
-                      </Tooltip>
+                      <IconAction label={t('sonarrFollow.sync')} onClick={() => sync.mutate(sonarr.id)} disabled={sync.isPending}>
+                        <RefreshCwIcon className={sync.isPending && sync.variables === sonarr.id ? 'animate-spin' : undefined} />
+                      </IconAction>
+                      <IconAction label={t('sonarrFollow.test')} onClick={() => test.mutate(sonarr.id)} disabled={test.isPending}>
+                        <FlaskConicalIcon className={test.isPending && test.variables === sonarr.id ? 'animate-pulse' : undefined} />
+                      </IconAction>
+                      <IconAction label={t('sonarrFollow.edit')} onClick={() => setEditing(sonarr)}>
+                        <PencilIcon />
+                      </IconAction>
+                      <IconAction label={t('sonarrFollow.delete')} onClick={() => setPendingRemove(sonarr)} destructive>
+                        <Trash2Icon />
+                      </IconAction>
                     </div>
                   </TableCell>
                 </TableRow>
