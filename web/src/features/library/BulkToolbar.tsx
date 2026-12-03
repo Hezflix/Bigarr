@@ -23,9 +23,8 @@ import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { BulkDeleteDialog } from './BulkDeleteDialog'
 import type { BulkReport } from './BulkResults'
-import { targetVersions, type VersionName } from './libraryView'
+import { targetVersions, type LibraryItem, type VersionName } from './core'
 import { toastError } from '@/lib/toastError'
-
 
 type Props = {
   library: MovieSummary[]
@@ -52,13 +51,8 @@ export function BulkToolbar({ library, shown, filtered, selected, onSelect, onDe
   const [target, setTarget] = useState<VersionSelector>('default')
   const [deleting, setDeleting] = useState(false)
 
-  const selectedMovies = useMemo(() => library.filter((m) => selected.has(m.id)), [library, selected])
-  const ids = useMemo(() => selectedMovies.map((m) => m.id), [selectedMovies])
-  const covered = useMemo(() => selectedMovies.filter((m) => targetVersions(m, target).length > 0).length, [selectedMovies, target])
-  const count = selectedMovies.length
-  const targetName = target.slice('version:'.length)
-  // "the default version", "every version", "the 4k version": the target inside a sentence.
-  const targetPhrase = target === 'default' || target === 'all' ? t(`bulk.inline.${target}`) : t('bulk.inline.version', { name: targetName })
+  const targetPhrase = useTargetPhrase(target)
+  const { ids, count, covered } = useBulkSelection(library, selected, target)
 
   const invalidate = () => {
     void queryClient.invalidateQueries({ queryKey: ['movies'] })
@@ -107,91 +101,140 @@ export function BulkToolbar({ library, shown, filtered, selected, onSelect, onDe
       onTarget={setTarget}
       uncovered={count - covered}
     >
-      <div className="flex flex-wrap items-center gap-2">
-        <Button
-          type="button"
-          variant="outline"
-          size="sm"
-          disabled={disabled}
-          onClick={() => update.mutate({ body: { monitored: true }, action: t('bulk.actions.monitor', { target: targetPhrase }) })}
-          data-testid="bulk-monitor"
-        >
-          <EyeIcon />
-          {t('bulk.monitor')}
-        </Button>
-        <Button
-          type="button"
-          variant="outline"
-          size="sm"
-          disabled={disabled}
-          onClick={() => update.mutate({ body: { monitored: false }, action: t('bulk.actions.unmonitor', { target: targetPhrase }) })}
-          data-testid="bulk-unmonitor"
-        >
-          <EyeOffIcon />
-          {t('bulk.unmonitor')}
-        </Button>
-
-        <DropdownMenu>
-          <DropdownMenuTrigger asChild>
-            <Button type="button" variant="outline" size="sm" disabled={disabled} data-testid="bulk-profile">
-              {t('bulk.profile')}
-              <ChevronDownIcon />
-            </Button>
-          </DropdownMenuTrigger>
-          <DropdownMenuContent align="start">
-            {profiles.map((profile) => (
-              <DropdownMenuItem
-                key={profile.id}
-                onSelect={() => update.mutate({ body: { qualityProfileId: profile.id }, action: t('bulk.actions.profile', { target: targetPhrase, name: profile.name }) })}
-                data-testid={`bulk-profile-${profile.id}`}
-              >
-                {profile.name}
-              </DropdownMenuItem>
-            ))}
-          </DropdownMenuContent>
-        </DropdownMenu>
-
-        <DropdownMenu>
-          <DropdownMenuTrigger asChild>
-            <Button type="button" variant="outline" size="sm" disabled={disabled} data-testid="bulk-availability">
-              {t('bulk.availability')}
-              <ChevronDownIcon />
-            </Button>
-          </DropdownMenuTrigger>
-          <DropdownMenuContent align="start">
-            {minimumAvailabilities.map((value) => (
-              <DropdownMenuItem
-                key={value}
-                onSelect={() =>
-                  update.mutate({ body: { minimumAvailability: value }, action: t('bulk.actions.availability', { target: targetPhrase, value: t(`availability.${value}`) }) })
-                }
-                data-testid={`bulk-availability-${value}`}
-              >
-                {t(`availability.${value}`)}
-              </DropdownMenuItem>
-            ))}
-          </DropdownMenuContent>
-        </DropdownMenu>
-
-        <TagsPopover
-          tags={tags}
-          disabled={disabled}
-          onApply={(mode, tagIds) => update.mutate({ body: { tagIds, applyTags: mode }, action: t('bulk.actions.tags', { target: targetPhrase, mode: t(`bulk.tagsMode.${mode}`) }) })}
-        />
-
-        <Button type="button" variant="outline" size="sm" disabled={disabled} onClick={() => search.mutate()} data-testid="bulk-search">
-          <SearchIcon className={search.isPending ? 'animate-pulse' : undefined} />
-          {t('bulk.search')}
-        </Button>
-
-        <Button type="button" variant="destructive" size="sm" className="ml-auto" disabled={disabled} onClick={() => setDeleting(true)} data-testid="bulk-delete">
-          <Trash2Icon />
-          {t('bulk.delete.button')}
-        </Button>
-      </div>
+      <BulkActions
+        disabled={disabled}
+        profiles={profiles}
+        tags={tags}
+        targetPhrase={targetPhrase}
+        onUpdate={(body, action) => update.mutate({ body, action })}
+        onDelete={() => setDeleting(true)}
+        menus={
+          <BulkMenu
+            label={t('bulk.availability')}
+            testId="bulk-availability"
+            disabled={disabled}
+            items={minimumAvailabilities.map((value) => ({
+              key: value,
+              label: t(`availability.${value}`),
+              onSelect: () =>
+                update.mutate({ body: { minimumAvailability: value }, action: t('bulk.actions.availability', { target: targetPhrase, value: t(`availability.${value}`) }) }),
+            }))}
+          />
+        }
+        beforeDelete={
+          <Button type="button" variant="outline" size="sm" disabled={disabled} onClick={() => search.mutate()} data-testid="bulk-search">
+            <SearchIcon className={search.isPending ? 'animate-pulse' : undefined} />
+            {t('bulk.search')}
+          </Button>
+        }
+      />
 
       <BulkDeleteDialog open={deleting} onOpenChange={setDeleting} movieIds={ids} target={target} targetPhrase={targetPhrase} onDeleted={onDeleted} />
     </BulkBar>
+  )
+}
+
+/** The selected items of the library, and how many of them have the target version. */
+export function useBulkSelection<T extends LibraryItem>(library: T[], selected: ReadonlySet<number>, target: VersionSelector) {
+  const selectedItems = useMemo(() => library.filter((item) => selected.has(item.id)), [library, selected])
+  const ids = useMemo(() => selectedItems.map((item) => item.id), [selectedItems])
+  const covered = useMemo(() => selectedItems.filter((item) => targetVersions(item, target).length > 0).length, [selectedItems, target])
+  return { ids, count: selectedItems.length, covered }
+}
+
+/** The update fields every bulk bar offers, films and series alike. */
+export type CommonBulkUpdate = { monitored: boolean } | { qualityProfileId: number } | { tagIds: number[]; applyTags: TagsMode }
+
+type ActionsProps = {
+  disabled: boolean
+  profiles: QualityProfile[]
+  tags: Tag[]
+  targetPhrase: string
+  onUpdate: (body: CommonBulkUpdate, action: string) => void
+  onDelete: () => void
+  /** The kind's own menus, after the quality profile. */
+  menus: ReactNode
+  /** The kind's own buttons, between the tags and delete. */
+  beforeDelete?: ReactNode
+}
+
+/** The actions row of a bulk bar: monitor, unmonitor, quality profile, the kind's own menus, tags, then delete. */
+export function BulkActions({ disabled, profiles, tags, targetPhrase, onUpdate, onDelete, menus, beforeDelete }: ActionsProps) {
+  const { t } = useTranslation()
+  return (
+    <div className="flex flex-wrap items-center gap-2">
+      <Button
+        type="button"
+        variant="outline"
+        size="sm"
+        disabled={disabled}
+        onClick={() => onUpdate({ monitored: true }, t('bulk.actions.monitor', { target: targetPhrase }))}
+        data-testid="bulk-monitor"
+      >
+        <EyeIcon />
+        {t('bulk.monitor')}
+      </Button>
+      <Button
+        type="button"
+        variant="outline"
+        size="sm"
+        disabled={disabled}
+        onClick={() => onUpdate({ monitored: false }, t('bulk.actions.unmonitor', { target: targetPhrase }))}
+        data-testid="bulk-unmonitor"
+      >
+        <EyeOffIcon />
+        {t('bulk.unmonitor')}
+      </Button>
+
+      <BulkMenu
+        label={t('bulk.profile')}
+        testId="bulk-profile"
+        disabled={disabled}
+        items={profiles.map((profile) => ({
+          key: profile.id,
+          label: profile.name,
+          onSelect: () => onUpdate({ qualityProfileId: profile.id }, t('bulk.actions.profile', { target: targetPhrase, name: profile.name })),
+        }))}
+      />
+
+      {menus}
+
+      <TagsPopover
+        tags={tags}
+        disabled={disabled}
+        onApply={(mode, tagIds) => onUpdate({ tagIds, applyTags: mode }, t('bulk.actions.tags', { target: targetPhrase, mode: t(`bulk.tagsMode.${mode}`) }))}
+      />
+
+      {beforeDelete}
+
+      <Button type="button" variant="destructive" size="sm" className="ml-auto" disabled={disabled} onClick={onDelete} data-testid="bulk-delete">
+        <Trash2Icon />
+        {t('bulk.delete.button')}
+      </Button>
+    </div>
+  )
+}
+
+type MenuItem = { key: string | number; label: string; onSelect: () => void }
+
+/** A dropdown of a bulk bar; each item's test id is the menu's followed by the item's key. */
+export function BulkMenu({ label, testId, disabled, items }: { label: string; testId: string; disabled: boolean; items: MenuItem[] }) {
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <Button type="button" variant="outline" size="sm" disabled={disabled} data-testid={testId}>
+          {label}
+          <ChevronDownIcon />
+        </Button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="start">
+        {items.map((item) => (
+          <DropdownMenuItem key={item.key} onSelect={item.onSelect} data-testid={`${testId}-${item.key}`}>
+            {item.label}
+          </DropdownMenuItem>
+        ))}
+      </DropdownMenuContent>
+    </DropdownMenu>
   )
 }
 

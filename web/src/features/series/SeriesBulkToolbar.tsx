@@ -1,6 +1,5 @@
-import { useMemo, useState } from 'react'
+import { useState } from 'react'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
-import { ChevronDownIcon, EyeIcon, EyeOffIcon, Trash2Icon } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import {
   series as seriesApi,
@@ -12,12 +11,10 @@ import {
   type Tag,
   type VersionSelector,
 } from '@/api/client'
-import { Button } from '@/components/ui/button'
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { BulkDeleteDialog } from '@/features/library/BulkDeleteDialog'
 import type { BulkReport } from '@/features/library/BulkResults'
-import { BulkBar, TagsPopover, useTargetPhrase } from '@/features/library/BulkToolbar'
-import { targetVersions, type VersionName } from '@/features/library/core'
+import { BulkActions, BulkBar, BulkMenu, useBulkSelection, useTargetPhrase } from '@/features/library/BulkToolbar'
+import type { VersionName } from '@/features/library/core'
 import type { SeriesRow } from './seriesView'
 import { toastError } from '@/lib/toastError'
 
@@ -49,10 +46,7 @@ export function SeriesBulkToolbar({ library, shown, filtered, selected, onSelect
   const [deleting, setDeleting] = useState(false)
   const targetPhrase = useTargetPhrase(target)
 
-  const selectedSeries = useMemo(() => library.filter((s) => selected.has(s.id)), [library, selected])
-  const ids = useMemo(() => selectedSeries.map((s) => s.id), [selectedSeries])
-  const covered = useMemo(() => selectedSeries.filter((s) => targetVersions(s, target).length > 0).length, [selectedSeries, target])
-  const count = selectedSeries.length
+  const { ids, count, covered } = useBulkSelection(library, selected, target)
 
   const invalidate = () => {
     void queryClient.invalidateQueries({ queryKey: ['series'] })
@@ -91,106 +85,42 @@ export function SeriesBulkToolbar({ library, shown, filtered, selected, onSelect
       onTarget={setTarget}
       uncovered={count - covered}
     >
-      <div className="flex flex-wrap items-center gap-2">
-        <Button
-          type="button"
-          variant="outline"
-          size="sm"
-          disabled={disabled}
-          onClick={() => update.mutate({ body: { monitored: true }, action: t('bulk.actions.monitor', { target: targetPhrase }) })}
-          data-testid="bulk-monitor"
-        >
-          <EyeIcon />
-          {t('bulk.monitor')}
-        </Button>
-        <Button
-          type="button"
-          variant="outline"
-          size="sm"
-          disabled={disabled}
-          onClick={() => update.mutate({ body: { monitored: false }, action: t('bulk.actions.unmonitor', { target: targetPhrase }) })}
-          data-testid="bulk-unmonitor"
-        >
-          <EyeOffIcon />
-          {t('bulk.unmonitor')}
-        </Button>
-
-        <DropdownMenu>
-          <DropdownMenuTrigger asChild>
-            <Button type="button" variant="outline" size="sm" disabled={disabled} data-testid="bulk-profile">
-              {t('bulk.profile')}
-              <ChevronDownIcon />
-            </Button>
-          </DropdownMenuTrigger>
-          <DropdownMenuContent align="start">
-            {profiles.map((profile) => (
-              <DropdownMenuItem
-                key={profile.id}
-                onSelect={() => update.mutate({ body: { qualityProfileId: profile.id }, action: t('bulk.actions.profile', { target: targetPhrase, name: profile.name }) })}
-                data-testid={`bulk-profile-${profile.id}`}
-              >
-                {profile.name}
-              </DropdownMenuItem>
-            ))}
-          </DropdownMenuContent>
-        </DropdownMenu>
-
-        <DropdownMenu>
-          <DropdownMenuTrigger asChild>
-            <Button type="button" variant="outline" size="sm" disabled={disabled} data-testid="bulk-new-seasons">
-              {t('seriesLibrary.bulk.newSeasons')}
-              <ChevronDownIcon />
-            </Button>
-          </DropdownMenuTrigger>
-          <DropdownMenuContent align="start">
-            {newItemOptions.map((value) => (
-              <DropdownMenuItem
-                key={value}
-                onSelect={() =>
+      <BulkActions
+        disabled={disabled}
+        profiles={profiles}
+        tags={tags}
+        targetPhrase={targetPhrase}
+        onUpdate={(body, action) => update.mutate({ body, action })}
+        onDelete={() => setDeleting(true)}
+        menus={
+          <>
+            <BulkMenu
+              label={t('seriesLibrary.bulk.newSeasons')}
+              testId="bulk-new-seasons"
+              disabled={disabled}
+              items={newItemOptions.map((value) => ({
+                key: value,
+                label: t(`seriesLibrary.newSeasons.${value}`),
+                onSelect: () =>
                   update.mutate({
                     body: { monitorNewItems: value },
                     action: t('seriesLibrary.bulk.actions.newSeasons', { target: targetPhrase, value: t(`seriesLibrary.newSeasons.${value}`) }),
-                  })
-                }
-                data-testid={`bulk-new-seasons-${value}`}
-              >
-                {t(`seriesLibrary.newSeasons.${value}`)}
-              </DropdownMenuItem>
-            ))}
-          </DropdownMenuContent>
-        </DropdownMenu>
-
-        <DropdownMenu>
-          <DropdownMenuTrigger asChild>
-            <Button type="button" variant="outline" size="sm" disabled={disabled} data-testid="bulk-series-type">
-              {t('seriesLibrary.bulk.seriesType')}
-              <ChevronDownIcon />
-            </Button>
-          </DropdownMenuTrigger>
-          <DropdownMenuContent align="start">
-            {seriesTypes.map((value) => (
-              <DropdownMenuItem
-                key={value}
-                onSelect={() => update.mutate({ body: { seriesType: value }, action: t('seriesLibrary.bulk.actions.seriesType', { value: t(`seriesType.${value}`), count }) })}
-                data-testid={`bulk-series-type-${value}`}
-              >
-                {t(`seriesType.${value}`)}
-              </DropdownMenuItem>
-            ))}
-          </DropdownMenuContent>
-        </DropdownMenu>
-
-        <TagsPopover
-          tags={tags}
-          disabled={disabled}
-          onApply={(mode, tagIds) => update.mutate({ body: { tagIds, applyTags: mode }, action: t('bulk.actions.tags', { target: targetPhrase, mode: t(`bulk.tagsMode.${mode}`) }) })}
-        />
-
-        <Button type="button" variant="destructive" size="sm" className="ml-auto" disabled={disabled} onClick={() => setDeleting(true)} data-testid="bulk-delete">
-          <Trash2Icon />
-          {t('bulk.delete.button')}
-        </Button>
-      </div>
+                  }),
+              }))}
+            />
+            <BulkMenu
+              label={t('seriesLibrary.bulk.seriesType')}
+              testId="bulk-series-type"
+              disabled={disabled}
+              items={seriesTypes.map((value) => ({
+                key: value,
+                label: t(`seriesType.${value}`),
+                onSelect: () => update.mutate({ body: { seriesType: value }, action: t('seriesLibrary.bulk.actions.seriesType', { value: t(`seriesType.${value}`), count }) }),
+              }))}
+            />
+          </>
+        }
+      />
 
       <BulkDeleteDialog
         open={deleting}
