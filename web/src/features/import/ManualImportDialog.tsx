@@ -1,8 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useQuery } from '@tanstack/react-query'
 import { cn } from 'cn'
 import { useTranslation } from 'react-i18next'
-import { toast } from 'sonner'
 import { TableFrame } from '@/components/TableFrame'
 import { manualImport, movies, type ManualImportFile, type ManualImportItem, type ManualImportResult } from '@/api/client'
 import { Badge } from '@/components/ui/badge'
@@ -11,10 +10,9 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { TitlePicker } from '@/features/import/TitlePicker'
 import { VersionSelect } from '@/features/import/VersionSelect'
-import { ImportFileCell, ImportFooter, ImportListingState, ImportPathForm, ImportQualityCell, ImportReleaseGroupCell, type TransferChoice, useBottomHold, useImportProgress } from '@/features/import/manualImportParts'
+import { ImportFileCell, ImportFooter, ImportListingState, ImportPathForm, ImportQualityCell, ImportReleaseGroupCell, type TransferChoice, useImportListing, useImportRun } from '@/features/import/manualImportParts'
 import { ReasonList } from '@/features/search/ReasonsDisplay'
 import { approvedStyle } from '@/features/search/releaseTable'
-import { toastError } from '@/lib/toastError'
 
 
 /** `extras`: paths of the listed extra files the user keeps (all of them at first). */
@@ -27,26 +25,11 @@ type Selection = { selected: boolean; movieId: number | null; versionId: number 
  */
 export function ManualImportDialog({ grabId, path: initialPath, movieId: forMovieId, title, onClose }: { grabId?: number; path?: string; movieId?: number; title?: string; onClose: () => void }) {
   const { t } = useTranslation()
-  const queryClient = useQueryClient()
-  const [path, setPath] = useState(initialPath ?? '')
-  const [loadedPath, setLoadedPath] = useState<string | null>(initialPath ?? null)
-  // Each Load lists the folder again, the same path included: after an import its files have moved or been replaced.
-  const [loads, setLoads] = useState(0)
-  const load = (p: string) => {
-    setLoadedPath(p)
-    setLoads((n) => n + 1)
-  }
+  const { path, setPath, load, listing } = useImportListing({ key: 'manualImport', grabId, initialPath, list: manualImport.list })
   const [selections, setSelections] = useState<Record<string, Selection>>({})
   const [mode, setMode] = useState<TransferChoice>('default')
   const [results, setResults] = useState<ManualImportResult[] | null>(null)
 
-  const listing = useQuery({
-    queryKey: ['manualImport', grabId ?? null, grabId ? null : loadedPath, loads],
-    queryFn: () => manualImport.list(grabId ? { grabId } : { path: loadedPath ?? '' }),
-    enabled: !!grabId || !!loadedPath,
-    retry: false,
-    staleTime: Number.POSITIVE_INFINITY,
-  })
   const library = useQuery({ queryKey: ['movies'], queryFn: movies.list })
 
   // Bigarr's guesses seed the form once per listing, the page's film filling in where it found none; the user's changes then win.
@@ -84,27 +67,14 @@ export function ManualImportDialog({ grabId, path: initialPath, movieId: forMovi
   const items: ManualImportItem[] = Object.entries(selections).flatMap(([filePath, s]) =>
     !s.selected || s.versionId === null ? [] : [{ path: filePath, versionId: s.versionId, qualityId: s.qualityId, grabId: grabId ?? null, extraPaths: s.extras, releaseGroup: s.releaseGroup }])
 
-  const counter = useImportProgress()
-  const bottom = useBottomHold(results)
-  const run = useMutation({
-    mutationFn: () => manualImport.import(items, mode === 'default' ? null : mode, counter.begin(items.length)),
-    onSuccess: async (outcome) => {
-      bottom.hold()
-      setResults(outcome)
-      const ok = outcome.filter((r) => r.imported).length
-      counter.finish(ok)
-      if (ok > 0) toast.success(t('manualImport.importCount', { count: ok }))
-      for (const r of outcome.filter((r) => !r.imported)) toast.error(t('manualImport.failed', { reason: r.reason }))
-      await queryClient.invalidateQueries({ queryKey: ['queue'] })
-      await queryClient.invalidateQueries({ queryKey: ['movies'] })
-      await queryClient.invalidateQueries({ queryKey: ['movie'] })
-      await queryClient.invalidateQueries({ queryKey: ['unmapped'] })
-      await queryClient.invalidateQueries({ queryKey: ['rootFolders'] })
-    },
-    onError: (e) => {
-      counter.end()
-      toastError(e, t('manualImport.importFailed'))
-    },
+  const { run, counter, bottom } = useImportRun({
+    items,
+    mode,
+    importFn: manualImport.import,
+    results,
+    setResults,
+    successKey: 'manualImport.importCount',
+    invalidate: ['queue', 'movies', 'movie', 'unmapped', 'rootFolders'],
   })
 
   const update = (filePath: string, patch: Partial<Selection>) => setSelections((s) => ({ ...s, [filePath]: { ...s[filePath], ...patch } }))

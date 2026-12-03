@@ -1,9 +1,8 @@
 import { useEffect, useMemo, useRef, useState, type MouseEvent } from 'react'
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { cn } from 'cn'
 import { ChevronDownIcon, XIcon } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
-import { toast } from 'sonner'
 import {
   series as seriesApi,
   seriesFiles,
@@ -26,9 +25,8 @@ import { mostCommon, moveToSeason, range, sharedSeries } from '@/features/import
 import { TitlePicker } from '@/features/import/TitlePicker'
 import { titleFromFileName } from '@/features/import/titleGuess'
 import { VersionSelect } from '@/features/import/VersionSelect'
-import { ImportFileCell, ImportFooter, ImportListingState, ImportPathForm, ImportQualityCell, ImportReleaseGroupCell, type TransferChoice, useBottomHold, useImportProgress } from '@/features/import/manualImportParts'
+import { ImportFileCell, ImportFooter, ImportListingState, ImportPathForm, ImportQualityCell, ImportReleaseGroupCell, type TransferChoice, useImportListing, useImportRun } from '@/features/import/manualImportParts'
 import { ReasonList } from '@/features/search/ReasonsDisplay'
-import { toastError } from '@/lib/toastError'
 
 /** `selected`: the row is ticked; it is imported once it also has a version and episodes. */
 type Selection = { selected: boolean; seriesId: number | null; versionId: number | null; episodeIds: number[]; qualityId: number; extras: string[]; releaseGroup: string | null }
@@ -50,14 +48,13 @@ const defaultVersion = (show: SeriesSummary | undefined) => show?.versions.find(
 export function SeriesManualImportDialog({ grabId, path: initialPath, seriesId, title, onClose }: { grabId?: number; path?: string; seriesId?: number; title?: string; onClose: () => void }) {
   const { t } = useTranslation()
   const queryClient = useQueryClient()
-  const [path, setPath] = useState(initialPath ?? '')
-  const [loadedPath, setLoadedPath] = useState<string | null>(initialPath ?? null)
-  // Each Load lists the folder again, the same path included: after an import its files have moved or been replaced.
-  const [loads, setLoads] = useState(0)
-  const load = (p: string) => {
-    setLoadedPath(p)
-    setLoads((n) => n + 1)
-  }
+  const { path, setPath, load, listing } = useImportListing({
+    key: 'seriesManualImport',
+    scope: [seriesId ?? null],
+    grabId,
+    initialPath,
+    list: (source) => seriesFiles.list('grabId' in source ? source : { ...source, seriesId }),
+  })
   const [selections, setSelections] = useState<Record<string, Selection>>({})
   const [batch, setBatch] = useState<Batch>({ seriesId: null, versionId: null })
   // Rows whose series or version the user opened ("other…") while still equal to the bar's.
@@ -66,13 +63,6 @@ export function SeriesManualImportDialog({ grabId, path: initialPath, seriesId, 
   const [results, setResults] = useState<SeriesManualImportResult[] | null>(null)
   const lastTicked = useRef<string | null>(null)
 
-  const listing = useQuery({
-    queryKey: ['seriesManualImport', grabId ?? null, grabId ? null : loadedPath, seriesId ?? null, loads],
-    queryFn: () => seriesFiles.list(grabId ? { grabId } : { path: loadedPath ?? '', seriesId }),
-    enabled: !!grabId || !!loadedPath,
-    retry: false,
-    staleTime: Number.POSITIVE_INFINITY,
-  })
   const library = useQuery({ queryKey: ['series'], queryFn: seriesApi.list })
   const sortedSeries = useMemo(() => [...(library.data ?? [])].sort((a, b) => a.sortTitle.localeCompare(b.sortTitle)), [library.data])
 
@@ -124,26 +114,14 @@ export function SeriesManualImportDialog({ grabId, path: initialPath, seriesId, 
       : [{ path: filePath, versionId: s.versionId, episodeIds: s.episodeIds, qualityId: s.qualityId, grabId: grabId ?? null, extraPaths: s.extras, releaseGroup: s.releaseGroup }],
   )
 
-  const counter = useImportProgress()
-  const bottom = useBottomHold(results)
-  const run = useMutation({
-    mutationFn: () => seriesFiles.import(items, mode === 'default' ? null : mode, counter.begin(items.length)),
-    onSuccess: async (outcome) => {
-      bottom.hold()
-      setResults(outcome)
-      const ok = outcome.filter((r) => r.imported).length
-      counter.finish(ok)
-      if (ok > 0) toast.success(t('seriesImport.importedCount', { count: ok }))
-      for (const r of outcome.filter((r) => !r.imported)) toast.error(t('manualImport.failed', { reason: r.reason }))
-      await queryClient.invalidateQueries({ queryKey: ['queue'] })
-      await queryClient.invalidateQueries({ queryKey: ['series'] })
-      await queryClient.invalidateQueries({ queryKey: ['seriesFiles'] })
-      await queryClient.invalidateQueries({ queryKey: ['episodes'] })
-    },
-    onError: (e) => {
-      counter.end()
-      toastError(e, t('manualImport.importFailed'))
-    },
+  const { run, counter, bottom } = useImportRun({
+    items,
+    mode,
+    importFn: seriesFiles.import,
+    results,
+    setResults,
+    successKey: 'seriesImport.importedCount',
+    invalidate: ['queue', 'series', 'seriesFiles', 'episodes'],
   })
 
   const update = (filePath: string, patch: Partial<Selection>) => setSelections((s) => ({ ...s, [filePath]: { ...s[filePath], ...patch } }))

@@ -1,8 +1,9 @@
 import { type FormEvent, type ReactNode, useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { useQuery } from '@tanstack/react-query'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { cn } from 'cn'
 import { CheckIcon, Loader2Icon } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
+import { toast } from 'sonner'
 import { ErrorAlert } from '@/components/ErrorAlert'
 import { PathPicker } from '@/components/PathPicker'
 import { QualitySelect } from '@/components/QualitySelect'
@@ -19,10 +20,78 @@ import { TableCell } from '@/components/ui/table'
 import { extraSummary } from '@/features/import/extraFiles'
 import { isApplePlatform, isImportShortcut, isPathShortcut } from '@/features/palette/keys'
 import { formatBytes } from '@/i18n'
+import { toastError } from '@/lib/toastError'
 
 /** What the film and series manual imports share: everything about the file itself, nothing about what it is matched to. */
 
 export type TransferChoice = 'default' | TransferMode
+
+/**
+ * The listing a manual import shows: the path typed, the path listed and the files under it, or the files behind the
+ * queued download `grabId`. `scope` goes into the query key before the load count (the series import's `seriesId`).
+ */
+export function useImportListing<T>({ key, scope = [], grabId, initialPath, list }: { key: string; scope?: unknown[]; grabId?: number; initialPath?: string; list: (source: { grabId: number } | { path: string }) => Promise<T> }) {
+  const [path, setPath] = useState(initialPath ?? '')
+  const [loadedPath, setLoadedPath] = useState<string | null>(initialPath ?? null)
+  // Each Load lists the folder again, the same path included: after an import its files have moved or been replaced.
+  const [loads, setLoads] = useState(0)
+  const load = (p: string) => {
+    setLoadedPath(p)
+    setLoads((n) => n + 1)
+  }
+  const listing = useQuery({
+    queryKey: [key, grabId ?? null, grabId ? null : loadedPath, ...scope, loads],
+    queryFn: () => list(grabId ? { grabId } : { path: loadedPath ?? '' }),
+    enabled: !!grabId || !!loadedPath,
+    retry: false,
+    staleTime: Number.POSITIVE_INFINITY,
+  })
+  return { path, setPath, load, listing }
+}
+
+/**
+ * The import itself: sends the ticked `items` with the counter running, keeps the scroller at its bottom as the
+ * results land, toasts how many went in (`successKey`) and each failure, then refreshes each of `invalidate` in turn.
+ */
+export function useImportRun<I, R extends { imported: boolean; reason?: string | null }>({
+  items,
+  mode,
+  importFn,
+  results,
+  setResults,
+  successKey,
+  invalidate,
+}: {
+  items: I[]
+  mode: TransferChoice
+  importFn: (items: I[], transferMode: TransferMode | null, progressId: string) => Promise<R[]>
+  results: R[] | null
+  setResults: (results: R[]) => void
+  successKey: 'manualImport.importCount' | 'seriesImport.importedCount'
+  invalidate: string[]
+}) {
+  const { t } = useTranslation()
+  const queryClient = useQueryClient()
+  const counter = useImportProgress()
+  const bottom = useBottomHold(results)
+  const run = useMutation({
+    mutationFn: () => importFn(items, mode === 'default' ? null : mode, counter.begin(items.length)),
+    onSuccess: async (outcome) => {
+      bottom.hold()
+      setResults(outcome)
+      const ok = outcome.filter((r) => r.imported).length
+      counter.finish(ok)
+      if (ok > 0) toast.success(t(successKey, { count: ok }))
+      for (const r of outcome.filter((r) => !r.imported)) toast.error(t('manualImport.failed', { reason: r.reason }))
+      for (const queryKey of invalidate) await queryClient.invalidateQueries({ queryKey: [queryKey] })
+    },
+    onError: (e) => {
+      counter.end()
+      toastError(e, t('manualImport.importFailed'))
+    },
+  })
+  return { run, counter, bottom }
+}
 
 
 /** The path to list, for an import that does not start from a queued download. */
