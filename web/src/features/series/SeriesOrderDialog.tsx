@@ -16,6 +16,7 @@ import {
   type OrderPreview,
   type Series,
 } from '@/api/client'
+import { TableFrame } from '@/components/TableFrame'
 import { ErrorAlert } from '@/components/ErrorAlert'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
@@ -189,7 +190,7 @@ function PreviewBody({ preview: p, understood, onUnderstood }: { preview: OrderP
       )}
 
       {files.length > 0 && (
-        <div className="overflow-x-auto rounded-lg border">
+        <TableFrame>
           <Table>
             <TableHeader>
               <TableRow>
@@ -221,7 +222,7 @@ function PreviewBody({ preview: p, understood, onUnderstood }: { preview: OrderP
               ))}
             </TableBody>
           </Table>
-        </div>
+        </TableFrame>
       )}
 
       {p.episodeChanges.length > 0 && (

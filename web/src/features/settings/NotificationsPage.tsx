@@ -23,6 +23,7 @@ import {
   type WebhookDeliveryState,
   type WebhookFormat,
 } from '@/api/client'
+import { TableFrame } from '@/components/TableFrame'
 import { PageHeader } from '@/components/PageHeader'
 import { IconAction } from '@/components/IconAction'
 import { ErrorAlert } from '@/components/ErrorAlert'
@@ -200,7 +201,7 @@ export function NotificationsPage() {
       )}
 
       {list.data && (
-        <div className="overflow-x-auto rounded-lg border">
+        <TableFrame>
           <Table data-testid="notifications-table">
             <TableHeader>
               <TableRow>
@@ -311,7 +312,7 @@ export function NotificationsPage() {
               )}
             </TableBody>
           </Table>
-        </div>
+        </TableFrame>
       )}
 
       {editing !== null && (

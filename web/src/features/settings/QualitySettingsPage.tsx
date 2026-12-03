@@ -13,6 +13,7 @@ import {
   type QualityProfileRequest,
   type ProfileKind,
 } from '@/api/client'
+import { TableFrame } from '@/components/TableFrame'
 import { PageTitle } from '@/components/PageHeader'
 import { IconAction } from '@/components/IconAction'
 import { ErrorAlert } from '@/components/ErrorAlert'
@@ -64,7 +65,7 @@ export function QualitySettingsPage() {
         </div>
         <p className="max-w-3xl text-sm text-muted-foreground">{t('quality.profilesHint')}</p>
 
-        <div className="overflow-x-auto rounded-lg border">
+        <TableFrame>
           <Table data-testid="profiles-table">
             <TableHeader>
               <TableRow>
@@ -107,7 +108,7 @@ export function QualitySettingsPage() {
               ))}
             </TableBody>
           </Table>
-        </div>
+        </TableFrame>
       </section>
 
       <DefinitionsSection definitions={definitions.data} />
@@ -399,7 +400,7 @@ function DefinitionsSection({ definitions }: { definitions: QualityDefinition[] 
         </div>
       </div>
       <p className="max-w-3xl text-sm text-muted-foreground">{kind === 'movies' ? t('quality.definitionsHint') : t('quality.seriesDefinitionsHint')}</p>
-      <div className="overflow-x-auto rounded-lg border">
+      <TableFrame>
         <Table data-testid="definitions-table">
           <TableHeader>
             <TableRow>
@@ -412,7 +413,7 @@ function DefinitionsSection({ definitions }: { definitions: QualityDefinition[] 
           </TableHeader>
           <TableBody>{definitions?.map((d) => <DefinitionRow key={`${kind}-${d.id}`} definition={d} kind={kind} />)}</TableBody>
         </Table>
-      </div>
+      </TableFrame>
     </section>
   )
 }

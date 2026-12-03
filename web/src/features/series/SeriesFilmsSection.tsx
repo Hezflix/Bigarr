@@ -4,6 +4,7 @@ import { Link } from '@tanstack/react-router'
 import { ClapperboardIcon, Link2Icon, Link2OffIcon, PlusIcon, TriangleAlertIcon } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
+import { TableFrame } from '@/components/TableFrame'
 import { profilesFor, quality, rootFolders, seriesFilms, type SeriesFilm } from '@/api/client'
 import { ErrorAlert } from '@/components/ErrorAlert'
 import { Badge } from '@/components/ui/badge'
@@ -63,7 +64,7 @@ export function SeriesFilmsSection({ seriesId, onChanged }: { seriesId: number; 
           </Label>
         </div>
       </div>
-      <div className="overflow-x-auto rounded-lg border">
+      <TableFrame>
         <Table>
           <TableHeader>
             <TableRow>
@@ -120,7 +121,7 @@ export function SeriesFilmsSection({ seriesId, onChanged }: { seriesId: number; 
             ))}
           </TableBody>
         </Table>
-      </div>
+      </TableFrame>
       {adding && <AddFilmDialog seriesId={seriesId} film={adding} onClose={() => setAdding(null)} onDone={refresh} />}
     </section>
   )

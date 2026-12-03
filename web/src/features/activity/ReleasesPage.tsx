@@ -5,6 +5,7 @@ import { cn } from 'cn'
 import { ExternalLinkIcon, RefreshCwIcon } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
+import { TableFrame } from '@/components/TableFrame'
 import { PageHeader } from '@/components/PageHeader'
 import { rss, type RssRelease } from '@/api/client'
 import { Alert, AlertDescription } from '@/components/ui/alert'
@@ -110,7 +111,7 @@ export function ReleasesPage() {
       )}
 
       {releases.data && releases.data.length > 0 && (
-        <div className="overflow-x-auto rounded-lg border">
+        <TableFrame>
           <Table data-testid="rss-table">
             <TableHeader>
               <TableRow>
@@ -129,7 +130,7 @@ export function ReleasesPage() {
               ))}
             </TableBody>
           </Table>
-        </div>
+        </TableFrame>
       )}
 
       <p className="text-xs text-muted-foreground">{t('rss.grabHint')}</p>

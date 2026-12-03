@@ -5,6 +5,7 @@ import { cn } from 'cn'
 import { ChevronDownIcon, FolderInputIcon, RefreshCwIcon, RotateCcwIcon, Trash2Icon, WifiIcon, WifiOffIcon } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
+import { TableFrame } from '@/components/TableFrame'
 import { PageHeader } from '@/components/PageHeader'
 import { queue as queueApi, type Queue, type QueueEpisode, type QueueItem, type StatusMessage } from '@/api/client'
 import { episodeCode } from '@/lib/episodeCode'
@@ -212,7 +213,7 @@ export function QueuePage() {
       )}
 
       {q && q.items.length > 0 && (
-        <div className="overflow-x-auto rounded-lg border">
+        <TableFrame>
           <Table data-testid="queue-table">
             <TableHeader>
               <TableRow>
@@ -237,7 +238,7 @@ export function QueuePage() {
               ))}
             </TableBody>
           </Table>
-        </div>
+        </TableFrame>
       )}
 
       {pendingRemove && <RemoveDialog item={pendingRemove} onClose={() => setPendingRemove(null)} />}

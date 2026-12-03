@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
 import { useTranslation } from 'react-i18next'
+import { TableFrame } from '@/components/TableFrame'
 import { sonarrMigration, type SonarrImportPreview, type SonarrImportRequest, type SonarrImportStatus } from '@/api/client'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -189,7 +190,7 @@ function MappingStep({ preview, url, apiKey, onBack, onStarted }: { preview: Son
         {(preview.customFormats ?? []).length === 0 ? (
           <p className="text-sm text-muted-foreground">{t('importSonarr.noFormats')}</p>
         ) : (
-          <div className="overflow-x-auto rounded-lg border">
+          <TableFrame>
             <Table data-testid="sonarr-formats">
               <TableHeader>
                 <TableRow>
@@ -217,7 +218,7 @@ function MappingStep({ preview, url, apiKey, onBack, onStarted }: { preview: Son
                 ))}
               </TableBody>
             </Table>
-          </div>
+          </TableFrame>
         )}
         <Toggle id="sonarr-import-custom-formats" label={t('importSonarr.importCustomFormats')} checked={importCustomFormats} onChange={setImportCustomFormats} />
         <Toggle id="sonarr-import-naming" label={t('importSonarr.importNaming')} checked={importNaming} onChange={setImportNaming} />

@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { cn } from 'cn'
 import { useTranslation } from 'react-i18next'
+import { TableFrame } from '@/components/TableFrame'
 import { Badge } from '@/components/ui/badge'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
@@ -153,7 +154,7 @@ export function CompareByVersion<O extends string>({
 }) {
   const { t } = useTranslation()
   return (
-    <div className="overflow-x-auto rounded-lg border sm:max-w-2xl" data-testid={testId}>
+    <TableFrame className="sm:max-w-2xl" testId={testId}>
       <Table>
         <TableHeader>
           <TableRow>
@@ -180,6 +181,6 @@ export function CompareByVersion<O extends string>({
           ))}
         </TableBody>
       </Table>
-    </div>
+    </TableFrame>
   )
 }

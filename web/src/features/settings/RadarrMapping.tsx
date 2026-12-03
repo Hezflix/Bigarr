@@ -1,5 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
+import { TableFrame } from '@/components/TableFrame'
 import { profilesFor, quality, rootFolders, rootsOfKind, type RadarrImportPreview, type SonarrImportPreview } from '@/api/client'
 import { Badge } from '@/components/ui/badge'
 import { IdSelect } from '@/components/IdSelect'
@@ -71,7 +72,7 @@ export function ProfileMappingTable({
   const { t } = useTranslation()
   const profiles = useQuery({ queryKey: ['qualityProfiles'], queryFn: quality.profiles, select: profilesFor(kind) })
   return (
-    <div className="overflow-x-auto rounded-lg border">
+    <TableFrame>
       <Table>
         <TableHeader>
           <TableRow>
@@ -98,7 +99,7 @@ export function ProfileMappingTable({
           ))}
         </TableBody>
       </Table>
-    </div>
+    </TableFrame>
   )
 }
 
@@ -119,7 +120,7 @@ export function RootFolderMappingTable({
   const { t } = useTranslation()
   const roots = useQuery({ queryKey: ['rootFolders'], queryFn: rootFolders.list, select: rootsOfKind(kind) })
   return (
-    <div className="overflow-x-auto rounded-lg border">
+    <TableFrame>
       <Table>
         <TableHeader>
           <TableRow>
@@ -159,6 +160,6 @@ export function RootFolderMappingTable({
           ))}
         </TableBody>
       </Table>
-    </div>
+    </TableFrame>
   )
 }

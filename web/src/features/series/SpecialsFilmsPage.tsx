@@ -4,6 +4,7 @@ import { Link, useSearch } from '@tanstack/react-router'
 import { ChevronRightIcon, ClapperboardIcon, EyeOffIcon, InfoIcon, Link2Icon, Link2OffIcon, RotateCcwIcon, TriangleAlertIcon } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
+import { TableFrame } from '@/components/TableFrame'
 import { PageTitle } from '@/components/PageHeader'
 import { seriesFilms, type SeriesFilmReviewRow, type SeriesFilmState } from '@/api/client'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
@@ -216,7 +217,7 @@ export function SpecialsFilmsPage() {
         </p>
       ) : (
         <>
-        <div className="hidden overflow-x-auto rounded-lg border md:block">
+        <TableFrame className="hidden md:block">
           <Table data-testid="specials-films-table">
             <TableHeader>
               <TableRow>
@@ -275,7 +276,7 @@ export function SpecialsFilmsPage() {
               ])}
             </TableBody>
           </Table>
-        </div>
+        </TableFrame>
 
         {/* Phones: a card per special, nothing cut short, the plan unfolding inside the card. */}
         <div className="flex flex-col gap-2 md:hidden" data-testid="specials-films-cards">

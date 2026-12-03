@@ -13,6 +13,7 @@ import {
   type FollowedRadarrTest,
   type RadarrImportPreview,
 } from '@/api/client'
+import { TableFrame } from '@/components/TableFrame'
 import { PageHeader } from '@/components/PageHeader'
 import { IconAction } from '@/components/IconAction'
 import { ErrorAlert } from '@/components/ErrorAlert'
@@ -125,7 +126,7 @@ export function RadarrFollowPage() {
         </Alert>
       )}
 
-      <div className="overflow-x-auto rounded-lg border">
+      <TableFrame>
         <Table data-testid="followed-radarrs-table">
           <TableHeader>
             <TableRow>
@@ -210,7 +211,7 @@ export function RadarrFollowPage() {
             )}
           </TableBody>
         </Table>
-      </div>
+      </TableFrame>
       <p className="max-w-3xl text-xs text-muted-foreground">{t('radarrFollow.readOnlyHint')}</p>
 
       {editing !== null && (

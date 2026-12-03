@@ -4,6 +4,7 @@ import { cn } from 'cn'
 import { CopyIcon, KeyRoundIcon, PlusIcon, ShieldCheckIcon, Trash2Icon } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
+import { TableFrame } from '@/components/TableFrame'
 import { PageHeader } from '@/components/PageHeader'
 import { apiKeys, slugify, system, type ApiKey, type ApiKeyCreated, type ApiKeyScope } from '@/api/client'
 import { IconAction } from '@/components/IconAction'
@@ -165,7 +166,7 @@ export function ConnectPage() {
           </Alert>
         )}
 
-        <div className="overflow-x-auto rounded-lg border">
+        <TableFrame>
           <Table data-testid="apikeys-table">
             <TableHeader>
               <TableRow>
@@ -247,7 +248,7 @@ export function ConnectPage() {
               )}
             </TableBody>
           </Table>
-        </div>
+        </TableFrame>
         <p className="max-w-3xl text-xs text-muted-foreground">{t('connect.scopeUpgradeNote')}</p>
 
         <form className="flex max-w-3xl flex-col gap-3 rounded-lg border p-4" onSubmit={submit} data-testid="apikey-form">

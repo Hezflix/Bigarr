@@ -5,6 +5,7 @@ import { cn } from 'cn'
 import { ArrowDownIcon, ArrowUpDownIcon, ArrowUpIcon, PencilIcon, SearchIcon } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
+import { TableFrame } from '@/components/TableFrame'
 import { PageHeader } from '@/components/PageHeader'
 import { playback, type PlaybackUser } from '@/api/client'
 import { UserAvatar } from '@/components/UserAvatar'
@@ -51,7 +52,7 @@ export function UsersPage() {
       )}
       {users.data && users.data.length === 0 && <p className="text-sm text-muted-foreground">{t('playback.noUsers')}</p>}
       {shown.length > 0 && (
-        <div className="overflow-x-auto rounded-lg border">
+        <TableFrame>
           <Table data-testid="users-table">
             <TableHeader>
               <TableRow>
@@ -100,7 +101,7 @@ export function UsersPage() {
               ))}
             </TableBody>
           </Table>
-        </div>
+        </TableFrame>
       )}
       {editing && <EditUserDialog user={editing} onClose={() => setEditing(null)} />}
     </>

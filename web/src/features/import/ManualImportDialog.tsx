@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { cn } from 'cn'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
+import { TableFrame } from '@/components/TableFrame'
 import { manualImport, movies, type ManualImportFile, type ManualImportItem, type ManualImportResult } from '@/api/client'
 import { Badge } from '@/components/ui/badge'
 import { Checkbox } from '@/components/ui/checkbox'
@@ -131,7 +132,7 @@ export function ManualImportDialog({ grabId, path: initialPath, movieId: forMovi
         <ImportListingState fetching={listing.isFetching} error={listing.error} empty={!!listing.data && files.length === 0} />
 
         {listing.data && files.length > 0 && (
-          <div className="overflow-x-auto rounded-lg border">
+          <TableFrame>
             <Table data-testid="manual-import-files">
               <TableHeader>
                 <TableRow>
@@ -216,7 +217,7 @@ export function ManualImportDialog({ grabId, path: initialPath, movieId: forMovi
                 })}
               </TableBody>
             </Table>
-          </div>
+          </TableFrame>
         )}
 
         <ImportFooter

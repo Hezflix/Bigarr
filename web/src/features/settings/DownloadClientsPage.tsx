@@ -4,6 +4,7 @@ import { FlaskConicalIcon, PencilIcon, PlusIcon, Trash2Icon } from 'lucide-react
 import type { TFunction } from 'i18next'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
+import { TableFrame } from '@/components/TableFrame'
 import { PageHeader } from '@/components/PageHeader'
 import { downloadClients, KEY_MASK, type DownloadClient, type DownloadClientImplementation, type DownloadClientRequest, type DownloadClientTestResult } from '@/api/client'
 import { IconAction } from '@/components/IconAction'
@@ -93,7 +94,7 @@ export function DownloadClientsPage() {
       </PageHeader>
       <p className="max-w-3xl text-sm text-muted-foreground">{t('downloadClients.hint')}</p>
 
-      <div className="overflow-x-auto rounded-lg border">
+      <TableFrame>
         <Table data-testid="download-clients-table">
           <TableHeader>
             <TableRow>
@@ -162,7 +163,7 @@ export function DownloadClientsPage() {
             )}
           </TableBody>
         </Table>
-      </div>
+      </TableFrame>
 
       {editing !== null && (
         <DownloadClientDialog

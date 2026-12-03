@@ -3,6 +3,7 @@ import { Link } from '@tanstack/react-router'
 import { DownloadIcon, XIcon } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
+import { TableFrame } from '@/components/TableFrame'
 import { PageTitle } from '@/components/PageHeader'
 import { heldReleases, type HeldRelease } from '@/api/client'
 import { Poster } from '@/components/Poster'
@@ -65,7 +66,7 @@ function HeldReleasesTable({ releases, showSeries }: { releases: HeldRelease[]; 
   const dismiss = useMutation({ mutationFn: (release: HeldRelease) => heldReleases.dismiss(release.id), onSuccess: invalidate, onError: fail })
 
   return (
-    <div className="overflow-x-auto rounded-lg border">
+    <TableFrame>
       <Table data-testid="held-table">
         <TableHeader>
           <TableRow>
@@ -140,6 +141,6 @@ function HeldReleasesTable({ releases, showSeries }: { releases: HeldRelease[]; 
           ))}
         </TableBody>
       </Table>
-    </div>
+    </TableFrame>
   )
 }

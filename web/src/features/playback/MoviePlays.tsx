@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
+import { TableFrame } from '@/components/TableFrame'
 import { playback, type Play } from '@/api/client'
 import { Badge } from '@/components/ui/badge'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
@@ -19,7 +20,7 @@ export function MoviePlays({ movieId }: { movieId: number }) {
   return (
     <section className="flex flex-col gap-3" data-testid="movie-plays">
       <h2 className="text-xl font-semibold tracking-tight">{t('playback.moviePlays')}</h2>
-      <div className="overflow-x-auto rounded-lg border">
+      <TableFrame>
         <Table>
           <TableHeader>
             <TableRow>
@@ -42,7 +43,7 @@ export function MoviePlays({ movieId }: { movieId: number }) {
             ))}
           </TableBody>
         </Table>
-      </div>
+      </TableFrame>
       {recent.data && recent.data.records.length > 0 && <PlaysTable plays={recent.data.records} showItem={false} onSelect={setSelected} />}
       <PlayDetailDialog play={selected} onClose={() => setSelected(null)} />
     </section>

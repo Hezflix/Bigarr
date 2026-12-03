@@ -5,6 +5,7 @@ import { cn } from 'cn'
 import { ChevronDownIcon, LayersIcon } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import type { ParseKeys } from 'i18next'
+import { TableFrame } from '@/components/TableFrame'
 import { PageHeader, PageTitle } from '@/components/PageHeader'
 import { mediaChecks, series as seriesApi, type MediaCheckBucket, type MediaCheckSeries, type PopularH264, type SeasonGap, type SeasonMix, type SeriesCodecMix } from '@/api/client'
 import { SortableHead } from '@/components/SortableHead'
@@ -611,7 +612,7 @@ function CheckTable({ loading, count, unprobed, children }: { loading: boolean; 
         {count ? t('mediaChecks.count', { count }) : t('mediaChecks.empty')}
         {unprobed ? ` ${t('mediaChecks.unprobed', { count: unprobed })}` : null}
       </p>
-      {count ? <div className="overflow-x-auto rounded-lg border">{children}</div> : null}
+      {count ? <TableFrame>{children}</TableFrame> : null}
     </>
   )
 }

@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
+import { TableFrame } from '@/components/TableFrame'
 import { PageHeader } from '@/components/PageHeader'
 import type { WantedFilter } from '@/api/client'
 import { Poster } from '@/components/Poster'
@@ -116,14 +117,14 @@ export function WantedFrame({
           <p className="text-sm text-muted-foreground" data-testid={`${testId}-count`}>
             {count}
           </p>
-          <div className="overflow-x-auto rounded-lg border">
+          <TableFrame>
             <Table data-testid={`${testId}-table`}>
               <TableHeader>
                 <TableRow>{head}</TableRow>
               </TableHeader>
               <TableBody>{children}</TableBody>
             </Table>
-          </div>
+          </TableFrame>
           <Pager page={page} pages={pages} onPage={onPage} />
         </>
       )}
