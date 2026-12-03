@@ -10,7 +10,7 @@ import { Pager } from '@/components/Pager'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
-import { AutomaticSearchIcon } from '@/features/search/SearchButtons'
+import { AutomaticSearchButton, AutomaticSearchIcon } from '@/features/search/SearchButtons'
 import { formatAge, formatDateTime } from '@/i18n'
 
 /** What the film and series Wanted pages share: the frame around the table, and the columns about the version and its searches. */
@@ -202,5 +202,16 @@ export function WantedVersionCells({ item }: { item: WantedCommon }) {
         )}
       </TableCell>
     </>
+  )
+}
+
+/** The last cell of a line: the automatic search of that line, icon only. */
+export function WantedSearchCell({ target, onSearch, pending, testId }: { target: string; onSearch: () => void; pending: boolean; testId: string }) {
+  return (
+    <TableCell className="align-top">
+      <div className="flex justify-end">
+        <AutomaticSearchButton iconOnly target={target} onClick={onSearch} pending={pending} data-testid={testId} />
+      </div>
+    </TableCell>
   )
 }

@@ -7,9 +7,8 @@ import { toast } from 'sonner'
 import { search, wanted, type WantedItem } from '@/api/client'
 import { TableCell, TableHead, TableRow } from '@/components/ui/table'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
-import { AutomaticSearchButton } from '@/features/search/SearchButtons'
 import { toastSearchError, toastSearchResults } from '@/features/search/searchOutcome'
-import { WantedFrame, wantedPageSize, WantedTitle, WantedVersionCells, WantedVersionHeads, type WantedFilterChoice } from '@/features/wanted/wantedTable'
+import { WantedFrame, wantedPageSize, WantedSearchCell, WantedTitle, WantedVersionCells, WantedVersionHeads, type WantedFilterChoice } from '@/features/wanted/wantedTable'
 import { useSchedulerEnabled } from '@/hooks/useSchedulerEnabled'
 import { formatDateTime } from '@/i18n'
 import { toastError } from '@/lib/toastError'
@@ -93,17 +92,12 @@ export function WantedPage() {
               )}
             </TableCell>
           )}
-          <TableCell className="align-top">
-            <div className="flex justify-end">
-              <AutomaticSearchButton
-                iconOnly
-                target={`${item.movieTitle} · ${item.versionName}`}
-                onClick={() => searchOne.mutate(item)}
-                pending={searchOne.isPending && searchOne.variables?.versionId === item.versionId}
-                data-testid={`wanted-search-${item.versionId}`}
-              />
-            </div>
-          </TableCell>
+          <WantedSearchCell
+            target={`${item.movieTitle} · ${item.versionName}`}
+            onSearch={() => searchOne.mutate(item)}
+            pending={searchOne.isPending && searchOne.variables?.versionId === item.versionId}
+            testId={`wanted-search-${item.versionId}`}
+          />
         </TableRow>
       ))}
     </WantedFrame>

@@ -7,8 +7,7 @@ import { toast } from 'sonner'
 import { seriesWanted, type SeriesWantedItem } from '@/api/client'
 import { episodeCode } from '@/lib/episodeCode'
 import { TableCell, TableHead, TableRow } from '@/components/ui/table'
-import { AutomaticSearchButton } from '@/features/search/SearchButtons'
-import { WantedFrame, wantedPageSize, WantedTitle, WantedVersionCells, WantedVersionHeads, type WantedFilterChoice } from '@/features/wanted/wantedTable'
+import { WantedFrame, wantedPageSize, WantedSearchCell, WantedTitle, WantedVersionCells, WantedVersionHeads, type WantedFilterChoice } from '@/features/wanted/wantedTable'
 import { useSchedulerEnabled } from '@/hooks/useSchedulerEnabled'
 import { formatDate, formatDateTime } from '@/i18n'
 import { toastError } from '@/lib/toastError'
@@ -80,17 +79,12 @@ export function SeriesWantedPage() {
               {item.nextSearchAt && new Date(item.nextSearchAt) > new Date() ? formatDateTime(item.nextSearchAt) : t('wanted.due')}
             </TableCell>
           )}
-          <TableCell className="align-top">
-            <div className="flex justify-end">
-              <AutomaticSearchButton
-                iconOnly
-                target={`${item.seriesTitle} ${code(item)}`}
-                onClick={() => searchOne.mutate(item)}
-                pending={searchOne.isPending && searchOne.variables?.targetId === item.targetId}
-                data-testid={`series-wanted-search-${item.targetId}`}
-              />
-            </div>
-          </TableCell>
+          <WantedSearchCell
+            target={`${item.seriesTitle} ${code(item)}`}
+            onSearch={() => searchOne.mutate(item)}
+            pending={searchOne.isPending && searchOne.variables?.targetId === item.targetId}
+            testId={`series-wanted-search-${item.targetId}`}
+          />
         </TableRow>
       ))}
     </WantedFrame>
