@@ -1,394 +1,56 @@
-import { useEffect, useMemo, useState, type FormEvent } from 'react'
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Link } from '@tanstack/react-router'
-import { CopyIcon, FlaskConicalIcon, PencilIcon, PlusIcon, RefreshCwIcon, Trash2Icon } from 'lucide-react'
-import { useTranslation } from 'react-i18next'
-import { toast } from 'sonner'
-import {
-  KEY_MASK,
-  shadow,
-  sonarrMigration,
-  type FollowedSonarr,
-  type FollowedSonarrRequest,
-  type FollowedSonarrTest,
-  type SonarrImportPreview,
-} from '@/api/client'
-import { TableFrame } from '@/components/TableFrame'
-import { PageHeader } from '@/components/PageHeader'
-import { IconAction } from '@/components/IconAction'
-import { ErrorAlert } from '@/components/ErrorAlert'
-import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
-import { Badge } from '@/components/ui/badge'
-import { Button } from '@/components/ui/button'
-import { Input } from '@/components/ui/input'
-import { Label } from '@/components/ui/label'
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
+import { shadow, sonarrMigration, type FollowedSonarr, type FollowedSonarrRequest, type FollowedSonarrTest, type SonarrImportPreview } from '@/api/client'
+import { FollowPage, type FollowKind } from '@/features/settings/followPage'
 import { useSonarrLabels } from '@/features/settings/ImportSonarrPage'
-import { mappingComplete, ProfileMappingTable, RootFolderMappingTable, slugPattern, sonarrMappingPreview, suggestedMapping } from '@/features/settings/RadarrMapping'
-import { Toggle } from '@/components/Toggle'
-import { failingStyle, offStyle, okStyle } from '@/features/settings/followStyles'
-import { formatDateTime } from '@/i18n'
-import { sameDestination } from '@/lib/address'
-import { toastError } from '@/lib/toastError'
-import { EntryDialog, RemoveDialog, TestButton, useRemoval } from '@/features/settings/crud'
+import { sonarrMappingPreview, suggestedMapping } from '@/features/settings/RadarrMapping'
 
-const emptyForm = (): FollowedSonarrRequest => ({
-  name: '',
-  url: '',
-  apiKey: '',
-  versionName: '1080p',
-  profileMap: {},
-  rootFolderMap: {},
-  importTags: true,
-  keepMonitored: true,
-  enabled: true,
-})
-
-const toForm = (sonarr: FollowedSonarr): FollowedSonarrRequest => ({
-  name: sonarr.name,
-  url: sonarr.url,
-  apiKey: sonarr.apiKey,
-  versionName: sonarr.versionName,
-  profileMap: { ...sonarr.profileMap },
-  rootFolderMap: { ...sonarr.rootFolderMap },
-  importTags: sonarr.importTags,
-  keepMonitored: sonarr.keepMonitored,
-  enabled: sonarr.enabled,
-})
+const sonarr: FollowKind<FollowedSonarr, FollowedSonarrRequest, SonarrImportPreview, FollowedSonarrTest> = {
+  app: 'sonarr',
+  appName: 'Sonarr',
+  idPrefix: 'fs',
+  urlPlaceholder: 'http://sonarr:8989',
+  api: shadow.sonarrs,
+  importPreview: sonarrMigration.preview,
+  status: (s) => ({ on: s.series, picks: s.seriesPicks, grabs: s.sonarrGrabs, list: s.sonarrs }),
+  compare: { to: '/activity/compare-sonarr', navKey: 'compareSonarr', queryKey: 'compareSeries' },
+  importSearch: { tab: 'sonarr' },
+  testCount: (result) => ({ series: result.series }),
+  emptyForm: () => ({
+    name: '',
+    url: '',
+    apiKey: '',
+    versionName: '1080p',
+    profileMap: {},
+    rootFolderMap: {},
+    importTags: true,
+    keepMonitored: true,
+    enabled: true,
+  }),
+  toForm: (followed) => ({
+    name: followed.name,
+    url: followed.url,
+    apiKey: followed.apiKey,
+    versionName: followed.versionName,
+    profileMap: { ...followed.profileMap },
+    rootFolderMap: { ...followed.rootFolderMap },
+    importTags: followed.importTags,
+    keepMonitored: followed.keepMonitored,
+    enabled: followed.enabled,
+  }),
+  mappingPreview: sonarrMappingPreview,
+  suggest: (preview) => {
+    const suggested = suggestedMapping(sonarrMappingPreview(preview))
+    // The follow maps onto existing profiles only: "create" (0) is the import's.
+    suggested.profileMap = Object.fromEntries(Object.entries(suggested.profileMap).filter(([, id]) => id !== 0))
+    return suggested
+  },
+  useMappingLabels: useSonarrLabels,
+  mappingKind: 'series',
+}
 
 /**
  * Settings → Followed Sonarrs: the Sonarrs Bigarr runs next to in shadow mode. Each one maps to a version; Bigarr reads
  * its history (its grabs) and follows its library, and Activity → Compare puts its grabs next to Bigarr's picks.
  */
 export function SonarrFollowPage() {
-  const { t } = useTranslation()
-  const queryClient = useQueryClient()
-  const status = useQuery({ queryKey: ['shadow'], queryFn: shadow.status, refetchInterval: 60_000 })
-  const [editing, setEditing] = useState<FollowedSonarr | 'new' | null>(null)
-  const invalidate = () => queryClient.invalidateQueries({ queryKey: ['shadow'] })
-
-  const sync = useMutation({
-    mutationFn: (id: number) => shadow.sonarrs.sync(id),
-    onSuccess: async (pass) => {
-      toast.success(t('sonarrFollow.synced', { name: pass.name, summary: pass.summary }))
-      await invalidate()
-      await queryClient.invalidateQueries({ queryKey: ['compareSeries'] })
-    },
-    onError: async (e) => {
-      toastError(e, t('sonarrFollow.syncFailed'))
-      await invalidate()
-    },
-  })
-  const test = useMutation({
-    mutationFn: (id: number) => shadow.sonarrs.testSaved(id),
-    onSuccess: (result) => toast.success(t('sonarrFollow.testOk', { version: result.version ?? '?', series: result.series })),
-    onError: (e) => toastError(e, t('sonarrFollow.testFailed')),
-  })
-  const removal = useRemoval<FollowedSonarr>({ remove: shadow.sonarrs.remove, onRemoved: invalidate, failed: t('sonarrFollow.removeFailed') })
-
-  const s = status.data
-  const sonarrs = s?.sonarrs ?? []
-
-  return (
-    <>
-      <PageHeader title={t('sonarrFollow.title')}>
-        <Button type="button" size="sm" className="ml-auto" onClick={() => setEditing('new')} data-testid="add-followed-sonarr">
-          <PlusIcon />
-          {t('sonarrFollow.add')}
-        </Button>
-      </PageHeader>
-      <p className="max-w-3xl text-sm text-muted-foreground">
-        {t('sonarrFollow.intro')}{' '}
-        <Link to="/activity/compare-sonarr" className="underline underline-offset-4">
-          {t('nav.compareSonarr')}
-        </Link>
-      </p>
-
-      {s && (
-        <Alert className="max-w-3xl" data-testid="shadow-mode-status">
-          <AlertTitle>{s.series ? t('sonarrFollow.shadowOn') : t('sonarrFollow.shadowOff')}</AlertTitle>
-          <AlertDescription>
-            {s.series ? t('sonarrFollow.shadowOnHint', { picks: s.seriesPicks, grabs: s.sonarrGrabs }) : t('sonarrFollow.shadowOffHint')}
-          </AlertDescription>
-        </Alert>
-      )}
-
-      <TableFrame>
-        <Table data-testid="followed-sonarrs-table">
-          <TableHeader>
-            <TableRow>
-              <TableHead>{t('sonarrFollow.name')}</TableHead>
-              <TableHead>{t('sonarrFollow.version')}</TableHead>
-              <TableHead>{t('sonarrFollow.state')}</TableHead>
-              <TableHead>{t('sonarrFollow.lastPass')}</TableHead>
-              <TableHead className="text-right">{t('sonarrFollow.grabs')}</TableHead>
-              <TableHead className="text-right">{t('versions.actions')}</TableHead>
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {sonarrs.map((sonarr) => {
-              const failing = sonarr.lastErrorAt !== null && (sonarr.lastSyncAt === null || sonarr.lastErrorAt > sonarr.lastSyncAt)
-              return (
-                <TableRow key={sonarr.id} data-testid={`followed-sonarr-${sonarr.id}`}>
-                  <TableCell className="align-top">
-                    <span className="font-medium">{sonarr.name}</span>
-                    <span className="block text-xs text-muted-foreground break-all">{sonarr.url}</span>
-                  </TableCell>
-                  <TableCell className="align-top">
-                    <Badge variant="secondary">{sonarr.versionName}</Badge>
-                  </TableCell>
-                  <TableCell className="align-top">
-                    <span className="flex flex-wrap gap-1">
-                      <Badge variant="outline" className={sonarr.enabled ? okStyle : offStyle}>
-                        {sonarr.enabled ? t('sonarrFollow.enabled') : t('sonarrFollow.disabled')}
-                      </Badge>
-                      {failing && (
-                        <Badge variant="outline" className={failingStyle}>
-                          {t('sonarrFollow.failing')}
-                        </Badge>
-                      )}
-                    </span>
-                  </TableCell>
-                  <TableCell className="max-w-md align-top whitespace-normal">
-                    <span className="text-sm">{sonarr.lastSyncAt ? formatDateTime(sonarr.lastSyncAt) : t('sonarrFollow.never')}</span>
-                    {failing ? (
-                      <span className="block text-xs text-destructive">{sonarr.lastError}</span>
-                    ) : (
-                      sonarr.lastSummary && <span className="block text-xs text-muted-foreground">{sonarr.lastSummary}</span>
-                    )}
-                    <span className="block text-xs text-muted-foreground">{t('sonarrFollow.checkpoint', { date: formatDateTime(sonarr.historyCheckpoint) })}</span>
-                    <span className="block text-xs text-muted-foreground" data-testid="followed-sonarr-webhook">
-                      {sonarr.lastWebhookAt
-                        ? t('sonarrFollow.webhookLast', { event: sonarr.lastWebhookEvent ?? '?', date: formatDateTime(sonarr.lastWebhookAt) })
-                        : t('sonarrFollow.webhookNever')}
-                    </span>
-                  </TableCell>
-                  <TableCell className="align-top text-right tabular-nums">
-                    {sonarr.grabs}
-                    {sonarr.inFlight > 0 && <span className="block text-xs text-muted-foreground">{t('sonarrFollow.inFlight', { count: sonarr.inFlight })}</span>}
-                  </TableCell>
-                  <TableCell className="align-top">
-                    <div className="flex items-center justify-end gap-1">
-                      <IconAction label={t('sonarrFollow.sync')} onClick={() => sync.mutate(sonarr.id)} disabled={sync.isPending}>
-                        <RefreshCwIcon className={sync.isPending && sync.variables === sonarr.id ? 'animate-spin' : undefined} />
-                      </IconAction>
-                      <IconAction label={t('sonarrFollow.test')} onClick={() => test.mutate(sonarr.id)} disabled={test.isPending}>
-                        <FlaskConicalIcon className={test.isPending && test.variables === sonarr.id ? 'animate-pulse' : undefined} />
-                      </IconAction>
-                      <IconAction label={t('sonarrFollow.edit')} onClick={() => setEditing(sonarr)}>
-                        <PencilIcon />
-                      </IconAction>
-                      <IconAction label={t('sonarrFollow.delete')} onClick={() => removal.ask(sonarr)} destructive>
-                        <Trash2Icon />
-                      </IconAction>
-                    </div>
-                  </TableCell>
-                </TableRow>
-              )
-            })}
-            {s && sonarrs.length === 0 && (
-              <TableRow>
-                <TableCell colSpan={6} className="whitespace-normal text-muted-foreground">
-                  {t('sonarrFollow.empty')}{' '}
-                  <Link to="/settings/import" search={{ tab: 'sonarr' }} className="underline underline-offset-4">
-                    {t('importSonarr.title')}
-                  </Link>
-                </TableCell>
-              </TableRow>
-            )}
-          </TableBody>
-        </Table>
-      </TableFrame>
-      <p className="max-w-3xl text-xs text-muted-foreground">{t('sonarrFollow.readOnlyHint')}</p>
-
-      {editing !== null && (
-        <FollowedSonarrDialog key={editing === 'new' ? 'new' : editing.id} sonarr={editing === 'new' ? null : editing} onClose={() => setEditing(null)} onSaved={() => void invalidate()} />
-      )}
-
-      <RemoveDialog
-        removal={removal}
-        title={t('sonarrFollow.deleteTitle')}
-        description={t('sonarrFollow.confirmDelete', { name: removal.pending?.name ?? '' })}
-        confirmLabel={t('sonarrFollow.delete')}
-      />
-    </>
-  )
-}
-
-function FollowedSonarrDialog({ sonarr, onClose, onSaved }: { sonarr: FollowedSonarr | null; onClose: () => void; onSaved: () => void }) {
-  const { t } = useTranslation()
-  const labels = useSonarrLabels()
-  const [form, setForm] = useState<FollowedSonarrRequest>(sonarr ? toForm(sonarr) : emptyForm())
-  const [preview, setPreview] = useState<SonarrImportPreview | null>(null)
-  // The stored key is only kept for the address it was saved with: moving the scheme, host or port empties the field.
-  const set = <K extends keyof FollowedSonarrRequest>(key: K, value: FollowedSonarrRequest[K]) =>
-    setForm((f) => {
-      const next = { ...f, [key]: value }
-      return sonarr !== null && next.apiKey === KEY_MASK && !sameDestination(sonarr.url, next.url) ? { ...next, apiKey: '' } : next
-    })
-  const addressMoved = sonarr !== null && !sameDestination(sonarr.url, form.url)
-
-  const keyTyped = (form.apiKey ?? '').trim().length > 0 && form.apiKey !== KEY_MASK
-  const payload = (): FollowedSonarrRequest => ({ ...form, name: form.name.trim(), url: form.url.trim(), apiKey: keyTyped ? (form.apiKey ?? '').trim() : KEY_MASK, versionName: form.versionName.trim() })
-
-  // A saved Sonarr whose URL and key are untouched is read with its stored key: the key never comes back to the browser.
-  const load = useMutation({
-    mutationFn: () =>
-      sonarr && !keyTyped && form.url.trim() === sonarr.url ? shadow.sonarrs.preview(sonarr.id) : sonarrMigration.preview({ url: form.url.trim(), apiKey: (form.apiKey ?? '').trim() }),
-    onSuccess: (result) => {
-      setPreview(result)
-      // A new form takes the suggestions; an edited one keeps its mapping and only fills the gaps.
-      const suggested = suggestedMapping(sonarrMappingPreview(result))
-      // The follow maps onto existing profiles only: "create" (0) is the import's.
-      suggested.profileMap = Object.fromEntries(Object.entries(suggested.profileMap).filter(([, id]) => id !== 0))
-      setForm((f) => ({
-        ...f,
-        name: f.name.trim() ? f.name : `Sonarr ${result.suggestedVersionName}`,
-        versionName: sonarr ? f.versionName : result.suggestedVersionName,
-        profileMap: { ...suggested.profileMap, ...f.profileMap },
-        rootFolderMap: { ...suggested.rootFolderMap, ...f.rootFolderMap },
-      }))
-    },
-  })
-  // An existing Sonarr loads its mapping data once, when the dialog opens.
-  // biome-ignore lint/correctness/useExhaustiveDependencies: runs once, when the dialog opens
-  useEffect(() => {
-    if (sonarr) load.mutate()
-  }, [])
-
-  const save = useMutation({
-    mutationFn: () => (sonarr ? shadow.sonarrs.update(sonarr.id, payload()) : shadow.sonarrs.add(payload())),
-    onSuccess: () => {
-      onSaved()
-      onClose()
-    },
-  })
-  const test = useMutation({
-    mutationFn: () => (sonarr ? shadow.sonarrs.testSaved(sonarr.id, payload()) : shadow.sonarrs.test(payload())),
-    onSuccess: (result: FollowedSonarrTest) => toast.success(t('sonarrFollow.testOk', { version: result.version ?? '?', series: result.series })),
-    onError: (e) => toastError(e, t('sonarrFollow.testFailed')),
-  })
-
-  const versionValid = slugPattern.test(form.versionName.trim())
-  const mapped = useMemo(() => (preview ? mappingComplete(sonarrMappingPreview(preview), form) : Object.keys(form.profileMap).length > 0 && Object.keys(form.rootFolderMap).length > 0), [preview, form])
-  const connectable = form.url.trim().length > 0 && (keyTyped || sonarr !== null)
-  const canSubmit = form.name.trim().length > 0 && connectable && versionValid && mapped
-
-  const submit = (e: FormEvent) => {
-    e.preventDefault()
-    save.mutate()
-  }
-
-  return (
-    <EntryDialog
-      title={sonarr ? t('sonarrFollow.editTitle', { name: sonarr.name }) : t('sonarrFollow.new')}
-      description={t('sonarrFollow.dialogHint')}
-      className="max-h-[90dvh] overflow-y-auto sm:max-w-3xl"
-      formTestId="followed-sonarr-form"
-      onClose={onClose}
-      onSubmit={submit}
-      error={save.error}
-      footerStart={<TestButton onClick={() => test.mutate()} pending={test.isPending} disabled={!connectable} label={t('sonarrFollow.test')} pendingLabel={t('sonarrFollow.testing')} testId="followed-sonarr-test" />}
-      submitLabel={t('sonarrFollow.save')}
-      submitDisabled={save.isPending || !canSubmit}
-      submitTestId="followed-sonarr-save"
-    >
-      <div className="my-6 grid gap-4 sm:grid-cols-2">
-        <div className="grid grid-cols-1 content-start gap-2">
-          <Label htmlFor="fs-name">{t('sonarrFollow.name')}</Label>
-          <Input id="fs-name" value={form.name} onChange={(e) => set('name', e.target.value)} placeholder="Sonarr 4k" autoFocus />
-        </div>
-        <div className="grid grid-cols-1 content-start gap-2">
-          <Label htmlFor="fs-version">{t('sonarrFollow.version')}</Label>
-          <Input id="fs-version" value={form.versionName} onChange={(e) => set('versionName', e.target.value)} aria-invalid={!versionValid} />
-          <p className="text-xs text-muted-foreground">{versionValid ? t('sonarrFollow.versionHint') : t('importRadarr.versionNameInvalid')}</p>
-        </div>
-        <div className="grid grid-cols-1 gap-2 sm:col-span-2">
-          <Label htmlFor="fs-url">{t('importSonarr.url')}</Label>
-          <Input id="fs-url" value={form.url} onChange={(e) => set('url', e.target.value)} placeholder="http://sonarr:8989" />
-        </div>
-        <div className="grid grid-cols-1 gap-2 sm:col-span-2">
-          <Label htmlFor="fs-key">{t('importRadarr.apiKey')}</Label>
-          <Input
-            id="fs-key"
-            type="password"
-            value={form.apiKey ?? ''}
-            onFocus={() => form.apiKey === KEY_MASK && set('apiKey', '')}
-            onChange={(e) => set('apiKey', e.target.value)}
-            placeholder={sonarr && !addressMoved ? t('sonarrFollow.keyKept') : undefined}
-            autoComplete="new-password"
-          />
-          <p className="text-xs text-muted-foreground">{sonarr ? (addressMoved && !keyTyped ? t('sonarrFollow.keyAddressChanged') : t('sonarrFollow.keyHintSaved')) : t('importSonarr.apiKeyHint')}</p>
-        </div>
-
-        <div className="flex flex-col gap-3 sm:col-span-2">
-          <div className="flex flex-wrap items-center gap-3">
-            <h3 className="font-medium">{t('sonarrFollow.mapping')}</h3>
-            <Button type="button" variant="outline" size="sm" onClick={() => load.mutate()} disabled={load.isPending || !connectable} data-testid="followed-sonarr-load">
-              <RefreshCwIcon className={load.isPending ? 'animate-spin' : undefined} />
-              {preview ? t('sonarrFollow.reload') : t('sonarrFollow.load')}
-            </Button>
-          </div>
-          <ErrorAlert error={load.error} fallback={t('importSonarr.previewFailed')} />
-          {preview ? (
-            <>
-              <ProfileMappingTable preview={sonarrMappingPreview(preview)} labels={labels} kind="series" value={form.profileMap} onChange={(value) => set('profileMap', value)} />
-              <RootFolderMappingTable preview={sonarrMappingPreview(preview)} labels={labels} kind="series" value={form.rootFolderMap} onChange={(value) => set('rootFolderMap', value)} />
-              {!mapped && <p className="text-xs text-muted-foreground">{t('importSonarr.mappingIncomplete')}</p>}
-            </>
-          ) : (
-            <p className="text-xs text-muted-foreground">{t('sonarrFollow.mappingHint')}</p>
-          )}
-        </div>
-
-        <WebhookHelp sonarr={sonarr} />
-
-        <div className="flex flex-col gap-3 sm:col-span-2">
-          <Toggle id="fs-tags" label={t('importRadarr.importTags')} checked={form.importTags} onChange={(value) => set('importTags', value)} />
-          <Toggle id="fs-monitored" label={t('importSonarr.keepMonitored')} checked={form.keepMonitored} onChange={(value) => set('keepMonitored', value)} />
-          <Toggle id="fs-enabled" label={t('sonarrFollow.enabledToggle')} hint={t('sonarrFollow.enabledHint')} checked={form.enabled} onChange={(value) => set('enabled', value)} />
-        </div>
-      </div>
-    </EntryDialog>
-  )
-}
-
-/**
- * What to paste in Sonarr → Settings → Connect → Webhook so a pass runs within seconds of an event instead of at the next
- * scheduled one. The address is Bigarr's as Sonarr reaches it; the key is any Bigarr API key (Settings → Connect).
- */
-function WebhookHelp({ sonarr }: { sonarr: FollowedSonarr | null }) {
-  const { t } = useTranslation()
-  const url = sonarr ? `${window.location.origin}${shadow.sonarrs.webhookPath(sonarr.id)}?apikey=YOUR_API_KEY` : null
-  return (
-    <div className="flex flex-col gap-2 sm:col-span-2" data-testid="followed-sonarr-webhook-help">
-      <h3 className="font-medium">{t('sonarrFollow.webhookTitle')}</h3>
-      {url ? (
-        <>
-          <div className="flex items-center gap-2">
-            <code className="min-w-0 flex-1 rounded bg-muted px-2 py-1.5 text-xs break-all">{url}</code>
-            <Button
-              type="button"
-              variant="outline"
-              size="icon"
-              aria-label={t('sonarrFollow.webhookCopy')}
-              onClick={() => {
-                void navigator.clipboard?.writeText(url).then(() => toast.success(t('sonarrFollow.webhookCopied')))
-              }}
-            >
-              <CopyIcon />
-            </Button>
-          </div>
-          <p className="text-xs text-muted-foreground">
-            {t('sonarrFollow.webhookHint')}{' '}
-            <Link to="/settings/connect" className="underline underline-offset-4">
-              {t('nav.settingsConnect')}
-            </Link>
-          </p>
-        </>
-      ) : (
-        <p className="text-xs text-muted-foreground">{t('sonarrFollow.webhookAfterSave')}</p>
-      )}
-    </div>
-  )
+  return <FollowPage kind={sonarr} />
 }
