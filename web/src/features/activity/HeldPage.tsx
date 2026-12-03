@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
-import { DownloadIcon, XIcon } from 'lucide-react'
+import { DownloadIcon, ExternalLinkIcon, XIcon } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 import { TableFrame } from '@/components/TableFrame'
@@ -97,7 +97,21 @@ function HeldReleasesTable({ releases, showSeries }: { releases: HeldRelease[]; 
                 <span className="block text-xs text-muted-foreground">{release.versionName}</span>
               </TableCell>
               <TableCell className="min-w-[20rem] align-top whitespace-normal">
-                <span className="break-all">{release.title}</span>
+                {release.infoUrl ? (
+                  <a
+                    href={release.infoUrl}
+                    target="_blank"
+                    rel="noreferrer"
+                    title={t('held.openOnTracker')}
+                    className="break-all underline-offset-4 hover:underline"
+                    data-testid={`held-info-${release.id}`}
+                  >
+                    {release.title}
+                    <ExternalLinkIcon className="ml-1 inline size-3 align-baseline" />
+                  </a>
+                ) : (
+                  <span className="break-all">{release.title}</span>
+                )}
                 <span className="mt-1 flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
                   {release.quality && <Badge variant="secondary">{release.quality}</Badge>}
                   <span className="tabular-nums">{formatBytes(release.size)}</span>

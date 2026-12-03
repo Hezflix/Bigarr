@@ -145,6 +145,7 @@ public sealed class SeriesWantedAndHeldTests(SeriesApiFactory factory) : IClassF
                 Assert.Equal(SeriesReleaseJudge.HeldMessage, h.Reason);
                 Assert.Equal("rss", h.Source);
                 Assert.Equal(series.Versions.Single().Id, h.VersionId);
+                Assert.Equal($"https://tracker.invalid/details/{Uri.EscapeDataString(h.Title)}", h.InfoUrl);
             });
             Assert.Empty(await GrabsAsync());
 

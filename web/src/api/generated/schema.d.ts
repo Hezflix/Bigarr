@@ -13043,6 +13043,7 @@ export interface components {
             lastSeenAt: string;
             /** Format: date-time */
             dismissedAt: null | string;
+            infoUrl: null | string;
         };
         HistoryEventResponse: {
             /** Format: int32 */
