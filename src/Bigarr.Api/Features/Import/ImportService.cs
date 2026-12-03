@@ -59,7 +59,13 @@ public sealed record ImportPlan(
     /// <summary>The extra files picked in the manual import, exactly; null finds them per the media management settings.</summary>
     IReadOnlyList<string>? ExtraPaths = null,
     /// <summary>A series special's file the film adopts (specials as films): journaled with the import.</summary>
-    string? AdoptedFrom = null);
+    string? AdoptedFrom = null,
+    /// <summary>
+    /// The parts <see cref="SourcePath"/> was stitched from by the manual import (CD1, CD2), in order: the source is
+    /// Bigarr's own file, always moved in whatever the transfer mode (the parts stay where they are), and the history
+    /// names the parts.
+    /// </summary>
+    IReadOnlyList<string>? MergedFrom = null);
 
 /// <summary>
 /// Completed download handling: find the video in what the client wrote, attach it to its version (the grab
@@ -413,15 +419,16 @@ public sealed class ImportService(
         // The disk changes from here: the rows follow whatever the request says by now, or a file would sit in the
         // library without one.
         ct = CancellationToken.None;
+        var videoMode = plan.MergedFrom is null ? plan.Mode : TransferMode.Move;
         if (existingPath is not null && replacesInPlace && !alreadyThere)
         {
             // The new file is complete next to the old one before the old one leaves: a failed transfer costs nothing.
-            outcome = await transfer.ReplaceAsync(source.FullName, destination, plan.Mode,
+            outcome = await transfer.ReplaceAsync(source.FullName, destination, videoMode,
                 () => recycled = recycleBin.RemoveFile(existingPath, config.RecycleBinPath, version.RootFolder.Path), ct);
         }
         else if (!alreadyThere)
         {
-            outcome = await transfer.TransferAsync(source.FullName, destination, plan.Mode, ct);
+            outcome = await transfer.TransferAsync(source.FullName, destination, videoMode, ct);
         }
 
         if (existing is not null && existingPath is not null && !replacesInPlace && !PathsEqual(existingPath, destination))
@@ -503,8 +510,13 @@ public sealed class ImportService(
             ["size"] = source.Length.ToString(CultureInfo.InvariantCulture),
             ["quality"] = qualityDefinition?.Name ?? plan.Quality.Quality.Name,
             ["transfer"] = outcome?.ToString() ?? "inPlace",
-            ["source"] = source.FullName,
+            ["source"] = plan.MergedFrom?[0] ?? source.FullName,
         };
+        if (plan.MergedFrom is { } parts)
+        {
+            data["mergedFrom"] = string.Join(" + ", parts);
+        }
+
         if (plan.Force)
         {
             data["manual"] = "true";
@@ -570,7 +582,7 @@ public sealed class ImportService(
             CustomFormats = matched.Select(m => m.Name).ToList(),
             CustomFormatIds = matched.Select(m => m.Id).ToList(),
             CustomFormatScore = ProfileRanking.FormatScore(version.QualityProfile, matched.Select(m => m.Id)),
-            SourcePath = source.FullName,
+            SourcePath = plan.MergedFrom?[0] ?? source.FullName,
         };
         var transferName = data["transfer"];
         var clientType = await EventSnapshots.DownloadClientTypeAsync(db, plan.Grab?.DownloadClientId, ct);

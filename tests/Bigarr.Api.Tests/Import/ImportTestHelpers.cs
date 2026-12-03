@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
@@ -209,5 +210,27 @@ internal static class ImportTestHelpers
         {
             // best effort
         }
+    }
+
+    /// <summary>A two-second h264/AAC clip at <paramref name="size"/>.</summary>
+    public static async Task RenderClipAsync(string ffmpeg, string path, string size)
+    {
+        var render = Process.Start(new ProcessStartInfo(ffmpeg)
+        {
+            ArgumentList =
+            {
+                "-v", "error", "-y",
+                "-f", "lavfi", "-i", $"testsrc=duration=2:size={size}:rate=10",
+                "-f", "lavfi", "-i", "sine=frequency=440:duration=2",
+                "-c:v", "libx264", "-pix_fmt", "yuv420p", "-c:a", "aac", "-shortest",
+                path,
+            },
+            RedirectStandardError = true,
+            RedirectStandardOutput = true,
+            UseShellExecute = false,
+        })!;
+        var stderr = await render.StandardError.ReadToEndAsync();
+        await render.WaitForExitAsync();
+        Assert.True(render.ExitCode == 0, stderr);
     }
 }

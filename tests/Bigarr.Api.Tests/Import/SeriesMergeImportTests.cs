@@ -1,4 +1,3 @@
-using System.Diagnostics;
 using System.Net;
 using System.Net.Http.Json;
 using Bigarr.Api.Features.Import;
@@ -54,8 +53,8 @@ public sealed class SeriesMergeImportTests(SeriesApiFactory factory) : IClassFix
         var pack = Directory.CreateDirectory(Path.Combine(_downloads, "Breaking.Bad.S04.1080p.WEB-DL-GRP")).FullName;
         var part1 = Path.Combine(pack, "Breaking.Bad.S04E01.Part.1.1080p.WEB-DL-GRP.mkv");
         var part2 = Path.Combine(pack, "Breaking.Bad.S04E02.Part.2.1080p.WEB-DL-GRP.mkv");
-        await RenderAsync(ffmpeg, part1, "320x240");
-        await RenderAsync(ffmpeg, part2, "320x240");
+        await RenderClipAsync(ffmpeg, part1, "320x240");
+        await RenderClipAsync(ffmpeg, part2, "320x240");
 
         // Copy mode: the parts stay for seeding; the stitched file is Bigarr's own and is moved in, never copied.
         var response = await client.PostAsJsonAsync("/api/v1/manualimport/series", new SeriesManualImportRequest([new SeriesManualImportItemRequest(part1, version.Id, [e01], PartPaths: [part2])], TransferMode.Copy), Json);
@@ -95,8 +94,8 @@ public sealed class SeriesMergeImportTests(SeriesApiFactory factory) : IClassFix
 
         var part1 = Path.Combine(_downloads, "Breaking.Bad.S04E03.Part.1.mkv");
         var part2 = Path.Combine(_downloads, "Breaking.Bad.S04E03.Part.2.mkv");
-        await RenderAsync(ffmpeg, part1, "320x240");
-        await RenderAsync(ffmpeg, part2, "640x480");
+        await RenderClipAsync(ffmpeg, part1, "320x240");
+        await RenderClipAsync(ffmpeg, part2, "640x480");
 
         var response = await client.PostAsJsonAsync("/api/v1/manualimport/series", new SeriesManualImportRequest([new SeriesManualImportItemRequest(part1, version.Id, [e03], PartPaths: [part2])]), Json);
         var result = Assert.Single((await response.Content.ReadFromJsonAsync<List<SeriesManualImportResultResponse>>(Json))!);
@@ -150,27 +149,5 @@ public sealed class SeriesMergeImportTests(SeriesApiFactory factory) : IClassFix
     {
         var response = await client.PutAsJsonAsync("/api/v1/mediamanagement", new MediaManagementRequest(true, MediaManagementConfig.DefaultFileNameTemplate, MediaManagementConfig.DefaultFolderNameTemplate, TransferMode.HardlinkOrCopy, _bin, 7), Json);
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-    }
-
-    /// <summary>A two-second h264/AAC clip at <paramref name="size"/>.</summary>
-    private static async Task RenderAsync(string ffmpeg, string path, string size)
-    {
-        var render = Process.Start(new ProcessStartInfo(ffmpeg)
-        {
-            ArgumentList =
-            {
-                "-v", "error", "-y",
-                "-f", "lavfi", "-i", $"testsrc=duration=2:size={size}:rate=10",
-                "-f", "lavfi", "-i", "sine=frequency=440:duration=2",
-                "-c:v", "libx264", "-pix_fmt", "yuv420p", "-c:a", "aac", "-shortest",
-                path,
-            },
-            RedirectStandardError = true,
-            RedirectStandardOutput = true,
-            UseShellExecute = false,
-        })!;
-        var stderr = await render.StandardError.ReadToEndAsync();
-        await render.WaitForExitAsync();
-        Assert.True(render.ExitCode == 0, stderr);
     }
 }

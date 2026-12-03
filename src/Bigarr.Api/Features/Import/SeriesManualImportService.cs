@@ -50,8 +50,6 @@ public sealed class SeriesManualImportService(
     TimeProvider time,
     ILogger<SeriesManualImportService> logger)
 {
-    private const string MergeScratchPrefix = ".bigarr-merge-";
-
     public async Task<Result<SeriesManualImportResponse>> ListAsync(string? path, int? grabId, int? seriesId, CancellationToken ct)
     {
         Grab? grab = null;
@@ -109,7 +107,7 @@ public sealed class SeriesManualImportService(
         var files = File.Exists(path)
             ? [new FileInfo(path)]
             : new DirectoryInfo(path).EnumerateFiles("*", new EnumerationOptions { RecurseSubdirectories = true, IgnoreInaccessible = true })
-                .Where(f => VideoFiles.IsVideo(f.Name) && !f.Name.EndsWith(".bigarr-partial", StringComparison.Ordinal) && !IsMergeScratch(f))
+                .Where(f => VideoFiles.IsVideo(f.Name) && !f.Name.EndsWith(".bigarr-partial", StringComparison.Ordinal) && !MergedParts.IsScratch(f))
                 .OrderBy(f => f.FullName, StringComparer.OrdinalIgnoreCase)
                 .ToList();
         var realFiles = files.Count(f => !VideoFiles.LooksLikeSample(f.Name));
@@ -281,7 +279,7 @@ public sealed class SeriesManualImportService(
             return Fail("Choose the episodes this file holds.");
         }
 
-        (List<string>? Paths, string? Error)? parts = item.PartPaths is { Count: > 0 } ? Parts(item.Path, item.PartPaths) : null;
+        (List<string>? Paths, string? Error)? parts = item.PartPaths is { Count: > 0 } ? MergedParts.Validate(item.Path, item.PartPaths) : null;
         if (parts is { Error: { } partError })
         {
             return Fail(partError);
@@ -328,32 +326,17 @@ public sealed class SeriesManualImportService(
             quality = new QualityModel(picked, quality.Revision);
         }
 
-        // A split episode: its parts stitched into one file in a hidden folder of the version's own folder (skipped by the
-        // scans, on the library's disk so the import below is a rename), which leaves once the import is through.
+        // A split episode: its parts stitched into one file first (MergedParts), imported as that one file.
         string? merged = null;
         if (parts is { Paths: { } partPaths })
         {
-            var scratch = Path.Combine(SeriesRenameService.Folder(version), $"{MergeScratchPrefix}{Guid.NewGuid():N}");
-            merged = Path.Combine(scratch, Path.GetFileName(item.Path));
-            try
+            var stitched = await MergedParts.StitchAsync(concatenator, SeriesRenameService.Folder(version), partPaths, logger, ct);
+            if (stitched.Path is null)
             {
-                var stitched = await concatenator.ConcatenateAsync(partPaths, merged, ct);
-                if (!stitched.Ok)
-                {
-                    DeleteScratch(scratch);
-                    return Fail(stitched.Error ?? "The files could not be merged.");
-                }
+                return Fail(stitched.Error!);
             }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-            {
-                DeleteScratch(scratch);
-                return Fail($"The files could not be merged: {ex.Message}");
-            }
-            catch (OperationCanceledException)
-            {
-                DeleteScratch(scratch);
-                throw;
-            }
+
+            merged = stitched.Path;
         }
 
         var plan = new SeriesImportPlan(
@@ -384,7 +367,7 @@ public sealed class SeriesManualImportService(
         {
             if (merged is not null)
             {
-                DeleteScratch(Path.GetDirectoryName(merged)!);
+                MergedParts.DeleteScratch(merged, logger);
             }
         }
 
@@ -618,57 +601,11 @@ public sealed class SeriesManualImportService(
                 .Select(e => new EpisodeExtraResponse(e.Id, e.RelativePath, e.Extension, e.Kind, e.Language, e.Forced, e.HearingImpaired)).ToList()));
     }
 
-    /// <summary>The files stitched into one, the lead first: each a video that exists, none twice; else why not.</summary>
-    private static (List<string>? Paths, string? Error) Parts(string lead, IEnumerable<string> others)
-    {
-        var paths = new List<string> { Path.GetFullPath(lead) };
-        foreach (var part in others)
-        {
-            if (string.IsNullOrWhiteSpace(part) || !Path.IsPathRooted(part) || !File.Exists(part))
-            {
-                return (null, $"Part not found: {part}.");
-            }
-
-            if (!VideoFiles.IsVideo(part))
-            {
-                return (null, $"{Path.GetFileName(part)} is not a video file.");
-            }
-
-            var full = Path.GetFullPath(part);
-            if (paths.Contains(full, StringComparer.Ordinal))
-            {
-                return (null, $"{Path.GetFileName(part)} is listed twice.");
-            }
-
-            paths.Add(full);
-        }
-
-        return (paths, null);
-    }
-
     /// <summary>The extra files the settings would take next to <paramref name="video"/> (the first part of a merge).</summary>
     private List<string> ExtraPathsNextTo(string video, MediaManagementConfig config) =>
         !config.ImportExtraFiles
             ? []
             : ListExtras(video, null, ExtraFiles.ParseExtensions(config.ExtraFileExtensions), Path.GetDirectoryName(video)!).Select(e => e.Path).ToList();
-
-    /// <summary>A file being stitched right now, in a hidden folder of a series folder: not a file to import.</summary>
-    private static bool IsMergeScratch(FileInfo file) => file.Directory?.Name.StartsWith(MergeScratchPrefix, StringComparison.Ordinal) == true;
-
-    private void DeleteScratch(string directory)
-    {
-        try
-        {
-            if (Directory.Exists(directory))
-            {
-                Directory.Delete(directory, recursive: true);
-            }
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-        {
-            logger.LogWarning("Could not remove the merge folder {Folder}: {Message}", directory, ex.Message);
-        }
-    }
 
     /// <summary>Specials linked to a film (S8) take no file from the series side: the film engine imports them.</summary>
     private async Task<string?> FilmOwnedAsync(IEnumerable<int> episodeIds, CancellationToken ct)
