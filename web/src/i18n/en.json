@@ -3357,6 +3357,12 @@
       "linkError": "Last attempt failed, nothing copied: {{note}}"
     }
   },
+  "seriesHistory": {
+    "open": "History",
+    "title": "History · {{title}}",
+    "hint": "Every grab, import, failure, deletion and rename of the series, whatever the season or the version. A release grabbed for several episodes is one line.",
+    "empty": "Nothing happened to this series yet."
+  },
   "seasonHistory": {
     "open": "History of {{season}}",
     "title": "History · {{season}}",
