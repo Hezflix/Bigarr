@@ -1,21 +1,17 @@
-import { Fragment, useState } from 'react'
+import { Fragment } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
 import { cn } from 'cn'
-import { ChevronDownIcon, ChevronRightIcon, RefreshCwIcon } from 'lucide-react'
+import { ChevronDownIcon, ChevronRightIcon } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { TableFrame } from '@/components/TableFrame'
-import { PageTitle } from '@/components/PageHeader'
 import { shadow, type SeriesCompareGrab, type SeriesCompareOutcome, type SeriesComparePick, type SeriesCompareRow } from '@/api/client'
 import { Poster } from '@/components/Poster'
-import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
-import { compareAgreement } from '@/features/activity/compareModel'
-import { Pager } from '@/components/Pager'
-import { CompareByVersion, comparePageSize, ComparePeriodSelect, CompareSummary, CompareVersionSelect, CompareWindowSelect, useComparePage } from '@/features/activity/compareParts'
+import { ComparePageShell, useExpandedRows } from '@/features/activity/compareParts'
 import { formatGap, TimingNote } from '@/features/activity/TimingNote'
 import { ReasonList } from '@/features/search/ReasonsDisplay'
 import { approvedStyle } from '@/features/search/releaseTable'
@@ -40,100 +36,35 @@ export const seriesOutcomeStyles: Record<SeriesCompareOutcome, string> = {
  */
 export function SonarrComparePage() {
   const { t } = useTranslation()
-  const [days, setDays] = useState<number>(30)
-  const [windowHours, setWindowHours] = useState<number>(24)
-  const [version, setVersion] = useState<string>('all')
-  const [outcome, setOutcome] = useState<SeriesCompareOutcome | 'all'>('all')
-  const { page, setPage, resetPage } = useComparePage()
-
-  const query = useQuery({
-    queryKey: ['compareSeries', days, windowHours, version, outcome, page],
-    queryFn: () =>
-      shadow.compareSeries({ days, windowHours, page, pageSize: comparePageSize, version: version === 'all' ? undefined : version, outcome: outcome === 'all' ? undefined : outcome }),
-    refetchInterval: 60_000,
-  })
-  const status = useQuery({ queryKey: ['shadow'], queryFn: shadow.status, staleTime: 60_000 })
-  const data = query.data
-  const pages = data ? Math.max(1, Math.ceil(data.total / comparePageSize)) : 1
-  // The agreement is over Sonarr's grabs: how many Bigarr would have made too.
-  const { grabs, percent } = compareAgreement(data?.summary ?? { same: 0, different: 0 }, data?.summary.sonarrOnly ?? 0)
-
   return (
-    <>
-      <PageTitle>{t('compare.seriesTitle')}</PageTitle>
-      <div className="flex flex-wrap items-center gap-2">
-        <ComparePeriodSelect value={days} onChange={resetPage(setDays)} testId="series-compare-period" />
-        <CompareVersionSelect value={version} onChange={resetPage(setVersion)} versions={data?.versions} testId="series-compare-version" />
-        <CompareWindowSelect value={windowHours} onChange={resetPage(setWindowHours)} />
-        <Button type="button" variant="outline" size="sm" onClick={() => void query.refetch()} disabled={query.isFetching} aria-label={t('compare.refresh')}>
-          <RefreshCwIcon className={query.isFetching ? 'animate-spin' : undefined} />
-        </Button>
-      </div>
-      <p className="max-w-3xl text-sm text-muted-foreground">{t('compare.seriesIntro')}</p>
-
-      {data && !data.shadowEnabled && (
-        <Alert className="max-w-3xl">
-          <AlertTitle>{t('sonarrFollow.shadowOff')}</AlertTitle>
-          <AlertDescription>{t('compare.shadowOffHint')}</AlertDescription>
-        </Alert>
-      )}
-      {status.data && (status.data.sonarrs ?? []).length === 0 && (
-        <Alert className="max-w-3xl">
-          <AlertTitle>{t('compare.noSonarr')}</AlertTitle>
-          <AlertDescription>
-            <span>
-              {t('compare.noSonarrHint')}{' '}
-              <Link to="/settings/followed-sonarrs" className="underline underline-offset-4">
-                {t('nav.settingsFollowedSonarrs')}
-              </Link>
-            </span>
-          </AlertDescription>
-        </Alert>
-      )}
-
-      {query.isPending && <Skeleton className="h-20 w-full" />}
-
-      {data && (
-        <>
-          <CompareSummary<SeriesCompareOutcome>
-            outcomes={outcomes}
-            counts={data.summary}
-            active={outcome}
-            onPick={resetPage(setOutcome)}
-            styles={seriesOutcomeStyles}
-            label={(o) => t(`compare.seriesOutcomes.${o}`)}
-            hint={(o) => t(`compare.seriesOutcomeHints.${o}`)}
-            agreement={percent === null ? t('compare.seriesNoGrabs') : t('compare.seriesAgreement', { percent, same: data.summary.same, grabs })}
-            className="lg:grid-cols-5"
-            testIdPrefix="series-compare"
-          />
-          {data.byVersion.length > 1 && <CompareByVersion<SeriesCompareOutcome> rows={data.byVersion} outcomes={outcomes} label={(o) => t(`compare.seriesOutcomes.${o}`)} testId="series-compare-by-version" />}
-          <span className="text-xs text-muted-foreground">
-            {data.from ? t('compare.since', { date: formatDateTime(data.from) }) : t('compare.periodAll')} · {t('compare.windowHours', { hours: data.windowHours })}
-          </span>
-          {data.rows.length === 0 ? (
-            <p className="text-sm text-muted-foreground">{data.summary.total === 0 ? t('compare.seriesEmpty') : t('compare.emptyFiltered')}</p>
-          ) : (
-            <SeriesCompareTable rows={data.rows} />
-          )}
-          <Pager className="justify-start" page={page} pages={pages} onPage={setPage} />
-        </>
-      )}
-    </>
+    <ComparePageShell
+      title={t('compare.seriesTitle')}
+      intro={t('compare.seriesIntro')}
+      queryKey="compareSeries"
+      fetch={shadow.compareSeries}
+      outcomes={outcomes}
+      appOnly="sonarrOnly"
+      styles={seriesOutcomeStyles}
+      outcomeLabel={(o) => t(`compare.seriesOutcomes.${o}`)}
+      outcomeHint={(o) => t(`compare.seriesOutcomeHints.${o}`)}
+      agreement={({ percent, same, grabs }) => (percent === null ? t('compare.seriesNoGrabs') : t('compare.seriesAgreement', { percent, same, grabs }))}
+      summaryClassName="lg:grid-cols-5"
+      testIdPrefix="series-compare"
+      shadowOffTitle={t('sonarrFollow.shadowOff')}
+      noApp={{ has: (status) => (status.sonarrs ?? []).length > 0, title: t('compare.noSonarr'), hint: t('compare.noSonarrHint'), to: '/settings/followed-sonarrs', link: t('nav.settingsFollowedSonarrs') }}
+      empty={t('compare.seriesEmpty')}
+      controlsInHeader={false}
+      outcomeTabs={false}
+      skeleton={<Skeleton className="h-20 w-full" />}
+      table={(rows) => <SeriesCompareTable rows={rows} />}
+    />
   )
 }
 
 /** One row per episode set, each opening on both sides with their reasons. The series page hides the series column. */
 export function SeriesCompareTable({ rows, showSeries = true }: { rows: SeriesCompareRow[]; showSeries?: boolean }) {
   const { t } = useTranslation()
-  const [open, setOpen] = useState<Set<string>>(new Set())
-  const toggle = (key: string) =>
-    setOpen((current) => {
-      const next = new Set(current)
-      if (next.has(key)) next.delete(key)
-      else next.add(key)
-      return next
-    })
+  const { open, toggle } = useExpandedRows()
 
   return (
     <TableFrame>

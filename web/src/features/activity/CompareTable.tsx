@@ -1,4 +1,4 @@
-import { Fragment, useState } from 'react'
+import { Fragment } from 'react'
 import { Link } from '@tanstack/react-router'
 import { cn } from 'cn'
 import { ChevronDownIcon, ChevronRightIcon } from 'lucide-react'
@@ -11,6 +11,7 @@ import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
+import { useExpandedRows } from '@/features/activity/compareParts'
 import { formatGap, TimingNote } from '@/features/activity/TimingNote'
 import { ReasonList } from '@/features/search/ReasonsDisplay'
 import { approvedStyle } from '@/features/search/releaseTable'
@@ -38,14 +39,7 @@ function leadText(t: TFunction, row: CompareRow): string | null {
  */
 export function CompareTable({ rows, showMovie = true }: { rows: CompareRow[]; showMovie?: boolean }) {
   const { t } = useTranslation()
-  const [open, setOpen] = useState<Set<string>>(new Set())
-  const toggle = (key: string) =>
-    setOpen((current) => {
-      const next = new Set(current)
-      if (next.has(key)) next.delete(key)
-      else next.add(key)
-      return next
-    })
+  const { open, toggle } = useExpandedRows()
 
   return (
     <TableFrame>
