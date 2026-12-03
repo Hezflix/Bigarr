@@ -1,14 +1,10 @@
-import { type FormEvent, useState } from 'react'
-import { useMutation, useQuery } from '@tanstack/react-query'
+import { useState } from 'react'
+import { useMutation } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
-import { profilesFor, quality, series as seriesApi, type Series, type SeriesVersion } from '@/api/client'
-import { ErrorAlert } from '@/components/ErrorAlert'
-import { Button } from '@/components/ui/button'
+import { series as seriesApi, type Series, type SeriesVersion } from '@/api/client'
 import { Checkbox } from '@/components/ui/checkbox'
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
-import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
-import { IdSelect } from '@/components/IdSelect'
+import { VersionDialogShell } from '@/features/library/VersionDialogShell'
 
 /**
  * A series version's settings: name, quality profile, season folders, new seasons. Monitoring, constraints and the
@@ -16,7 +12,6 @@ import { IdSelect } from '@/components/IdSelect'
  */
 export function EditSeriesVersionDialog({ series: s, version, onClose, onSaved }: { series: Series; version: SeriesVersion; onClose: () => void; onSaved: () => void }) {
   const { t } = useTranslation()
-  const profiles = useQuery({ queryKey: ['qualityProfiles'], queryFn: quality.profiles, select: profilesFor('series') })
   const [name, setName] = useState(version.name)
   const [profileId, setProfileId] = useState(version.qualityProfileId)
   const [seasonFolder, setSeasonFolder] = useState(version.seasonFolder)
@@ -36,52 +31,35 @@ export function EditSeriesVersionDialog({ series: s, version, onClose, onSaved }
       onClose()
     },
   })
-  const submit = (e: FormEvent) => {
-    e.preventDefault()
-    save.mutate()
-  }
 
   return (
-    <Dialog open onOpenChange={(open) => !open && onClose()}>
-      <DialogContent>
-        <form onSubmit={submit} className="flex flex-col gap-4" data-testid="edit-series-version">
-          <DialogHeader>
-            <DialogTitle>{t('versions.editTitle', { name: version.name })}</DialogTitle>
-            <DialogDescription>{s.title}</DialogDescription>
-          </DialogHeader>
-          <div className="grid gap-2">
-            <Label htmlFor="edit-series-version-name">{t('seriesDetail.versionName')}</Label>
-            <Input id="edit-series-version-name" value={name} onChange={(e) => setName(e.target.value)} autoFocus />
-          </div>
-          <div className="grid gap-2">
-            <Label htmlFor="edit-series-version-profile">{t('addMovie.qualityProfile')}</Label>
-            <IdSelect id="edit-series-version-profile" value={profileId} onChange={setProfileId} options={profiles.data?.map((p) => ({ id: p.id, label: p.name }))} />
-          </div>
-          <div className="flex flex-col gap-3">
-            <div className="flex items-center gap-2">
-              <Checkbox id="edit-series-season-folder" checked={seasonFolder} onCheckedChange={(checked) => setSeasonFolder(checked === true)} />
-              <Label htmlFor="edit-series-season-folder" className="font-normal">
-                {t('addSeries.seasonFolder')}
-              </Label>
-            </div>
-            <div className="flex items-center gap-2">
-              <Checkbox id="edit-series-monitor-new" checked={monitorNew} onCheckedChange={(checked) => setMonitorNew(checked === true)} />
-              <Label htmlFor="edit-series-monitor-new" className="font-normal">
-                {t('addSeries.monitorNewItems')}
-              </Label>
-            </div>
-          </div>
-          <ErrorAlert error={save.error} />
-          <DialogFooter>
-            <Button type="button" variant="ghost" onClick={onClose}>
-              {t('common.cancel')}
-            </Button>
-            <Button type="submit" disabled={save.isPending || name.trim() === ''} data-testid="edit-series-version-save">
-              {t('common.save')}
-            </Button>
-          </DialogFooter>
-        </form>
-      </DialogContent>
-    </Dialog>
+    <VersionDialogShell
+      kind="series"
+      title={t('versions.editTitle', { name: version.name })}
+      subtitle={s.title}
+      testId="edit-series-version"
+      nameLabel={t('seriesDetail.versionName')}
+      name={name}
+      onName={setName}
+      profileId={profileId}
+      onProfile={setProfileId}
+      save={save}
+      onClose={onClose}
+    >
+      <div className="flex flex-col gap-3">
+        <div className="flex items-center gap-2">
+          <Checkbox id="edit-series-season-folder" checked={seasonFolder} onCheckedChange={(checked) => setSeasonFolder(checked === true)} />
+          <Label htmlFor="edit-series-season-folder" className="font-normal">
+            {t('addSeries.seasonFolder')}
+          </Label>
+        </div>
+        <div className="flex items-center gap-2">
+          <Checkbox id="edit-series-monitor-new" checked={monitorNew} onCheckedChange={(checked) => setMonitorNew(checked === true)} />
+          <Label htmlFor="edit-series-monitor-new" className="font-normal">
+            {t('addSeries.monitorNewItems')}
+          </Label>
+        </div>
+      </div>
+    </VersionDialogShell>
   )
 }
