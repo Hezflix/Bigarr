@@ -79,8 +79,8 @@ public static class NotificationsEndpoints
         });
 
         // text/event-stream of every dispatched event: the event name is the type, the data the payload.
-        app.MapGet("/api/v1/events", (EventStream stream, CancellationToken ct) =>
-                TypedResults.ServerSentEvents(Items(stream, ct)))
+        app.MapGet("/api/v1/events", (EventStream stream, IHostApplicationLifetime lifetime, CancellationToken ct) =>
+                TypedResults.ServerSentEvents(ServerSentEventStreams.UntilAppStops(token => Items(stream, token), lifetime, ct)))
             .WithTags("Notifications")
             .RequireAuthorization(AuthPolicies.Api);
 
