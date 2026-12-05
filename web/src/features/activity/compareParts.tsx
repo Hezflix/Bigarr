@@ -23,12 +23,12 @@ import { formatDateTime } from '@/i18n'
  * film, or a show and its episodes) and stay with each page.
  */
 
-export const comparePageSize = 50
+const comparePageSize = 50
 const periods = [1, 7, 30, 90, 0] as const
 const windows = [6, 24, 72] as const
 
 /** The page shown, and a wrapper for the filters' setters: a filter that changes goes back to the first page. */
-export function useComparePage() {
+function useComparePage() {
   const [page, setPage] = useState(1)
   const resetPage =
     <T,>(set: (value: T) => void) =>
@@ -40,7 +40,7 @@ export function useComparePage() {
 }
 
 /** How far back to compare, in days; 0 is everything. */
-export function ComparePeriodSelect({ value, onChange, testId }: { value: number; onChange: (days: number) => void; testId?: string }) {
+function ComparePeriodSelect({ value, onChange, testId }: { value: number; onChange: (days: number) => void; testId?: string }) {
   const { t } = useTranslation()
   return (
     <Select value={String(value)} onValueChange={(v) => onChange(Number(v))}>
@@ -59,7 +59,7 @@ export function ComparePeriodSelect({ value, onChange, testId }: { value: number
 }
 
 /** One version by its name, or all of them (`all`). */
-export function CompareVersionSelect({ value, onChange, versions, testId }: { value: string; onChange: (version: string) => void; versions: readonly string[] | undefined; testId?: string }) {
+function CompareVersionSelect({ value, onChange, versions, testId }: { value: string; onChange: (version: string) => void; versions: readonly string[] | undefined; testId?: string }) {
   const { t } = useTranslation()
   return (
     <Select value={value} onValueChange={onChange}>
@@ -79,7 +79,7 @@ export function CompareVersionSelect({ value, onChange, versions, testId }: { va
 }
 
 /** How many hours apart a grab and a pick may be and still be the same decision. */
-export function CompareWindowSelect({ value, onChange }: { value: number; onChange: (hours: number) => void }) {
+function CompareWindowSelect({ value, onChange }: { value: number; onChange: (hours: number) => void }) {
   const { t } = useTranslation()
   return (
     <Select value={String(value)} onValueChange={(v) => onChange(Number(v))}>
@@ -101,7 +101,7 @@ export function CompareWindowSelect({ value, onChange }: { value: number; onChan
  * One tile per outcome: its count and what it means. A click filters the rows on it, a second click shows them all
  * again. `agreement` is the sentence under the tiles; `className` sets how many tiles a wide screen puts on a row.
  */
-export function CompareSummary<O extends string>({
+function CompareSummary<O extends string>({
   outcomes,
   counts,
   active,
@@ -152,7 +152,7 @@ export function CompareSummary<O extends string>({
 }
 
 /** The outcome counts per version, one line each; the pages show it once there is more than one version. */
-export function CompareByVersion<O extends string>({
+function CompareByVersion<O extends string>({
   rows,
   outcomes,
   label,
@@ -210,7 +210,7 @@ export function useExpandedRows() {
 }
 
 /** What both compare endpoints answer: a page of rows, the outcome counts, and the range they cover. */
-export type ComparePageData<O extends string, R> = {
+type ComparePageData<O extends string, R> = {
   from: string | null
   windowHours: number
   shadowEnabled: boolean
@@ -221,7 +221,7 @@ export type ComparePageData<O extends string, R> = {
   total: number
 }
 
-export type CompareFetch<O extends string, R> = (query: { days: number; windowHours: number; page: number; pageSize: number; version?: string; outcome?: O }) => Promise<ComparePageData<O, R>>
+type CompareFetch<O extends string, R> = (query: { days: number; windowHours: number; page: number; pageSize: number; version?: string; outcome?: O }) => Promise<ComparePageData<O, R>>
 
 /**
  * Activity → Compare, for films or series: the filters, the alerts when shadow mode is off or nothing is followed, the

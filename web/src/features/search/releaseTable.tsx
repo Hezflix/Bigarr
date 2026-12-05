@@ -36,7 +36,7 @@ export const approvedStyle = 'border-emerald-600/30 bg-emerald-500/15 text-emera
 export const temporaryStyle = 'border-amber-600/30 bg-amber-500/15 text-amber-700 dark:border-amber-400/30 dark:text-amber-300'
 
 /** The fields both kinds of release share. */
-export type ReleaseCommon = Pick<
+type ReleaseCommon = Pick<
   Release,
   | 'guid'
   | 'title'
@@ -60,7 +60,7 @@ export type ReleaseCommon = Pick<
 >
 
 /** "fit" is the server's ranking (best first, fixed direction, like Radarr's release weight); the others toggle. */
-export type Sort<K extends string> = { key: K | 'fit'; direction: 'asc' | 'desc' }
+type Sort<K extends string> = { key: K | 'fit'; direction: 'asc' | 'desc' }
 
 const collator = new Intl.Collator(undefined, { sensitivity: 'base', numeric: true })
 
@@ -91,7 +91,7 @@ export function useReleaseSort<K extends string>() {
 }
 
 /** ✓ accepted, clock when only temporary reasons stand in the way, ✗ otherwise. */
-export function VerdictIcon({ decision }: { decision: VersionDecision | undefined }) {
+function VerdictIcon({ decision }: { decision: VersionDecision | undefined }) {
   if (!decision) return <span className="size-3.5" />
   if (decision.approved) return <CheckIcon className="size-3.5 text-emerald-600 dark:text-emerald-400" aria-hidden="true" />
   if (decision.rejections.every((r) => r.temporary)) return <ClockIcon className="size-3.5 text-amber-600 dark:text-amber-400" aria-hidden="true" />
@@ -269,7 +269,7 @@ export function GrabSplitButton({
   )
 }
 
-export function FormatBadge({ format }: { format: string }) {
+function FormatBadge({ format }: { format: string }) {
   return (
     <Badge variant="outline" className="border-violet-600/30 bg-violet-500/10 text-violet-700 dark:border-violet-400/30 dark:text-violet-300">
       {format}

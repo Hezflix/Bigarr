@@ -3,7 +3,7 @@ import type { components } from './generated/schema'
 /** The API's contracts, generated from its OpenAPI document (bun run gen:api). */
 type Schemas = components['schemas']
 
-export type Problem = { title?: string; detail?: string; status?: number; errors?: Record<string, string[]> }
+type Problem = { title?: string; detail?: string; status?: number; errors?: Record<string, string[]> }
 
 export class ApiError extends Error {
   constructor(
@@ -16,7 +16,7 @@ export class ApiError extends Error {
 }
 
 /** Thin fetch wrapper for the v1 API. The session cookie rides along automatically. */
-export async function api<T>(path: string, init?: RequestInit): Promise<T> {
+async function api<T>(path: string, init?: RequestInit): Promise<T> {
   const response = await fetch(path, {
     ...init,
     credentials: 'same-origin',
@@ -52,7 +52,7 @@ const del = (path: string) => api<void>(path, { method: 'DELETE' })
 
 export type Me = Schemas['MeResponse']
 
-export type SystemStatus = {
+type SystemStatus = {
   appName: string
   version: string
   environmentName: string
@@ -79,7 +79,6 @@ export const auth = {
 export type ExternalProvider = Schemas['ExternalProviderResponse']
 export type ExternalLoginSettings = Schemas['ExternalLoginSettingsResponse']
 export type ExternalFlowStarted = Schemas['ExternalFlowStartedResponse']
-export type ExternalFlowStatus = Schemas['ExternalFlowStatus']
 export type ExternalFlowPoll = Schemas['ExternalFlowPollResponse']
 
 export const externalLogin = {
@@ -103,7 +102,7 @@ export const system = {
 export type UserRole = Schemas['UserRole']
 export type UserPermissions = Schemas['PermissionsDto']
 export type UserSummary = Schemas['UserResponse']
-export type UserSettings = Schemas['UserSettingsResponse']
+type UserSettings = Schemas['UserSettingsResponse']
 
 /** Bigarr's own pages are the admin's; other roles get Discover only. */
 export const isAdmin = (me: Me | undefined) => me?.role === 'Admin'
@@ -140,17 +139,16 @@ export type AvailabilityState = Schemas['AvailabilityState']
 export type Availability = Schemas['AvailabilityResponse']
 export type DiscoverItem = Schemas['DiscoverItem']
 export type DiscoverPage = Schemas['DiscoverPage']
-export type DiscoverHome = Schemas['DiscoverHomeResponse']
+type DiscoverHome = Schemas['DiscoverHomeResponse']
 export type DiscoverSlider = Schemas['DiscoverSliderResponse']
 export type DiscoverSliderKind = Schemas['DiscoverSliderKind']
-export type DiscoverMovie = Schemas['DiscoverMovieResponse']
-export type DiscoverSeries = Schemas['DiscoverSeriesResponse']
+type DiscoverMovie = Schemas['DiscoverMovieResponse']
+type DiscoverSeries = Schemas['DiscoverSeriesResponse']
 export type DiscoverSeason = Schemas['DiscoverSeasonResponse']
-export type DiscoverPerson = Schemas['DiscoverPersonResponse']
-export type DiscoverSettings = Schemas['DiscoverSettingsResponse']
-export type DiscoverSliderSettings = Schemas['DiscoverSliderSettings']
+type DiscoverPerson = Schemas['DiscoverPersonResponse']
+type DiscoverSettings = Schemas['DiscoverSettingsResponse']
 export type DiscoverSliderUpdate = Schemas['UpdateDiscoverSliderRequest']
-export type DiscoverLookupResult = Schemas['DiscoverLookupResult']
+type DiscoverLookupResult = Schemas['DiscoverLookupResult']
 
 /** Query string of the filled values only. */
 const query = (values: Record<string, string | number | undefined>) => {
@@ -180,15 +178,15 @@ export type RequestMediaType = Schemas['RequestMediaType']
 export type RequestState = NonNullable<Schemas['RequestState']>
 export type ForwardStatus = NonNullable<Schemas['ForwardStatus']>
 export type MediaRequest = Schemas['MediaRequestResponse']
-export type MediaRequestPage = Schemas['MediaRequestPage']
+type MediaRequestPage = Schemas['MediaRequestPage']
 export type RequestSlots = Schemas['RequestSlotsResponse']
-export type RequestOptions = Schemas['RequestOptionsResponse']
-export type RequestQuota = Schemas['QuotaResponse']
+type RequestOptions = Schemas['RequestOptionsResponse']
+type RequestQuota = Schemas['QuotaResponse']
 export type RequestDefaults = Schemas['RequestDefaultsDto']
 export type RequestFilter = 'all' | 'pending' | 'approved' | 'processing' | 'available' | 'declined' | 'failed'
-export type AdminAddOptions = Schemas['AdminAddRequest']
-export type AdminAddBody = { mediaType: RequestMediaType; tmdbId: number | null; tvdbId?: number | null; fourK: boolean; seasons: number[] | null; add: AdminAddOptions }
-export type ApproveEdits = { qualityProfileId?: number | null; rootFolderId?: number | null; fourK?: boolean | null; seasons?: number[] | null }
+type AdminAddOptions = Schemas['AdminAddRequest']
+type AdminAddBody = { mediaType: RequestMediaType; tmdbId: number | null; tvdbId?: number | null; fourK: boolean; seasons: number[] | null; add: AdminAddOptions }
+type ApproveEdits = { qualityProfileId?: number | null; rootFolderId?: number | null; fourK?: boolean | null; seasons?: number[] | null }
 
 export const requests = {
   list: (filter: { filter?: RequestFilter; mediaType?: RequestMediaType; userId?: number; page?: number; pageSize?: number }) =>
@@ -213,14 +211,13 @@ export const requests = {
 export type IssueType = Schemas['IssueType']
 export type IssueScope = Schemas['IssueScope']
 export type IssueStatus = Schemas['IssueStatus']
-export type IssueAction = NonNullable<Schemas['IssueAction']>
 export type Issue = Schemas['IssueResponse']
 export type IssueComment = Schemas['IssueCommentResponse']
 export type IssueFile = Schemas['IssueFileResponse']
-export type IssuePage = Schemas['IssuePage']
+type IssuePage = Schemas['IssuePage']
 export type IssueTitle = Schemas['IssueTitleResponse']
 export type IssueStatusFilter = 'open' | 'resolved' | 'all'
-export type CreateIssue = {
+type CreateIssue = {
   mediaType: RequestMediaType
   tmdbId: number
   tvdbId?: number | null
@@ -271,7 +268,7 @@ export const apiKeys = {
 
 export type Backup = { name: string; size: number; createdAt: string; type: 'manual' | 'scheduled' }
 
-export type RestoreResult = Schemas['RestoreResponse']
+type RestoreResult = Schemas['RestoreResponse']
 
 export type BackupSettings = Schemas['BackupSettingsResponse']
 
@@ -294,19 +291,14 @@ export type MinimumAvailability = Schemas['MinimumAvailability']
 /** In the order a film goes through them. */
 export const minimumAvailabilities: MinimumAvailability[] = ['announced', 'inCinemas', 'released']
 export type VersionStatus = Schemas['VersionStatus']
-export type MovieStatus = Schemas['MovieStatus']
 
-export type Constraints = Schemas['ConstraintsDto']
+type Constraints = Schemas['ConstraintsDto']
 
 /** What ffprobe read from the file; null until the import or the backfill probed it. */
 export type MediaInfo = Schemas['MediaInfo']
 
-export type MediaFile = Schemas['MediaFileResponse']
-
 /** Radarr's "edit file": a field left out stays, a blank text clears it. The file is not renamed. */
-export type UpdateMediaFileRequest = Schemas['UpdateMediaFileRequest']
-
-export type ExtraFileKind = Schemas['ExtraFileKind']
+type UpdateMediaFileRequest = Schemas['UpdateMediaFileRequest']
 
 export type ExtraFile = Schemas['ExtraFileResponse']
 
@@ -320,11 +312,11 @@ export type VersionSummary = Schemas['VersionSummary']
 
 export type MovieSummary = Schemas['MovieSummary']
 
-export type MovieLookupResult = Schemas['MovieLookupResult']
+type MovieLookupResult = Schemas['MovieLookupResult']
 
-export type AddMovieRequest = Schemas['AddMovieRequest']
+type AddMovieRequest = Schemas['AddMovieRequest']
 
-export type AddVersionRequest = {
+type AddVersionRequest = {
   name: string
   mode: VersionMode
   qualityProfileId: number
@@ -336,7 +328,7 @@ export type AddVersionRequest = {
   searchOnAdd?: boolean
 }
 
-export type UpdateVersionRequest = {
+type UpdateVersionRequest = {
   name?: string | null
   mode?: VersionMode | null
   qualityProfileId?: number | null
@@ -388,9 +380,9 @@ export type BulkOutcome = Schemas['BulkOutcome']
 
 export type BulkMovieResult = Schemas['BulkMovieResult']
 
-export type BulkResponse = Schemas['BulkResponse']
+type BulkResponse = Schemas['BulkResponse']
 
-export type BulkDeleteRequest = Schemas['BulkDeleteRequest']
+type BulkDeleteRequest = Schemas['BulkDeleteRequest']
 
 export type BulkDeleteResponse = Schemas['BulkDeleteResponse']
 
@@ -415,15 +407,13 @@ export type QualityProfile = Schemas['QualityProfileResponse']
 export const profilesFor = (kind: 'movies' | 'series') => (profiles: QualityProfile[]) => profiles.filter((p) => p.kind === kind || p.kind === 'both')
 
 export type QualityDefinition = Schemas['QualityDefinitionResponse']
-export type LanguageOption = Schemas['LanguageResponse']
+type LanguageOption = Schemas['LanguageResponse']
 
 /** `kind` says whose sizes these are: the films' (default) or the series'. */
-export type QualityDefinitionUpdate = Schemas['QualityDefinitionUpdateRequest']
+type QualityDefinitionUpdate = Schemas['QualityDefinitionUpdateRequest']
 
 /** One entry of the ordered items list, worst first: the position is the rank. */
 export type QualityProfileItem = Schemas['QualityProfileItemDto']
-
-export type FormatScore = Schemas['FormatScoreDto']
 
 export type QualityProfileDetail = Schemas['QualityProfileResponse']
 
@@ -463,19 +453,17 @@ export type CustomFormat = Schemas['CustomFormatResponse']
 /** `scores` is the full list: a profile left out or at zero loses its score. */
 export type CustomFormatRequest = Schemas['CustomFormatRequest']
 
-export type SpecificationFieldType = 'regex' | 'number' | 'select' | 'boolean'
-
 export type SpecificationFieldSchema = Schemas['SpecificationFieldSchemaDto']
 
 export type SpecificationSchema = Schemas['SpecificationSchemaDto']
 
-export type CustomFormatSchema = Schemas['CustomFormatSchemaResponse']
+type CustomFormatSchema = Schemas['CustomFormatSchemaResponse']
 
-export type CustomFormatImportResult = Schemas['CustomFormatImportResponse']
+type CustomFormatImportResult = Schemas['CustomFormatImportResponse']
 
-export type CustomFormatEvaluation = Schemas['CustomFormatEvaluationResponse']
+type CustomFormatEvaluation = Schemas['CustomFormatEvaluationResponse']
 
-export type CustomFormatTestRequest = Schemas['CustomFormatTestRequest']
+type CustomFormatTestRequest = Schemas['CustomFormatTestRequest']
 
 export type CustomFormatTest = Schemas['CustomFormatTestResponse']
 
@@ -509,13 +497,9 @@ export type RootFolder = Schemas['RootFolderResponse']
 /** For `useQuery({ select })`: the roots of one kind. */
 export const rootsOfKind = (kind: MediaKind) => (roots: RootFolder[]) => roots.filter((r) => r.kind === kind)
 
-export type UnmappedReason = Schemas['UnmappedReason']
-
 export type UnmappedFolder = Schemas['UnmappedFolderResponse']
 
-export type ScanState = Schemas['ScanState']
-
-export type ScanStatus = Schemas['ScanStatusResponse']
+type ScanStatus = Schemas['ScanStatusResponse']
 
 export const rootFolders = {
   list: () => api<RootFolder[]>('/api/v1/rootfolders'),
@@ -529,7 +513,7 @@ export const rootFolders = {
 
 export type LibrarySearchResult = Schemas['LibrarySearchResult']
 
-export type LibrarySearch = Schemas['LibrarySearchResponse']
+type LibrarySearch = Schemas['LibrarySearchResponse']
 
 export type LibraryKind = LibrarySearchResult['kind']
 
@@ -551,7 +535,7 @@ export const library = {
 export type FileSystemItem = Schemas['FileSystemItem']
 
 /** One folder as the path picker reads it. `path` is empty and `parent` null when the mount points come back. */
-export type FolderListing = Schemas['FolderListing']
+type FolderListing = Schemas['FolderListing']
 
 export const filesystem = {
   /** A path that does not exist yet answers with its deepest existing ancestor, so a half-typed path still suggests. */
@@ -608,15 +592,11 @@ export const indexers = {
 
 // ---- search ----------------------------------------------------------------
 
-export type Rejection = Schemas['RejectionResponse']
-
 export type VersionDecision = Schemas['VersionDecisionResponse']
-
-export type IndexerFailureKind = Schemas['IndexerFailureKind']
 
 export type Release = Schemas['ReleaseResponse']
 
-export type SearchResult = Schemas['SearchResponse']
+type SearchResult = Schemas['SearchResponse']
 
 /** One request sent to an indexer during an interactive search ("Show queries"), its URL redacted by the server. */
 export type IndexerQueryRequest = Schemas['IndexerRequestResponse']
@@ -624,14 +604,11 @@ export type IndexerQueryRequest = Schemas['IndexerRequestResponse']
 /** What one indexer was asked during an interactive search, and how many of its releases parsed, matched and were accepted. */
 export type IndexerQueryReport = Schemas['IndexerQueryReport']
 
-/** `picked`: shadow mode recorded the best approved release instead of grabbing it. */
-export type AutomaticSearchOutcome = Schemas['AutomaticSearchOutcome']
-
 /** One version's outcome of an automatic search: the best approved release was grabbed, or here is why not. */
 export type AutomaticSearchResult = Schemas['AutomaticSearchResult']
 
 /** Options of an interactive search. `indexerIds` limits it to those indexers; absent, every enabled one is asked. */
-export type SearchOptions = { versionId?: number; query?: string; includeQueries?: boolean; indexerIds?: number[] }
+type SearchOptions = { versionId?: number; query?: string; includeQueries?: boolean; indexerIds?: number[] }
 
 export const search = {
   /** Interactive search for the film, judged by every version (or one); `query` replaces its ids and titles with a text. */
@@ -660,17 +637,9 @@ export const search = {
     post<AutomaticSearchResult[]>(`/api/v1/movies/${movieId}/search${versionId ? `?versionId=${versionId}` : ''}`),
 }
 
-export type SeriesEpisodeRef = Schemas['SeriesEpisodeRef']
-
-/** One series version's verdict over every episode the release covers. */
-export type SeriesVersionDecision = Schemas['SeriesVersionDecisionResponse']
-
 export type SeriesRelease = Schemas['SeriesReleaseResponse']
 
-/** Which numbering a release matched its episodes on. */
-export type EpisodeNumbering = Schemas['EpisodeNumbering']
-
-export type SeriesSearchResult = Schemas['SeriesSearchResponse']
+type SeriesSearchResult = Schemas['SeriesSearchResponse']
 
 // ---- wanted ----------------------------------------------------------------
 
@@ -678,7 +647,7 @@ export type WantedFilter = Schemas['WantedFilter']
 
 export type WantedItem = Schemas['WantedItemResponse']
 
-export type WantedPage = Schemas['WantedPageResponse']
+type WantedPage = Schemas['WantedPageResponse']
 
 export const wanted = {
   list: (filter?: WantedFilter, page = 1, pageSize = 50) =>
@@ -712,17 +681,11 @@ export const mediaChecks = {
 
 // ---- rss -------------------------------------------------------------------
 
-export type RssMovieRef = Schemas['RssMovieRef']
-
-export type RssSeriesRef = Schemas['RssSeriesRef']
-
 export type RssRelease = Schemas['RssReleaseResponse']
 
-export type RssIndexerStatus = Schemas['RssIndexerStatusResponse']
+type RssStatus = Schemas['RssStatusResponse']
 
-export type RssStatus = Schemas['RssStatusResponse']
-
-export type RssSyncResult = Schemas['RssSyncResponse']
+type RssSyncResult = Schemas['RssSyncResponse']
 
 export const rss = {
   status: () => api<RssStatus>('/api/v1/rss'),
@@ -760,12 +723,6 @@ export const downloadClients = {
 
 // ---- grab & queue ----------------------------------------------------------
 
-export type GrabState = Schemas['GrabState']
-
-export type DownloadItemStatus = Schemas['DownloadItemStatus']
-
-export type StatusSeverity = Schemas['StatusSeverity']
-
 export type StatusMessage = Schemas['StatusMessage']
 
 /** The release as the search returned it: the search keeps no state, so the client carries the links. */
@@ -777,8 +734,6 @@ export type GrabResult = Schemas['GrabResponse']
 export type QueueItem = Schemas['QueueItemResponse']
 
 export type QueueEpisode = Schemas['QueueEpisodeResponse']
-
-export type QueueClientStatus = Schemas['QueueClientStatusResponse']
 
 export type Queue = Schemas['QueueResponse']
 
@@ -801,8 +756,6 @@ export const queue = {
 
 export type TransferMode = Schemas['TransferMode']
 export const transferModes: TransferMode[] = ['hardlinkOrCopy', 'copy', 'move']
-
-export type NamingToken = Schemas['NamingTokenResponse']
 
 /** Radarr's and Sonarr's "Colon Replacement" (Custom is Sonarr's alone). */
 export type ColonReplacement = Schemas['ColonReplacement']
@@ -832,9 +785,9 @@ export type MediaManagementRequest = Pick<
   | 'alignSeasonGroups'
 >
 
-export type NamingPreview = Schemas['NamingPreviewResponse']
+type NamingPreview = Schemas['NamingPreviewResponse']
 
-export type BackfillResult = Schemas['BackfillResponse']
+type BackfillResult = Schemas['BackfillResponse']
 
 /** A read on demand from Cmd+K: the files it covered and how many ffprobe read. */
 export type ReadMediaInfoResult = Schemas['ReadMediaInfoResponse']
@@ -862,11 +815,7 @@ export type MultiEpisodeStyle = Schemas['MultiEpisodeStyle']
 
 export const multiEpisodeStyles: MultiEpisodeStyle[] = ['extend', 'duplicate', 'repeat', 'scene', 'range', 'prefixedRange']
 
-export type SeriesTokenScope = Schemas['SeriesTokenScope']
-
-export type SeriesNamingToken = Schemas['SeriesNamingTokenResponse']
-
-export type SeriesNamingPreview = Schemas['SeriesNamingPreviewResponse']
+type SeriesNamingPreview = Schemas['SeriesNamingPreviewResponse']
 
 export type SeriesNamingRequest = {
   renameEpisodes: boolean
@@ -889,13 +838,11 @@ export type SeriesNaming = Schemas['SeriesNamingResponse']
 
 // ---- manual import ---------------------------------------------------------
 
-export type ImportVersionOption = Schemas['ImportVersionOption']
-
 export type ManualImportFile = Schemas['ManualImportFileResponse']
 
 export type ManualImportExtra = Schemas['ManualImportExtraResponse']
 
-export type ManualImport = Schemas['ManualImportResponse']
+type ManualImport = Schemas['ManualImportResponse']
 
 /** `extraPaths`: the side files to bring, as listed; omitted lets the import find them, empty brings none. */
 export type ManualImportItem = Schemas['ManualImportItemRequest']
@@ -903,7 +850,7 @@ export type ManualImportItem = Schemas['ManualImportItemRequest']
 export type ManualImportResult = Schemas['ManualImportResultResponse']
 
 /** Files a running import went through (imported or not) out of those asked. */
-export type ManualImportProgress = Schemas['ManualImportProgressResponse']
+type ManualImportProgress = Schemas['ManualImportProgressResponse']
 
 export const manualImport = {
   /** The video files of a path or of a queued download, with what Bigarr makes of them. */
@@ -930,23 +877,19 @@ export const manualImport = {
 
 // ---- series manual import, rename, episode files ----------------------------
 
-export type SeriesManualImportEpisode = Schemas['SeriesManualImportEpisode']
-
 export type SeriesManualImportFile = Schemas['SeriesManualImportFileResponse']
 
-export type SeriesManualImport = Schemas['SeriesManualImportResponse']
+type SeriesManualImport = Schemas['SeriesManualImportResponse']
 
 export type SeriesManualImportItem = Schemas['SeriesManualImportItemRequest']
 
 export type SeriesManualImportResult = Schemas['SeriesManualImportResultResponse']
 
-export type SeriesRenamePreview = Schemas['SeriesRenamePreviewResponse']
+type SeriesRenamePreview = Schemas['SeriesRenamePreviewResponse']
 
-export type SeriesRenameResult = Schemas['SeriesRenameResultResponse']
+type SeriesRenameResult = Schemas['SeriesRenameResultResponse']
 
-export type EpisodeExtra = Schemas['EpisodeExtraResponse']
-
-export type EpisodeFileDetail = Schemas['EpisodeFileDetailResponse']
+type EpisodeFileDetail = Schemas['EpisodeFileDetailResponse']
 
 export const seriesFiles = {
   /** The video files of a path or of a queued download, with the mapper's proposal. */
@@ -986,12 +929,10 @@ export const seriesFiles = {
 
 // ---- rename ----------------------------------------------------------------
 
-export type ExtraRenamePreview = Schemas['ExtraRenamePreviewResponse']
-
 /** `extras` follow the file: renamed with it when it changes. */
-export type RenamePreview = Schemas['RenamePreviewResponse']
+type RenamePreview = Schemas['RenamePreviewResponse']
 
-export type RenameResult = Schemas['RenameResultResponse']
+type RenameResult = Schemas['RenameResultResponse']
 
 export const rename = {
   preview: (movieId: number) => api<RenamePreview[]>(`/api/v1/rename?movieId=${movieId}`),
@@ -1022,9 +963,7 @@ export const history = {
 
 // ---- blocklist -------------------------------------------------------------
 
-export type BlocklistEntry = Schemas['BlocklistEntryResponse']
-
-export type BlocklistPage = Schemas['BlocklistPageResponse']
+type BlocklistPage = Schemas['BlocklistPageResponse']
 
 export const blocklist = {
   list: (options: { movieId?: number; seriesId?: number; page?: number; pageSize?: number } = {}) => {
@@ -1102,11 +1041,11 @@ export type NotificationEndpoint = Schemas['NotificationEndpointResponse']
 
 export type NotificationEventType = Schemas['NotificationEventTypeResponse']
 
-export type WebhookTestResult = Schemas['WebhookTestResponse']
+type WebhookTestResult = Schemas['WebhookTestResponse']
 
 export type WebhookDeliveryState = Schemas['WebhookDeliveryState']
 
-export type WebhookDelivery = Schemas['WebhookDeliveryResponse']
+type WebhookDelivery = Schemas['WebhookDeliveryResponse']
 
 /** Discord's "execute webhook" body, exactly what a delivery would post. */
 export type DiscordPayload = Schemas['DiscordPayload']
@@ -1121,9 +1060,8 @@ export type DiscordImageSlot = Schemas['DiscordImageSlot']
 export type DiscordTemplate = Schemas['DiscordTemplate']
 export type DiscordTemplateField = Schemas['DiscordTemplateField']
 export type DiscordPlaceholder = Schemas['DiscordPlaceholder']
-export type DiscordTemplatePreset = Schemas['DiscordTemplatePreset']
 /** One kind of message as the editor sees it: today's message as a template (with the form's field choices), its placeholders, its presets. */
-export type DiscordTemplateKind = Schemas['DiscordTemplateKindResponse']
+type DiscordTemplateKind = Schemas['DiscordTemplateKindResponse']
 
 export const notifications = {
   list: () => api<NotificationEndpoint[]>('/api/v1/notifications'),
@@ -1148,7 +1086,7 @@ export const notifications = {
 
 export type ScheduledTask = Schemas['ScheduledTaskResponse']
 
-export type TaskRunResult = Schemas['TaskRunResponse']
+type TaskRunResult = Schemas['TaskRunResponse']
 
 export const tasks = {
   list: () => api<ScheduledTask[]>('/api/v1/system/tasks'),
@@ -1158,9 +1096,7 @@ export const tasks = {
 
 export type HealthIssueType = Schemas['HealthIssueType']
 
-export type HealthIssue = Schemas['HealthIssue']
-
-export type Health = Schemas['HealthResponse']
+type Health = Schemas['HealthResponse']
 
 export const health = {
   get: () => api<Health>('/api/v1/health'),
@@ -1178,9 +1114,6 @@ export type RadarrImportPreviewRequest = Schemas['RadarrImportPreviewRequest']
 
 export type RadarrProfilePreview = Schemas['RadarrProfilePreview']
 
-/** `reachable`: the Radarr path exists on this host as is, no path translation needed. */
-export type RadarrRootFolderPreview = Schemas['RadarrRootFolderPreview']
-
 export type RadarrTagPreview = Schemas['RadarrTagPreview']
 
 export type RadarrImportPreview = Schemas['RadarrImportPreviewResponse']
@@ -1188,9 +1121,6 @@ export type RadarrImportPreview = Schemas['RadarrImportPreviewResponse']
 export type RadarrImportRequest = Schemas['RadarrImportRequest']
 
 export type RadarrImportState = Schemas['RadarrImportState']
-
-/** `tmdbId` is null for a line about a custom format or a profile; `movieId` is set when the film is in Bigarr. */
-export type RadarrImportIssue = Schemas['RadarrImportIssue']
 
 export type RadarrImportStatus = Schemas['RadarrImportStatusResponse']
 
@@ -1204,17 +1134,15 @@ export const migration = {
 // ---- migration (import from Tautulli) ---------------------------------------
 
 /** `path`: the copy of tautulli.db on the Bigarr host, typed or where an upload put it. */
-export type TautulliImportPreviewRequest = Schemas['TautulliImportPreviewRequest']
+type TautulliImportPreviewRequest = Schemas['TautulliImportPreviewRequest']
 
 export type TautulliImportPreview = Schemas['TautulliImportPreviewResponse']
 
-export type TautulliImportRequest = Schemas['TautulliImportRequest']
-
-export type TautulliImportIssue = Schemas['TautulliImportIssue']
+type TautulliImportRequest = Schemas['TautulliImportRequest']
 
 export type TautulliImportStatus = Schemas['TautulliImportStatusResponse']
 
-export type TautulliUpload = Schemas['TautulliUploadResponse']
+type TautulliUpload = Schemas['TautulliUploadResponse']
 
 /** Sends the raw file as the body, reporting the share sent so far (0–1): a Tautulli database runs to hundreds of megabytes. */
 function uploadDatabase<T>(url: string, file: File, onProgress: (share: number) => void): Promise<T> {
@@ -1257,7 +1185,7 @@ export const tautulliImport = {
 
 export type SeerrImportPreview = Schemas['SeerrImportPreviewResponse']
 
-export type SeerrImportRequest = Schemas['SeerrImportRequest']
+type SeerrImportRequest = Schemas['SeerrImportRequest']
 
 export type SeerrImportStatus = Schemas['SeerrImportStatusResponse']
 
@@ -1265,7 +1193,7 @@ export type SeerrUserLine = Schemas['SeerrUserLine']
 
 export type SeerrUserMatch = Schemas['SeerrUserMatch']
 
-export type SeerrUpload = Schemas['SeerrUploadResponse']
+type SeerrUpload = Schemas['SeerrUploadResponse']
 
 export const seerrImport = {
   /** A copy of Seerr's db.sqlite3, sent as the raw body. */
@@ -1329,9 +1257,6 @@ export type SonarrImportRequest = {
   importNaming?: boolean
 }
 
-/** `tvdbId` is null for a line about a profile; `seriesId` is set when the series is in Bigarr. */
-export type SonarrImportIssue = Schemas['SonarrImportIssue']
-
 export type SonarrImportStatus = Schemas['SonarrImportStatusResponse']
 
 export const sonarrMigration = {
@@ -1362,7 +1287,7 @@ export type FollowedRadarrRequest = {
 
 export type FollowedRadarrTest = Schemas['FollowedRadarrTestResponse']
 
-export type RadarrFollowPass = Schemas['RadarrFollowPass']
+type RadarrFollowPass = Schemas['RadarrFollowPass']
 
 export type ShadowStatus = Schemas['ShadowStatusResponse']
 
@@ -1383,7 +1308,7 @@ export type FollowedSonarrRequest = {
 
 export type FollowedSonarrTest = Schemas['FollowedSonarrTestResponse']
 
-export type SonarrFollowPass = Schemas['SonarrFollowPass']
+type SonarrFollowPass = Schemas['SonarrFollowPass']
 
 export const KEY_MASK = '********'
 
@@ -1391,37 +1316,20 @@ export const KEY_MASK = '********'
 
 export type CompareOutcome = Schemas['CompareOutcome']
 
-/** Bigarr's parser and engine (RSS rules) on a release Radarr grabbed, for that version, when the grab was read. */
-export type BigarrVerdict = Schemas['BigarrVerdict']
-
-/** Radarr's parse of a release Bigarr picked, and the film's state in Radarr then. */
-export type RadarrView = Schemas['RadarrView']
-
-export type SightingVerdict = Schemas['SightingVerdict']
-
 export type ComparePick = Schemas['ComparePickResponse']
-
-export type RadarrGrabState = Schemas['RadarrGrabState']
 
 export type CompareGrab = Schemas['CompareGrabResponse']
 
-export type CompareSighting = Schemas['CompareSightingResponse']
-
 export type CompareRow = Schemas['CompareRowResponse']
 
-export type CompareCounts = Schemas['CompareCounts']
-
-export type CompareResult = Schemas['CompareResponse']
+type CompareResult = Schemas['CompareResponse']
 
 /** `tmdbId`: one film only (the film page). `days: 0` means all time. */
-export type CompareQuery = { version?: string; outcome?: CompareOutcome; days: number; windowHours: number; page: number; pageSize: number; tmdbId?: number }
+type CompareQuery = { version?: string; outcome?: CompareOutcome; days: number; windowHours: number; page: number; pageSize: number; tmdbId?: number }
 
 // ---- shadow mode: the comparison with Sonarr ---------------------------------
 
 export type SeriesCompareOutcome = Schemas['SeriesCompareOutcome']
-
-/** Sonarr's parse of a release Bigarr picked, and those episodes' state in Sonarr then. */
-export type SonarrView = Schemas['SonarrView']
 
 export type SeriesComparePick = Schemas['SeriesComparePickResponse']
 
@@ -1432,12 +1340,10 @@ export type SeriesCompareRow = Schemas['SeriesCompareRowResponse']
 /** One-sided rows: whether timing explains why Bigarr picked nothing (seen earlier and rejected, seen only after the grab). */
 export type CompareTimingNote = Schemas['CompareTimingNote']
 
-export type SeriesCompareCounts = Schemas['SeriesCompareCounts']
-
 /** Rows newest first; `total` counts rows of the asked outcome. */
-export type SeriesCompareResult = Schemas['SeriesCompareResponse']
+type SeriesCompareResult = Schemas['SeriesCompareResponse']
 
-export type SeriesCompareQuery = Omit<CompareQuery, 'outcome' | 'tmdbId'> & { outcome?: SeriesCompareOutcome; tvdbId?: number }
+type SeriesCompareQuery = Omit<CompareQuery, 'outcome' | 'tmdbId'> & { outcome?: SeriesCompareOutcome; tvdbId?: number }
 
 export const shadow = {
   status: () => api<ShadowStatus>('/api/v1/shadow'),
@@ -1514,34 +1420,29 @@ export const mediaServers = {
 // ---- playback ---------------------------------------------------------------
 
 export type MediaItemKind = Schemas['MediaItemKind']
-export type PlaybackState = Schemas['PlaybackState']
 export type StreamDecision = 'directPlay' | 'directStream' | 'transcode'
 export type MinimumPlayUnit = Schemas['MinimumPlayUnit']
 
-export type PlaybackUserRef = Schemas['PlaybackUserRef']
-
 export type PlaybackItemRef = Schemas['PlaybackItemRef']
-
-export type SuggestionReason = Schemas['SuggestionReason']
 
 /** A library film the played item may be: why, the surest reason first, and how many versions it has. */
 export type LinkSuggestion = Schemas['LinkSuggestion']
 
 /** `tmdbSearched` is false when TMDB could not be reached: the library alone was looked at. */
-export type LinkSuggestions = Schemas['LinkSuggestionsResponse']
+type LinkSuggestions = Schemas['LinkSuggestionsResponse']
 
-export type ItemLink = Schemas['ItemLinkResponse']
+type ItemLink = Schemas['ItemLinkResponse']
 
 /** A film not linked whose film is sure, and the plays it carries. */
 export type SureMatch = Schemas['SureMatch']
 
 /** `withoutSureMatch`: the films not linked left for the picker. */
-export type SureMatches = Schemas['SureMatchesResponse']
+type SureMatches = Schemas['SureMatchesResponse']
 
 export type ItemFilmPair = Schemas['ItemFilmPair']
 
 /** `skipped`: items linked meanwhile, gone or not films. */
-export type LinkMany = Schemas['LinkManyResponse']
+type LinkMany = Schemas['LinkManyResponse']
 
 /** What the media server says about a stream: every field may be missing. */
 export type StreamDetails = Schemas['StreamDetails']
@@ -1556,22 +1457,22 @@ export type PlaybackSession = Schemas['PlaybackSessionResponse']
 
 export type PlaybackServerStatus = Schemas['PlaybackServerStatus']
 
-export type NowPlaying = Schemas['NowPlayingResponse']
+type NowPlaying = Schemas['NowPlayingResponse']
 
 export type Play = Schemas['PlayResponse']
 
-export type PlaysPage = Schemas['PlaysPageResponse']
+type PlaysPage = Schemas['PlaysPageResponse']
 
 /** `name` is the one Bigarr shows (the display name when set), `serverName` the account's on the server. */
 export type PlaybackUser = Schemas['PlaybackUserResponse']
 
-export type VersionPlays = Schemas['VersionPlaysResponse']
+type VersionPlays = Schemas['VersionPlaysResponse']
 
 export type PlaybackSettings = Schemas['PlaybackSettingsDto']
 
 export type PlaySortKey = 'startedAt' | 'user' | 'title' | 'version' | 'played'
 
-export type PlaysQuery = {
+type PlaysQuery = {
   page?: number
   pageSize?: number
   userId?: number
@@ -1595,14 +1496,11 @@ export type PlaysQuery = {
   direction?: 'asc' | 'desc'
 }
 
-/** Plays started in the last `days` days, or ever when null. */
-export type WatchTime = Schemas['WatchTimeResponse']
-
 export type DecisionCounts = Schemas['DecisionCountsResponse']
 
 export type PlaybackUserStats = Schemas['PlaybackUserStatsResponse']
 
-export type UpdatePlaybackUser = Schemas['UpdatePlaybackUserRequest']
+type UpdatePlaybackUser = Schemas['UpdatePlaybackUserRequest']
 
 export type TopEntry = Schemas['TopEntryResponse']
 
@@ -1634,10 +1532,10 @@ export type PlaybackStats = {
 }
 
 /** One session of a play, with everything the server said about it. */
-export type PlayStream = Schemas['PlayStreamResponse']
+type PlayStream = Schemas['PlayStreamResponse']
 
 /** An address a user played from, newest first. */
-export type PlaybackAddress = Schemas['PlaybackAddressResponse']
+type PlaybackAddress = Schemas['PlaybackAddressResponse']
 
 export const playback = {
   nowPlaying: () => api<NowPlaying>('/api/v1/playback/sessions'),
@@ -1698,47 +1596,37 @@ export type EpisodeStatistics = Schemas['EpisodeStatistics']
 
 export type SeriesLookupResult = Schemas['SeriesLookupResult']
 
-export type SeriesVersionSummary = Schemas['SeriesVersionSummary']
-
 export type SeriesSummary = Schemas['SeriesSummary']
 
 export type SeriesVersion = Schemas['SeriesVersionResponse']
-
-export type SeasonVersionState = Schemas['SeasonVersionState']
 
 export type Season = Schemas['SeasonResponse']
 
 export type Series = Schemas['SeriesResponse']
 
-export type EpisodeVersionState = Schemas['EpisodeVersionState']
-
 export type Episode = Schemas['EpisodeResponse']
 
 // ---- series order -----------------------------------------------------
 
-export type EpisodeOrder = Schemas['EpisodeOrder']
-
-export type EpisodeGroupType = 'originalAirDate' | 'absolute' | 'dvd' | 'digital' | 'storyArc' | 'production' | 'tv'
-
-export type OrderOnlyEpisode = Schemas['OrderOnlyEpisode']
+type EpisodeGroupType = 'originalAirDate' | 'absolute' | 'dvd' | 'digital' | 'storyArc' | 'production' | 'tv'
 
 export type OrderChoice = Schemas['OrderChoiceResponse']
 
-export type EpisodeGroup = { id: string; name: string; type: EpisodeGroupType; groupCount: number; episodeCount: number }
+type EpisodeGroup = { id: string; name: string; type: EpisodeGroupType; groupCount: number; episodeCount: number }
 
 export type OrderChange = Schemas['OrderChangeResponse']
 
-export type SeriesOrders = { seriesId: number; current: OrderChoice; groups: EpisodeGroup[]; lastChange: OrderChange | null; unavailable: string | null }
+type SeriesOrders = { seriesId: number; current: OrderChoice; groups: EpisodeGroup[]; lastChange: OrderChange | null; unavailable: string | null }
 
 export type OrderFileStatus = Schemas['OrderFileStatus']
 
 export type OrderPreview = Schemas['OrderPreviewResponse']
 
-export type OrderFileResult = Schemas['OrderFileResult']
+type OrderFileResult = Schemas['OrderFileResult']
 
 export type OrderChoiceRequest = Schemas['OrderChoiceRequest']
 
-export type AddSeriesRequest = {
+type AddSeriesRequest = {
   tvdbId: number | null
   tmdbId: number | null
   qualityProfileId: number
@@ -1752,7 +1640,7 @@ export type AddSeriesRequest = {
   tagIds?: number[]
 }
 
-export type AddSeriesVersionRequest = {
+type AddSeriesVersionRequest = {
   name: string
   qualityProfileId: number
   rootFolderId?: number | null
@@ -1763,7 +1651,7 @@ export type AddSeriesVersionRequest = {
   monitored?: boolean
 }
 
-export type UpdateSeriesVersionRequest = {
+type UpdateSeriesVersionRequest = {
   name?: string | null
   qualityProfileId?: number | null
   monitored?: boolean | null
@@ -1777,39 +1665,36 @@ export type UpdateSeriesVersionRequest = {
 export const monitoringOptions: MonitoringOption[] = ['all', 'future', 'missing', 'existing', 'pilot', 'firstSeason', 'latestSeason', 'none']
 export const seriesTypes: SeriesType[] = ['standard', 'anime', 'daily']
 
-export type UnmatchedFileReason = Schemas['UnmatchedFileReason']
-
 export type EpisodeFile = Schemas['EpisodeFileResponse']
 
-export type UpdateEpisodeFileRequest = Schemas['UpdateEpisodeFileRequest']
-export type SeasonEpisodeFilesEdit = Schemas['SeasonEpisodeFilesEditResponse']
+type UpdateEpisodeFileRequest = Schemas['UpdateEpisodeFileRequest']
+type SeasonEpisodeFilesEdit = Schemas['SeasonEpisodeFilesEditResponse']
 
 export type UnmatchedEpisodeFile = Schemas['UnmatchedEpisodeFileResponse']
 
-export type SeriesFiles = Schemas['SeriesFilesResponse']
+type SeriesFiles = Schemas['SeriesFilesResponse']
 
-export type MapSeriesFolderRequest = Schemas['MapSeriesFolderRequest']
+type MapSeriesFolderRequest = Schemas['MapSeriesFolderRequest']
 
 /** Null fields are left untouched; `seriesType` applies to the series whatever `versions` picks. */
 export type SeriesBulkUpdateRequest = Schemas['SeriesBulkUpdateRequest']
 
 export type BulkSeriesResult = Schemas['BulkSeriesResult']
 
-export type SeriesBulkResponse = Schemas['SeriesBulkResponse']
+type SeriesBulkResponse = Schemas['SeriesBulkResponse']
 
-export type SeriesBulkDeleteRequest = Schemas['SeriesBulkDeleteRequest']
+type SeriesBulkDeleteRequest = Schemas['SeriesBulkDeleteRequest']
 
 export type SeriesBulkDeleteResponse = Schemas['SeriesBulkDeleteResponse']
 
 /** One series version's outcome of an automatic search. */
-export type SeriesAutomaticSearchResult = Schemas['SeriesAutomaticSearchResult']
+type SeriesAutomaticSearchResult = Schemas['SeriesAutomaticSearchResult']
 
 /** The dry run of "Align season": the season's release group and the episodes from another one. */
-export type SeasonAlignment = Schemas['SeasonAlignmentResponse']
-export type SeasonAlignmentResult = Schemas['SeasonAlignmentResult']
+type SeasonAlignment = Schemas['SeasonAlignmentResponse']
+type SeasonAlignmentResult = Schemas['SeasonAlignmentResult']
 /** The search "Align season" would run, without grabbing: the release it would take for each off-group episode. */
 export type SeasonAlignmentPlan = Schemas['SeasonAlignmentPlanResponse']
-export type SeasonAlignmentPlannedRelease = Schemas['SeasonAlignmentPlannedRelease']
 
 export const series = {
   list: () => api<SeriesSummary[]>('/api/v1/series'),
@@ -1870,23 +1755,17 @@ export const series = {
 
 // ---- specials that are films (S8) ------------------------------------------
 
-export type FilmConfidence = NonNullable<Schemas['FilmConfidence']>
-export type FilmPlacementSource = Schemas['FilmPlacementSource']
-export type SeriesFilmVersionLink = Schemas['SeriesFilmVersionLinkResponse']
-export type SeriesFilmLink = Schemas['SeriesFilmLinkResponse']
 export type SeriesFilm = Schemas['SeriesFilmResponse']
-export type SeriesFilms = Schemas['SeriesFilmsResponse']
-export type AddSeriesFilmRequest = Partial<Schemas['AddSeriesFilmRequest']> & { episodeId: number }
-export type MovieSeriesLink = Schemas['MovieSeriesLinkResponse']
-export type EpisodeFilmOwner = Schemas['EpisodeFilmOwner']
+type SeriesFilms = Schemas['SeriesFilmsResponse']
+type AddSeriesFilmRequest = Partial<Schemas['AddSeriesFilmRequest']> & { episodeId: number }
+type MovieSeriesLink = Schemas['MovieSeriesLinkResponse']
 export type SeriesFilmState = Schemas['SeriesFilmState']
-export type FilmFileStepKind = Schemas['FilmFileStepKind']
 export type FilmFileStep = Schemas['FilmFileStep']
 export type SeriesFilmReviewRow = Schemas['SeriesFilmReviewRow']
 export type SeriesFilmFileInfo = Schemas['SeriesFilmFileInfo']
-export type SeriesFilmReview = Schemas['SeriesFilmReviewResponse']
-export type SeriesFilmSummary = Schemas['SeriesFilmSummaryResponse']
-export type LinkSeriesFilmResult = Schemas['LinkSeriesFilmResult']
+type SeriesFilmReview = Schemas['SeriesFilmReviewResponse']
+type SeriesFilmSummary = Schemas['SeriesFilmSummaryResponse']
+type LinkSeriesFilmResult = Schemas['LinkSeriesFilmResult']
 
 export const seriesFilms = {
   list: (seriesId: number) => api<SeriesFilms>(`/api/v1/series/${seriesId}/films`),
@@ -1908,7 +1787,7 @@ export const seriesFilms = {
 
 export type SeriesWantedItem = Schemas['SeriesWantedItemResponse']
 
-export type SeriesWantedPage = Schemas['SeriesWantedPageResponse']
+type SeriesWantedPage = Schemas['SeriesWantedPageResponse']
 
 export const seriesWanted = {
   list: (filter?: WantedFilter, page = 1, pageSize = 50, seriesId?: number) =>

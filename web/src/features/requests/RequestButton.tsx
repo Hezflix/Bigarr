@@ -19,7 +19,7 @@ const open = (availability: Availability | null | undefined, requests: RequestSl
  * slot (or, for a series, a season) not in the library nor requested yet. A series card does not know its seasons: the
  * dialog does, so the button shows unless the whole series is there or asked for.
  */
-export function useCanRequest(title: Title) {
+function useCanRequest(title: Title) {
   const me = useQuery({ queryKey: ['me'], queryFn: auth.me, staleTime: 60_000 })
   const rights = requestRights(me.data)
   if (title.mediaType === 'movie' ? !rights.films : !rights.series) return false

@@ -8,8 +8,6 @@ import { Label } from '@/components/ui/label'
 import { OverrideFields } from '@/features/search/OverrideFields'
 import { changedFacts, type FileFacts, type FileFactsChange, type SharedFileFacts } from './fileFacts'
 
-export type { FileFacts, FileFactsChange, SharedFileFacts } from './fileFacts'
-
 /**
  * Radarr's and Sonarr's "edit file": the release group (and the film's edition), the quality and the languages of a file,
  * when its name reads wrong. Custom formats and the cutoff follow at once; the file keeps its name until a rename.

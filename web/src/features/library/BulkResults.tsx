@@ -30,14 +30,14 @@ const outcomeVariant: Record<BulkOutcome, 'secondary' | 'destructive' | 'outline
   failed: 'destructive',
 }
 
-export function countOutcomes(results: BulkItemResult[]) {
+function countOutcomes(results: BulkItemResult[]) {
   const counts = new Map<BulkOutcome, number>()
   for (const r of results) counts.set(r.outcome, (counts.get(r.outcome) ?? 0) + 1)
   return outcomeOrder.filter((o) => counts.has(o)).map((outcome) => ({ outcome, count: counts.get(outcome) ?? 0 }))
 }
 
 /** "Updated 98 · Unchanged 12 · Skipped 2" */
-export function outcomeSummary(t: TFunction, results: BulkItemResult[]) {
+function outcomeSummary(t: TFunction, results: BulkItemResult[]) {
   return countOutcomes(results)
     .map(({ outcome, count }) => t('bulk.count', { label: t(`bulk.outcomes.${outcome}`), count }))
     .join(' · ')

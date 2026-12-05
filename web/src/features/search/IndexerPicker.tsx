@@ -15,7 +15,7 @@ import {
 } from '@/components/ui/dropdown-menu'
 import { pickedIndexerIds, pickKey, readExcluded, writeExcluded } from '@/features/search/searchIndexers'
 
-export type IndexerPick = {
+type IndexerPick = {
   /** The indexers with interactive search on, in priority order; empty until loaded. */
   searchable: { id: number; name: string }[]
   excluded: number[]
@@ -34,7 +34,7 @@ export type IndexerPick = {
 }
 
 /** How long the pick must stay put before the search runs again. */
-export const pickSettleMs = 600
+const pickSettleMs = 600
 
 /** The indexers the interactive search asks, every one with interactive search on unless the user leaves some out. */
 export function useIndexerPick(): IndexerPick {

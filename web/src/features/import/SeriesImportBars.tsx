@@ -45,7 +45,7 @@ export function SeriesBatchBar({
   )
 }
 
-export type BulkRow = { path: string; name: string }
+type BulkRow = { path: string; name: string }
 
 /** What the bar does to the ticked rows; the dialog applies it. */
 export type BulkAction =

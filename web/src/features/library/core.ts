@@ -168,7 +168,7 @@ export function sameFilterBy<F extends ScopedConditions>(hasConditions: (filter:
 
 // ---- built-in views --------------------------------------------------------
 
-export type BasePreset<F> = {
+type BasePreset<F> = {
   id: string
   filter: F
   sort?: { key: 'added'; direction: SortDirection }

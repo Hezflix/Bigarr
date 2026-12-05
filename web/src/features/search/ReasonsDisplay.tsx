@@ -6,7 +6,7 @@ import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover
 import { TableCell } from '@/components/ui/table'
 import type { FitStatus, VersionFit } from '@/features/search/rejectionReasons'
 
-export const statusText: Record<FitStatus, string> = {
+const statusText: Record<FitStatus, string> = {
   accepted: 'text-emerald-700 dark:text-emerald-300',
   temporary: 'text-amber-700 dark:text-amber-300',
   rejected: 'text-red-700/80 dark:text-red-300/80',

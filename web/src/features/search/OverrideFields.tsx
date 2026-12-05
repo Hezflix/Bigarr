@@ -11,7 +11,7 @@ import { Label } from '@/components/ui/label'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 
 /** The placeholders and the clear button's text, when the fields describe a file on disk rather than a release title. */
-export type OverrideTexts = { qualityPlaceholder: string; languagesPlaceholder: string; clearLanguages: string }
+type OverrideTexts = { qualityPlaceholder: string; languagesPlaceholder: string; clearLanguages: string }
 
 /**
  * The quality and the languages of a release as the user says they are, each started from the parse. The parse is shown

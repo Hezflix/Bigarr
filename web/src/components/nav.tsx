@@ -97,7 +97,7 @@ export type NavItem = {
   paletteOnly?: boolean
 }
 
-export type NavSection = { title: string; items: NavItem[] }
+type NavSection = { title: string; items: NavItem[] }
 
 /**
  * Adding a page = one entry here. Sections keep the sidebar readable as slices land. The sidebar and the command

@@ -1,6 +1,6 @@
 /** What the series manual import computes over its rows: the series and version they share, renumbering, moving to a season. */
 
-export type EpisodeRef = { id: number; seasonNumber: number; episodeNumber: number }
+type EpisodeRef = { id: number; seasonNumber: number; episodeNumber: number }
 
 /** The value most rows hold (ties: the first seen), null when none holds one. */
 export function mostCommon(values: (number | null)[]): number | null {
