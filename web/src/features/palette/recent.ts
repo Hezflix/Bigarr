@@ -7,7 +7,7 @@ export type RecentItem =
   | { kind: 'movie'; id: number; title: string; year?: number | null }
   | { kind: 'series'; id: number; title: string; year?: number | null }
 
-export const recentLimit = 8
+const recentLimit = 8
 const storageKey = 'bigarr.palette.recent'
 
 export const recentKey = (item: RecentItem) => (item.kind === 'page' ? `page:${item.to}` : `${item.kind}:${item.id}`)

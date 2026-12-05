@@ -1,6 +1,6 @@
 /** The manual imports' merge, film and series alike: several listed files stitched into the one file a row imports. */
 /** What merging needs of a row: the files stitched after it, the row it was stitched into. */
-export type Mergeable = { selected: boolean; parts: string[]; partOf: string | null }
+type Mergeable = { selected: boolean; parts: string[]; partOf: string | null }
 
 /**
  * The rows `paths` (in table order) become one file: the first leads, the others (and the parts they led) follow it in

@@ -50,7 +50,7 @@ import { useSortLabel } from './SizeSplit'
 import { ViewToneDot } from './VersionChip'
 
 /** Menu items that change a setting keep the menu open: several are usually changed in a row. */
-export const keepOpen = (event: Event) => event.preventDefault()
+const keepOpen = (event: Event) => event.preventDefault()
 
 export const toggle = <T,>(values: T[], value: T) => (values.includes(value) ? values.filter((v) => v !== value) : [...values, value])
 
@@ -372,42 +372,6 @@ export function FilterMenuShell({ active, onClear, children }: { active: number;
   )
 }
 
-/** A submenu of mutually exclusive values, the current one shown beside its label. */
-export function RadioSub<T extends string>({
-  label,
-  options,
-  value,
-  onChange,
-  testId,
-  itemTestId,
-}: {
-  label: string
-  options: readonly { value: T; label: string }[]
-  value: T
-  onChange: (value: T) => void
-  testId?: string
-  /** Each option's test id, when set: `${itemTestId}-${value}`. */
-  itemTestId?: string
-}) {
-  return (
-    <DropdownMenuSub>
-      <DropdownMenuSubTrigger data-testid={testId}>
-        <span className="flex-1">{label}</span>
-        <span className="text-xs text-muted-foreground">{options.find((o) => o.value === value)?.label}</span>
-      </DropdownMenuSubTrigger>
-      <DropdownMenuSubContent>
-        <DropdownMenuRadioGroup value={value} onValueChange={(next) => onChange(next as T)}>
-          {options.map((option) => (
-            <DropdownMenuRadioItem key={option.value} value={option.value} onSelect={keepOpen} data-testid={itemTestId ? `${itemTestId}-${option.value}` : undefined}>
-              {option.label}
-            </DropdownMenuRadioItem>
-          ))}
-        </DropdownMenuRadioGroup>
-      </DropdownMenuSubContent>
-    </DropdownMenuSub>
-  )
-}
-
 /** Which version the version-level conditions look at. */
 export function ScopeSub({ value, onChange, names }: { value: FilterScope; onChange: (scope: FilterScope) => void; names: VersionName[] }) {
   const { t } = useTranslation()
@@ -574,7 +538,7 @@ export function CheckboxSub<T extends string | number>({
 }
 
 /** The view settings both libraries share; the card fields and columns are each library's own. */
-export type ViewSettings = { mode: ViewMode; posterSize: PosterSize; density: Density; sizeSplit: boolean }
+type ViewSettings = { mode: ViewMode; posterSize: PosterSize; density: Density; sizeSplit: boolean }
 
 type ViewOptionsProps<F extends string, C extends string> = {
   view: ViewSettings

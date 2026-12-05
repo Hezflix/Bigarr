@@ -9,7 +9,7 @@ import { type ContentTier, contentScore, contentTier } from './filter'
 import type { PaletteTarget } from './target'
 
 /** The shortest term worth asking the server about: one letter matches half the library. */
-export const minContentTerm = 2
+const minContentTerm = 2
 
 /**
  * The server ranks films and series in one list. Every row carries the tier of the first one (how well the list's best
@@ -50,7 +50,7 @@ export function useContentSearch(query: string, prefer?: LibraryKind) {
   }
 }
 
-export type ContentSearch = ReturnType<typeof useContentSearch>
+type ContentSearch = ReturnType<typeof useContentSearch>
 
 /** The first film or series of fresh results, and its value, for the palette to select. */
 export function firstResult(fresh: ContentSearch['fresh'], term: string): { value: string; score: number } | null {

@@ -14,7 +14,7 @@ export const defaultEpisodeSort: EpisodeSort = { key: 'number', direction: 'asc'
 const collator = new Intl.Collator(undefined, { sensitivity: 'base', numeric: true })
 
 /** First click on a header: numbers, names and dates in reading order; size, runtime and score biggest first. */
-export const firstEpisodeDirection = (key: EpisodeSortKey): SortDirection => (key === 'size' || key === 'score' || key === 'runtime' || key === 'quality' ? 'desc' : 'asc')
+const firstEpisodeDirection = (key: EpisodeSortKey): SortDirection => (key === 'size' || key === 'score' || key === 'runtime' || key === 'quality' ? 'desc' : 'asc')
 
 /** Whether the tables can still show what they are sorted on once these columns are picked. */
 export const sortStillShown = (sort: EpisodeSort, columns: readonly EpisodeColumn[]) =>
@@ -25,7 +25,7 @@ export const nextEpisodeSort = (current: EpisodeSort, key: EpisodeSortKey): Epis
   current.key === key ? { key, direction: current.direction === 'asc' ? 'desc' : 'asc' } : { key, direction: firstEpisodeDirection(key) }
 
 /** What the row holds for the version on screen. */
-export type EpisodeRowContext = { file: EpisodeFile | undefined; monitored: boolean }
+type EpisodeRowContext = { file: EpisodeFile | undefined; monitored: boolean }
 
 const text = (value: string | null | undefined) => (value ? value : null)
 

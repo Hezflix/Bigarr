@@ -65,7 +65,7 @@ import {
 const seriesLink: ItemLink<SeriesRow> = (s, props) => <Link to="/series/$seriesId" params={{ seriesId: String(s.id) }} {...props} />
 
 /** "Size · 4k", "Episodes · 4k", "Next airing": a sort's label. */
-export function useSeriesSortLabel() {
+function useSeriesSortLabel() {
   const { t } = useTranslation()
   const metricLabel = (metric: 'size' | 'progress') => (metric === 'size' ? t('library.sort.size') : t('seriesLibrary.sort.progress'))
   return (key: SeriesSortKey) => {

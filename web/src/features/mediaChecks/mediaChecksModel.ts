@@ -36,7 +36,7 @@ export type Sort<K extends string> = { key: K; direction: 'asc' | 'desc' }
  * A click on a header: the sorted column flips, another starts on its natural way (`descendingFirst`: the biggest
  * first, for numbers; the others A to Z). With no order yet (the API's), the column starts on its natural way too.
  */
-export function nextSort<K extends string>(sort: Sort<K> | null, key: K, descendingFirst: ReadonlySet<K>): Sort<K> {
+function nextSort<K extends string>(sort: Sort<K> | null, key: K, descendingFirst: ReadonlySet<K>): Sort<K> {
   if (sort?.key === key) return { key, direction: sort.direction === 'asc' ? 'desc' : 'asc' }
   return { key, direction: descendingFirst.has(key) ? 'desc' : 'asc' }
 }
@@ -44,7 +44,7 @@ export function nextSort<K extends string>(sort: Sort<K> | null, key: K, descend
 type SortValue = string | number | null
 
 /** What a row sorts on for a column: one value, or a value and the tie-breakers after it. */
-export type SortValues = SortValue | readonly [SortValue, ...SortValue[]]
+type SortValues = SortValue | readonly [SortValue, ...SortValue[]]
 
 const text = (a: string, b: string) => a.localeCompare(b, undefined, { sensitivity: 'base', numeric: true })
 
@@ -57,7 +57,7 @@ const compareValues = (x: SortValue, y: SortValue): number => {
  * The rows in the given order; null keeps the API's. The first value follows the direction; the tie-breakers after it
  * always go up, A to Z. A row without the first value (a null) goes last either way; full ties keep the API's order.
  */
-export function sortRows<T, K extends string>(items: readonly T[], sort: Sort<K> | null, values: (item: T, key: K) => SortValues): T[] {
+function sortRows<T, K extends string>(items: readonly T[], sort: Sort<K> | null, values: (item: T, key: K) => SortValues): T[] {
   if (!sort) return [...items]
   const sign = sort.direction === 'asc' ? 1 : -1
   const list = (item: T): readonly SortValue[] => {

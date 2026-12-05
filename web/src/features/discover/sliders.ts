@@ -6,18 +6,6 @@ export function sliderTitle(t: TFunction, kind: DiscoverSliderKind, title: strin
   return title ?? t(`discover.slider.${kind}`)
 }
 
-export const builtInKinds: DiscoverSliderKind[] = [
-  'trending',
-  'popularMovies',
-  'upcomingMovies',
-  'movieGenres',
-  'studios',
-  'popularSeries',
-  'upcomingSeries',
-  'seriesGenres',
-  'networks',
-]
-
 /** The rows an admin can add, and what their value is. */
 export const customKinds: { kind: DiscoverSliderKind; value: 'genre-movie' | 'genre-series' | 'lookup' | 'words' }[] = [
   { kind: 'movieGenre', value: 'genre-movie' },

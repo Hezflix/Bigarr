@@ -12,7 +12,7 @@ export const languagesComparator = (a: { languages: string[] }, b: { languages: 
   (a.languages.length === 0 ? 1 : 0) - (b.languages.length === 0 ? 1 : 0) || collator.compare(a.languages.join(', '), b.languages.join(', '))
 
 /** What a version thinks of a release, as both searches return it. */
-export type Verdict = { approved: boolean; rejections: { reason: string }[] } | undefined
+type Verdict = { approved: boolean; rejections: { reason: string }[] } | undefined
 
 /**
  * Why a grab goes against the engine for this version: the release is not the film or show, or the version rejects

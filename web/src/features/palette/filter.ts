@@ -1,7 +1,7 @@
 import { defaultFilter } from 'cmdk'
 
 /** Entries the server ranked (films, series, "Add"): they always pass and keep their order. */
-export const isServerItem = (value: string) => value.startsWith('content:') || value.startsWith('add:')
+const isServerItem = (value: string) => value.startsWith('content:') || value.startsWith('add:')
 
 /**
  * How well a film or series found in the library matches what was typed, as the palette ranks it against pages and
@@ -59,7 +59,7 @@ function nameBoost(name: string | undefined, words: string[]): number {
 }
 
 /** Lower case, no accents, letters and digits only: "Média" and "/settings/media" both give words to match. */
-export function paletteWords(text: string): string[] {
+function paletteWords(text: string): string[] {
   return text
     .normalize('NFD')
     .replace(/\p{M}/gu, '')

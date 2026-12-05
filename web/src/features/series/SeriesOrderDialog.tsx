@@ -275,7 +275,7 @@ function LastChange({ change, onUndo, pending }: { change: OrderChange; onUndo: 
   )
 }
 
-export function useUndo(seriesId: number, onDone: () => void) {
+function useUndo(seriesId: number, onDone: () => void) {
   const { t } = useTranslation()
   return useMutation({
     mutationFn: () => seriesApi.undoOrder(seriesId),

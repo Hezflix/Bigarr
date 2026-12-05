@@ -143,7 +143,7 @@ export function useBulkSelection<T extends LibraryItem>(library: T[], selected: 
 }
 
 /** The update fields every bulk bar offers, films and series alike. */
-export type CommonBulkUpdate = { monitored: boolean } | { qualityProfileId: number } | { tagIds: number[]; applyTags: TagsMode }
+type CommonBulkUpdate = { monitored: boolean } | { qualityProfileId: number } | { tagIds: number[]; applyTags: TagsMode }
 
 type ActionsProps = {
   disabled: boolean
@@ -330,7 +330,7 @@ export function useTargetPhrase(target: VersionSelector) {
 }
 
 /** Add, remove or replace version tags; a missing tag can be created on the spot. */
-export function TagsPopover({ tags, disabled, onApply }: { tags: Tag[]; disabled: boolean; onApply: (mode: TagsMode, tagIds: number[]) => void }) {
+function TagsPopover({ tags, disabled, onApply }: { tags: Tag[]; disabled: boolean; onApply: (mode: TagsMode, tagIds: number[]) => void }) {
   const { t } = useTranslation()
   const queryClient = useQueryClient()
   const [open, setOpen] = useState(false)

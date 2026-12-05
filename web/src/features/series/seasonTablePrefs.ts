@@ -3,9 +3,9 @@ import { defaultEpisodeColumns, type EpisodeColumn, knownColumns } from './episo
 import { defaultEpisodeSort, type EpisodeSort, episodeSortKeys } from './episodeSort'
 
 /** How the season tables show episodes: one setting for every season of every show. */
-export type SeasonTablePrefs = { sort: EpisodeSort; columns: EpisodeColumn[] }
+type SeasonTablePrefs = { sort: EpisodeSort; columns: EpisodeColumn[] }
 
-export const defaultSeasonTablePrefs: SeasonTablePrefs = { sort: defaultEpisodeSort, columns: defaultEpisodeColumns }
+const defaultSeasonTablePrefs: SeasonTablePrefs = { sort: defaultEpisodeSort, columns: defaultEpisodeColumns }
 
 /** Per user and per browser, like the library's view options. */
 const storageKey = (userId: number | undefined) => `bigarr.seasonTable.${userId ?? 'anonymous'}`

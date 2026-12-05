@@ -7,8 +7,8 @@ import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { formatDateTime } from '@/i18n'
 
-export type ReleasePick = components['schemas']['ReleasePickResponse']
-export type PickKind = ReleasePick['kind']
+type ReleasePick = components['schemas']['ReleasePickResponse']
+type PickKind = ReleasePick['kind']
 
 /** What a release row needs to show its picks: films and series alike. */
 type Picked = { indexerId: number; guid: string; title: string; indexer: string; picks?: ReleasePick[] | null }
@@ -36,7 +36,7 @@ const styles: Record<PickKind, string> = {
 const rank: Record<PickKind, number> = { downloading: 0, onDisk: 1, shadow: 2, failed: 3, imported: 4, grabbed: 5 }
 
 /** The picks of a row, what a version holds or is downloading first. */
-export function picksOf(release: Picked): ReleasePick[] {
+function picksOf(release: Picked): ReleasePick[] {
   return [...(release.picks ?? [])].sort((a, b) => rank[a.kind] - rank[b.kind])
 }
 
@@ -50,7 +50,7 @@ export function pickedRowClass(release: Picked, flash: string | null): string | 
   return cn(isCurrent(release) && 'bg-primary/[0.07] hover:bg-primary/10', flash === releaseKey(release) && 'bg-primary/20 transition-colors duration-700')
 }
 
-export function PickBadge({ pick }: { pick: ReleasePick }) {
+function PickBadge({ pick }: { pick: ReleasePick }) {
   const { t } = useTranslation()
   const Icon = icons[pick.kind]
   return (
@@ -74,7 +74,7 @@ export function PickBadges({ release }: { release: Picked }) {
 }
 
 /** Whether the banner is folded, per browser: a long list of picks can push the results off the screen. */
-export const picksFoldedKey = 'bigarr.search.picksFolded'
+const picksFoldedKey = 'bigarr.search.picksFolded'
 
 function readFolded(): boolean {
   try {

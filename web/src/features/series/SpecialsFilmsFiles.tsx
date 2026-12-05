@@ -24,7 +24,7 @@ function audio(file: SeriesFilmFileInfo): string | null {
 }
 
 /** "Bluray-1080p · 1920×1080 · HEVC · 4.2 GB · GRP": what tells two files apart at a glance. */
-export function fileSummary(file: SeriesFilmFileInfo): string {
+function fileSummary(file: SeriesFilmFileInfo): string {
   return [file.quality, resolution(file), file.videoCodec?.toUpperCase(), file.dynamicRange, formatBytes(file.size), file.releaseGroup].filter(Boolean).join(' · ')
 }
 

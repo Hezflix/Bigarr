@@ -20,7 +20,7 @@ import { ResultList, type BulkItemResult } from './BulkResults'
 import { toastError } from '@/lib/toastError'
 
 /** What a bulk delete answers, for films or series. */
-export type DeleteAnswer = { dryRun: boolean; recycleBin: string | null; results: BulkItemResult[] }
+type DeleteAnswer = { dryRun: boolean; recycleBin: string | null; results: BulkItemResult[] }
 
 type Props<R extends DeleteAnswer> = {
   open: boolean

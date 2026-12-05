@@ -44,7 +44,7 @@ import {
 } from './discordTemplates'
 
 /** Which of Radarr's field lists a message follows; null for a message with no optional field. */
-export type DiscordFieldKind = 'grab' | 'import' | 'manualInteraction'
+type DiscordFieldKind = 'grab' | 'import' | 'manualInteraction'
 
 const fieldKinds: Record<string, DiscordFieldKind> = {
   grabbed: 'grab',
@@ -558,7 +558,7 @@ type MessageEdit = {
 }
 
 /** Discord's own dark look, whatever the app's theme: this is a picture of the channel. With `edit`, each part opens its editor. */
-export function DiscordMessage({ payload, edit }: { payload: DiscordPayload; edit?: MessageEdit }) {
+function DiscordMessage({ payload, edit }: { payload: DiscordPayload; edit?: MessageEdit }) {
   const { t } = useTranslation()
   const name = payload.username ?? 'Bigarr'
   return (

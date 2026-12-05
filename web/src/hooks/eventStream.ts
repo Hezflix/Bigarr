@@ -7,7 +7,7 @@ export interface StreamSource {
   close(): void
 }
 
-export interface EventStreamOptions {
+interface EventStreamOptions {
   create: () => StreamSource
   types: readonly string[]
   onEvent: (type: string, data: string) => void
@@ -19,7 +19,7 @@ export interface EventStreamOptions {
   clearTimer?: (timer: unknown) => void
 }
 
-export const defaultRetryDelaysMs = [5_000, 10_000, 30_000] as const
+const defaultRetryDelaysMs = [5_000, 10_000, 30_000] as const
 
 /** `EventSource.readyState` once the browser has given up on the stream. */
 const closedState = 2
