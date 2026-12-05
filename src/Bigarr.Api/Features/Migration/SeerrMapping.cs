@@ -102,16 +102,6 @@ public static class SeerrMapping
         _ => null,
     };
 
-    public static string StatusName(int seerr) => seerr switch
-    {
-        1 => "pending",
-        2 => "approved",
-        3 => "declined",
-        4 => "failed",
-        5 => "completed",
-        _ => $"unknown ({seerr})",
-    };
-
     /// <summary>Seerr's <c>MediaStatus.AVAILABLE</c>.</summary>
     public const int MediaAvailable = 5;
 

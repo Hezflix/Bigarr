@@ -12,8 +12,6 @@ public sealed class EventStream
 {
     private readonly ConcurrentDictionary<Guid, Channel<ServerEvent>> _subscribers = new();
 
-    public int Subscribers => _subscribers.Count;
-
     public void Publish(ServerEvent serverEvent)
     {
         foreach (var subscriber in _subscribers.Values)

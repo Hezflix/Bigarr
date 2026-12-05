@@ -48,22 +48,6 @@ public sealed class SonarrImportProgress(SonarrImportRequest request) : IImportP
 
     public int Processed => _processed;
 
-    public int SeriesAddedCount => _seriesAdded;
-
-    public int VersionsAddedCount => _versionsAdded;
-
-    public int VersionsUpdatedCount => _versionsUpdated;
-
-    public int FilesAddedCount => _filesAdded;
-
-    public int FilesMissingCount => _filesMissing;
-
-    public int HistoryAddedCount => _historyAdded;
-
-    public int SkippedCount => _skipped;
-
-    public int FailedCount => _failed;
-
     public int FilesReplaced => _filesReplaced;
 
     public int FilesRenamed => _filesRenamed;
