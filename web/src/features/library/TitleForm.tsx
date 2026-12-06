@@ -12,16 +12,16 @@ import { AddDialog, IdSelectField } from './addParts'
  * `children`).
  */
 
-export type TitleKind = 'movie' | 'series'
+type TitleKind = 'movie' | 'series'
 
 /** A season in the picker; `taken` when it cannot be asked for (already in the library or already requested). */
 export type SeasonChoice = { seasonNumber: number; name: string; episodeCount: number | null; taken: string | null }
 
-export type SlotPart = { fourK: boolean; onChange: (fourK: boolean) => void; standardAllowed: boolean; fourKAllowed: boolean; standardTaken?: string | null; fourKTaken?: string | null }
+type SlotPart = { fourK: boolean; onChange: (fourK: boolean) => void; standardAllowed: boolean; fourKAllowed: boolean; standardTaken?: string | null; fourKTaken?: string | null }
 
-export type SeasonsPart = { choices: SeasonChoice[]; value: number[]; onChange: (seasons: number[]) => void; /** The approver may pick seasons someone else asked for. */ allowTaken?: boolean }
+type SeasonsPart = { choices: SeasonChoice[]; value: number[]; onChange: (seasons: number[]) => void; /** The approver may pick seasons someone else asked for. */ allowTaken?: boolean }
 
-export type TargetsPart = {
+type TargetsPart = {
   profiles: { id: number; name: string }[] | undefined
   roots: { id: number; name: string }[] | undefined
   profileId: number | ''

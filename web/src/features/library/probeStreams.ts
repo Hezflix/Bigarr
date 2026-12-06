@@ -37,7 +37,7 @@ export interface ProbeStream {
   sampleRate: number | null
 }
 
-export interface ProbeFormat {
+interface ProbeFormat {
   name: string | null
   longName: string | null
   durationSeconds: number | null

@@ -1,7 +1,7 @@
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 
 /** A row to choose. `disabled` greys it out; `note` says why in a few words, after its label. */
-export type IdOption = { id: number; label: string; disabled?: boolean; note?: string }
+type IdOption = { id: number; label: string; disabled?: boolean; note?: string }
 
 type Shared = {
   options: readonly IdOption[] | undefined

@@ -25,7 +25,7 @@ const kindStyles: Record<WantedFilter, string> = {
 }
 
 /** The fields both kinds of wanted line carry. */
-export type WantedCommon = {
+type WantedCommon = {
   versionName: string
   qualityProfile: string
   kind: WantedFilter

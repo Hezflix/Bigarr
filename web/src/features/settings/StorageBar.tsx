@@ -8,7 +8,7 @@ import i18n, { formatBytes, formatBytesShort } from '@/i18n'
 /** One colour per root folder, away from the status colours (amber, blue, emerald, violet) used elsewhere. */
 const tones = ['bg-cyan-500', 'bg-fuchsia-500', 'bg-orange-500', 'bg-lime-500', 'bg-rose-500']
 
-export type FolderUsage = { id: number; path: string; bytes: number; files: number; kind: RootFolder['kind'] }
+type FolderUsage = { id: number; path: string; bytes: number; files: number; kind: RootFolder['kind'] }
 
 /**
  * Bytes and files per root folder, in the order of `roots`, leaving out the folders without a file. Counts the movie
@@ -43,7 +43,7 @@ export function usagePerRootFolder(movies: MovieSummary[], roots: RootFolder[], 
  * the same free and total space, so an equal pair is taken for one drive. Null when a root folder cannot tell: a sum
  * without it would read as the whole.
  */
-export function freeSpace(roots: RootFolder[]): number | null {
+function freeSpace(roots: RootFolder[]): number | null {
   if (roots.length === 0 || roots.some((r) => r.freeSpace === null || r.totalSpace === null)) return null
   const drives = new Map(roots.map((r) => [`${r.freeSpace}/${r.totalSpace}`, r.freeSpace ?? 0]))
   return [...drives.values()].reduce((sum, free) => sum + free, 0)

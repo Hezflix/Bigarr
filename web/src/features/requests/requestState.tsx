@@ -4,7 +4,7 @@ import { useTranslation } from 'react-i18next'
 import type { Me, RequestSlots, RequestState } from '@/api/client'
 
 /** A colour per state, close to Discover's availability: amber waiting, blue on its way, green there, red failed. */
-export const requestStateStyles: Record<RequestState, string> = {
+const requestStateStyles: Record<RequestState, string> = {
   pending: 'border-amber-600/30 bg-amber-500/15 text-amber-700 dark:border-amber-400/30 dark:text-amber-300',
   approved: 'border-sky-600/30 bg-sky-500/15 text-sky-700 dark:border-sky-400/30 dark:text-sky-300',
   processing: 'border-blue-600/30 bg-blue-500/15 text-blue-700 dark:border-blue-400/30 dark:text-blue-300',
@@ -14,7 +14,7 @@ export const requestStateStyles: Record<RequestState, string> = {
   failed: 'border-red-600/30 bg-red-500/15 text-red-700 dark:border-red-400/30 dark:text-red-300',
 }
 
-export const requestStateIcons: Record<RequestState, React.ComponentType<{ className?: string }>> = {
+const requestStateIcons: Record<RequestState, React.ComponentType<{ className?: string }>> = {
   pending: HourglassIcon,
   approved: ThumbsUpIcon,
   processing: ClockIcon,

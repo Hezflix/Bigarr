@@ -33,7 +33,7 @@ export function writeShowQueries(on: boolean, store: KeyValueStore | null = brow
   }
 }
 
-export type RequestState = 'ok' | 'error' | 'skipped'
+type RequestState = 'ok' | 'error' | 'skipped'
 
 export const requestState = (request: IndexerQueryRequest): RequestState => (request.skipped ? 'skipped' : request.errorKind || request.error ? 'error' : 'ok')
 

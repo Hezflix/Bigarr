@@ -27,7 +27,7 @@ const PICKED = 'picked'
 const AUTO = 'auto'
 
 /** A title Discover cannot show (a series only TVDB has): what the search found of it. */
-export type AddPreset = { title: string; year: number | null; posterUrl: string | null; overview: string | null }
+type AddPreset = { title: string; year: number | null; posterUrl: string | null; overview: string | null }
 
 /**
  * The admin's add, on a Discover title: everything the library's former Add pages offered (version name, profile, root

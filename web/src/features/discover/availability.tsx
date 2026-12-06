@@ -4,7 +4,7 @@ import { useTranslation } from 'react-i18next'
 import type { Availability, AvailabilityState, RequestSlots } from '@/api/client'
 
 /** One colour per state, close to the library's: green available, amber partial, blue on its way. */
-export const availabilityStyles: Record<AvailabilityState, string> = {
+const availabilityStyles: Record<AvailabilityState, string> = {
   available: 'border-emerald-600/30 bg-emerald-500/15 text-emerald-700 dark:border-emerald-400/30 dark:text-emerald-300',
   partiallyAvailable: 'border-amber-600/30 bg-amber-500/15 text-amber-700 dark:border-amber-400/30 dark:text-amber-300',
   processing: 'border-blue-600/30 bg-blue-500/15 text-blue-700 dark:border-blue-400/30 dark:text-blue-300',

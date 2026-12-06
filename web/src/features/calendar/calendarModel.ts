@@ -3,14 +3,14 @@ import { usePersistedPrefs } from '@/features/library/core'
 import type { ChipTone } from '@/features/library/VersionChip'
 
 /** What the calendar lists: both, or one side only. */
-export type CalendarKind = 'all' | 'films' | 'series'
+type CalendarKind = 'all' | 'films' | 'series'
 
 export type CalendarView = 'week' | 'month'
 
 /** Like the library table: comfortable entries carry the poster, compact ones are a line or two of text. */
 export type CalendarDensity = 'comfortable' | 'compact'
 
-export type CalendarPrefs = { kind: CalendarKind; view: CalendarView; density: CalendarDensity; unmonitored: boolean }
+type CalendarPrefs = { kind: CalendarKind; view: CalendarView; density: CalendarDensity; unmonitored: boolean }
 
 export const calendarKinds: readonly CalendarKind[] = ['all', 'films', 'series']
 

@@ -25,7 +25,7 @@ export function isSearchShortcut(event: Pick<KeyboardEvent, 'key' | 'metaKey' | 
   return event.key === '/' && !event.metaKey && !event.ctrlKey && !event.altKey && !isEditable(target)
 }
 
-export function isEditable(target: EventTarget | null): boolean {
+function isEditable(target: EventTarget | null): boolean {
   if (typeof HTMLElement === 'undefined' || !(target instanceof HTMLElement)) return false
   if (target.isContentEditable) return true
   const tag = target.tagName

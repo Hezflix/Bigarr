@@ -12,14 +12,14 @@ import { SelectionMark } from './SelectionMark'
 import { ariaSort, SortButton } from './SortButton'
 
 /** The thumbnail of comfortable rows at each poster size, and its width in px. */
-export const thumbnails: Record<PosterSize, { image: PosterImage; width: number }> = {
+const thumbnails: Record<PosterSize, { image: PosterImage; width: number }> = {
   small: { image: 'thumb', width: 28 },
   medium: { image: 'thumbMedium', width: 40 },
   large: { image: 'thumbLarge', width: 56 },
 }
 
 /** Compact rows hold one line of text, with slimmer chips; comfortable rows fit the 2:3 thumbnail with 5 px above and below. */
-export function rowHeight(density: Density, posterSize: PosterSize): number {
+function rowHeight(density: Density, posterSize: PosterSize): number {
   return density === 'compact' ? 28 : thumbnails[posterSize].width * 1.5 + 10
 }
 

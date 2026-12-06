@@ -11,15 +11,15 @@ import type { LibraryVersion, StatusFilter, MonitoredFilter } from './core'
 export type ChipTone = VersionStatus | 'cutoffUnmet'
 
 /** Everything a legend explains: the colours, plus the dashed border of an unmonitored version. */
-export type LegendTone = ChipTone | 'unmonitored'
+type LegendTone = ChipTone | 'unmonitored'
 
 /** What a chip shows of a film's or a series' version. */
-export type ChipVersion = Pick<LibraryVersion, 'name' | 'status' | 'cutoffMet' | 'monitored' | 'isDefault' | 'quality'>
+type ChipVersion = Pick<LibraryVersion, 'name' | 'status' | 'cutoffMet' | 'monitored' | 'isDefault' | 'quality'>
 
 /** Whose words explain the colours: a film's status is about its release, a series' about its aired episodes. */
-export type LegendKind = 'library' | 'seriesLibrary'
+type LegendKind = 'library' | 'seriesLibrary'
 
-export const chipTone = (version: ChipVersion): ChipTone => (version.status === 'available' && version.cutoffMet === false ? 'cutoffUnmet' : version.status)
+const chipTone = (version: ChipVersion): ChipTone => (version.status === 'available' && version.cutoffMet === false ? 'cutoffUnmet' : version.status)
 
 const chipStyles: Record<ChipTone, string> = { ...statusStyles, cutoffUnmet: cutoffUnmetStyle }
 
@@ -34,7 +34,7 @@ const toneDots: Record<LegendTone, string> = {
 }
 
 /** Status colour of a version; an unmonitored one is dashed and faded so it reads as "left alone". */
-export function versionChipClass(version: ChipVersion) {
+function versionChipClass(version: ChipVersion) {
   return cn(chipStyles[chipTone(version)], !version.monitored && 'border-dashed opacity-60')
 }
 
@@ -43,7 +43,7 @@ export function ToneDot({ tone, className }: { tone: LegendTone; className?: str
 }
 
 /** The chip colour a view lists, if it lists one: "Missing" is amber, "Cutoff unmet" violet, "Unmonitored" dashed. */
-export function filterTone(filter: { status: StatusFilter; monitored: MonitoredFilter }): LegendTone | null {
+function filterTone(filter: { status: StatusFilter; monitored: MonitoredFilter }): LegendTone | null {
   switch (filter.status) {
     case 'missing':
     case 'downloading':

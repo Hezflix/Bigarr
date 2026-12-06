@@ -93,7 +93,6 @@ export function useImportRun<I, R extends { imported: boolean; reason?: string |
   return { run, counter, bottom }
 }
 
-
 /** The path to list, for an import that does not start from a queued download. */
 export function ImportPathForm({ id, path, onPath, placeholder, loading, onLoad }: { id: string; path: string; onPath: (path: string) => void; placeholder: string; loading: boolean; onLoad: (path: string) => void }) {
   const { t } = useTranslation()
@@ -351,16 +350,16 @@ const newProgressId = () => {
 }
 
 /** Where the button is: counting files, holding n/n a moment once the response is in, then saying how many went in. */
-export type ImportStage = 'running' | 'complete' | 'done'
+type ImportStage = 'running' | 'complete' | 'done'
 
-export type ImportProgress = { stage: ImportStage; done: number; total: number; imported: number }
+type ImportProgress = { stage: ImportStage; done: number; total: number; imported: number }
 
 /**
  * The dialog's scroller, kept at its bottom when the results land. They add a line under each file, above the footer:
  * without this, a user scrolled down to watch the import button sees it pushed out of view. `hold` notes, just
  * before the results are set, whether the scroller is at its bottom; once they render, it goes back there.
  */
-export function useBottomHold(results: unknown) {
+function useBottomHold(results: unknown) {
   const ref = useRef<HTMLDivElement>(null)
   const atBottom = useRef(false)
   useLayoutEffect(() => {
@@ -386,7 +385,7 @@ const completeMs = 700
  * button reads 0/n at once; after the response it shows n/n, then how many files were imported until `dismiss`,
  * the user's next click in the dialog. Keys do not count: Cmd alone (Cmd+Tab, a shortcut) would clear it unseen.
  */
-export function useImportProgress() {
+function useImportProgress() {
   const [run, setRun] = useState<{ id: string; total: number; stage: ImportStage; imported: number } | null>(null)
   const poll = useQuery({
     queryKey: ['manualImportProgress', run?.id],

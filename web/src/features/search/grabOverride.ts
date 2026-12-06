@@ -8,7 +8,7 @@ export type GrabOverride = { qualityId?: number; languages?: string[]; releaseGr
  * The choice in the dialog: a quality id (0: as parsed), languages (empty: as parsed), a release group (blank: as parsed),
  * the episodes ticked (series).
  */
-export type OverrideChoice = { qualityId: number; languages: string[]; releaseGroup?: string; episodeIds?: number[] }
+type OverrideChoice = { qualityId: number; languages: string[]; releaseGroup?: string; episodeIds?: number[] }
 
 const sameSet = (a: (string | number)[], b: (string | number)[]) => {
   const left = new Set(a)

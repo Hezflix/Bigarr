@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import type { PlaybackSession } from '@/api/client'
 
 /** A gap bigger than this between the local clock and the server is a seek: the position jumps to it. */
-export const snapGapMs = 15_000
+const snapGapMs = 15_000
 
 /** The shortest a small gap takes to close: the position never runs at less than half speed or more than double. */
 const minEaseMs = 3_000
@@ -11,9 +11,9 @@ const minEaseMs = 3_000
  * Where a stream was at `at` (a `performance.now()` time) and how it moves from there: on at real speed while playing,
  * plus a correction that fades out over `easeMs` when the server's value was close to the local one.
  */
-export type Anchor = { offsetMs: number; at: number; moving: boolean; durationMs: number | null; correctionMs: number; easeMs: number; snapped: boolean }
+type Anchor = { offsetMs: number; at: number; moving: boolean; durationMs: number | null; correctionMs: number; easeMs: number; snapped: boolean }
 
-export function positionAt(anchor: Anchor, now: number): number {
+function positionAt(anchor: Anchor, now: number): number {
   const elapsed = anchor.moving ? Math.max(0, now - anchor.at) : 0
   const fade = anchor.correctionMs === 0 ? 0 : anchor.correctionMs * Math.max(0, 1 - Math.max(0, now - anchor.at) / anchor.easeMs)
   const position = Math.max(0, anchor.offsetMs + elapsed + fade)
@@ -25,7 +25,7 @@ export function positionAt(anchor: Anchor, now: number): number {
  * Against the position shown so far: a big gap (a seek, a restart) or a pause snaps; a small one eases in, so the
  * position neither jumps nor runs backwards.
  */
-export function nextAnchor(previous: Anchor | undefined, session: Pick<PlaybackSession, 'state' | 'viewOffsetMs' | 'positionAgeMs' | 'item'>, now: number): Anchor {
+function nextAnchor(previous: Anchor | undefined, session: Pick<PlaybackSession, 'state' | 'viewOffsetMs' | 'positionAgeMs' | 'item'>, now: number): Anchor {
   const moving = session.state === 'playing'
   const offsetMs = session.viewOffsetMs + (moving ? session.positionAgeMs : 0)
   const base = { offsetMs, at: now, moving, durationMs: session.item.durationMs }

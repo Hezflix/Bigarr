@@ -100,7 +100,7 @@ export function progressOf(v: SeriesRowVersion | undefined): number | null {
 
 export const seriesSortKeys = ['title', 'year', 'added', 'size', 'progress', 'quality', 'network', 'nextAiring', 'seasons'] as const
 /** The sorts that also exist per version: the size of its files, its episode progress. */
-export const seriesVersionMetrics = ['size', 'progress'] as const
+const seriesVersionMetrics = ['size', 'progress'] as const
 export type SeriesVersionMetric = (typeof seriesVersionMetrics)[number]
 export type SeriesSortKey = (typeof seriesSortKeys)[number] | `${SeriesVersionMetric}:${string}`
 
@@ -268,7 +268,7 @@ export type SeriesPrefs = {
   savedViews: SeriesSavedView[]
 }
 
-export const defaultSeriesPrefs: SeriesPrefs = {
+const defaultSeriesPrefs: SeriesPrefs = {
   mode: 'posters',
   posterSize: 'medium',
   density: 'comfortable',

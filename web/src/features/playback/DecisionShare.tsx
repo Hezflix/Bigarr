@@ -3,7 +3,7 @@ import type { DecisionCounts } from '@/api/client'
 import { formatShares } from '@/i18n'
 
 /** The colours of the decision badges, as fills. */
-export const decisionFills = {
+const decisionFills = {
   directPlay: 'bg-emerald-500',
   directStream: 'bg-blue-500',
   transcode: 'bg-amber-500',

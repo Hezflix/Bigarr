@@ -68,7 +68,7 @@ export function useImportRun<S extends { state: RadarrImportState }, Step extend
 }
 
 /** Address and API key of the application to read, then the preview. `app` prefixes the ids and test ids. */
-export function ConnectForm({
+function ConnectForm({
   app,
   url,
   onUrl,

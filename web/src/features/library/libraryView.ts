@@ -26,10 +26,7 @@ export {
   densities,
   posterSizes,
   statusFilters,
-  targetVersions,
   totalSize,
-  versionNames,
-  viewMode,
   viewModes,
   type Density,
   type FilterScope,
@@ -125,7 +122,7 @@ export const emptyFilter: LibraryFilter = {
   addedWithinDays: null,
 }
 
-export const defaultPrefs: LibraryPrefs = {
+const defaultPrefs: LibraryPrefs = {
   mode: 'posters',
   posterSize: 'medium',
   density: 'comfortable',
@@ -170,7 +167,7 @@ function hasVersionConditions(filter: LibraryFilter) {
   return hasSharedConditions(filter) || filter.played !== 'any'
 }
 
-export function playedMatches(v: Pick<VersionSummary, 'plays' | 'lastPlayedAt'>, played: PlayedFilter, now: number): boolean {
+function playedMatches(v: Pick<VersionSummary, 'plays' | 'lastPlayedAt'>, played: PlayedFilter, now: number): boolean {
   if (played === 'any') return true
   if (played === 'never') return v.plays === 0
   if (played === 'ever') return v.plays > 0
