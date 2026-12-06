@@ -12,14 +12,25 @@ using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
 namespace Bigarr.Api.Infrastructure.Persistence.Migrations
 {
     [DbContext(typeof(BigarrDbContext))]
-    [Migration("20261109160709_Playback")]
-    partial class Playback
+    [Migration("20261203090807_HeldReleaseInfoUrl")]
+    partial class Baseline
     {
         /// <inheritdoc />
         protected override void BuildTargetModel(ModelBuilder modelBuilder)
         {
 #pragma warning disable 612, 618
             modelBuilder.HasAnnotation("ProductVersion", "10.0.14");
+
+            modelBuilder.Entity("Bigarr.Api.Infrastructure.Persistence.PendingRepair", b =>
+                {
+                    b.Property<string>("Name")
+                        .HasMaxLength(64)
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Name");
+
+                    b.ToTable("PendingRepairs", (string)null);
+                });
 
             modelBuilder.Entity("Bigarr.Domain.Acquisition.AcquisitionTarget", b =>
                 {
@@ -119,6 +130,9 @@ namespace Bigarr.Api.Infrastructure.Persistence.Migrations
                         .HasMaxLength(128)
                         .HasColumnType("TEXT");
 
+                    b.Property<bool>("EpisodesOverridden")
+                        .HasColumnType("INTEGER");
+
                     b.Property<DateTime>("GrabbedAt")
                         .HasColumnType("TEXT");
 
@@ -136,11 +150,26 @@ namespace Bigarr.Api.Infrastructure.Persistence.Migrations
                         .HasMaxLength(64)
                         .HasColumnType("TEXT");
 
+                    b.Property<bool>("Interactive")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("LanguagesOverride")
+                        .HasColumnType("TEXT");
+
                     b.Property<DateTime?>("LastSeenAt")
                         .HasColumnType("TEXT");
 
+                    b.Property<int?>("Numbering")
+                        .HasColumnType("INTEGER");
+
                     b.Property<int>("Protocol")
                         .HasColumnType("INTEGER");
+
+                    b.Property<int?>("QualityOverride")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("ReleaseGroupOverride")
+                        .HasColumnType("TEXT");
 
                     b.Property<string>("ReleaseGuid")
                         .HasMaxLength(1024)
@@ -231,6 +260,13 @@ namespace Bigarr.Api.Infrastructure.Persistence.Migrations
                     b.Property<DateTime?>("RevokedAt")
                         .HasColumnType("TEXT");
 
+                    b.Property<string>("Scope")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(16)
+                        .HasColumnType("TEXT")
+                        .HasDefaultValue("Compat");
+
                     b.Property<int>("UserId")
                         .HasColumnType("INTEGER");
 
@@ -244,6 +280,68 @@ namespace Bigarr.Api.Infrastructure.Persistence.Migrations
                     b.ToTable("ApiKeys", (string)null);
                 });
 
+            modelBuilder.Entity("Bigarr.Domain.Auth.ExternalLogin", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("Email")
+                        .HasMaxLength(320)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("ExternalId")
+                        .IsRequired()
+                        .HasMaxLength(128)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("ExternalUsername")
+                        .HasMaxLength(256)
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime?>("LastLoginAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime>("LinkedAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Provider")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("ThumbUrl")
+                        .HasMaxLength(1024)
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("UserId")
+                        .HasColumnType("INTEGER");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Provider", "ExternalId")
+                        .IsUnique();
+
+                    b.HasIndex("UserId", "Provider")
+                        .IsUnique();
+
+                    b.ToTable("ExternalLogins", (string)null);
+                });
+
+            modelBuilder.Entity("Bigarr.Domain.Auth.ExternalLoginProvider", b =>
+                {
+                    b.Property<string>("Provider")
+                        .HasMaxLength(32)
+                        .HasColumnType("TEXT");
+
+                    b.Property<bool>("Enabled")
+                        .HasColumnType("INTEGER");
+
+                    b.HasKey("Provider");
+
+                    b.ToTable("ExternalLoginProviders", (string)null);
+                });
+
             modelBuilder.Entity("Bigarr.Domain.Auth.User", b =>
                 {
                     b.Property<int>("Id")
@@ -251,6 +349,16 @@ namespace Bigarr.Api.Infrastructure.Persistence.Migrations
                         .HasColumnType("INTEGER");
 
                     b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime?>("DisabledAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("DiscordMentions")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("DiscordUserId")
+                        .HasMaxLength(20)
                         .HasColumnType("TEXT");
 
                     b.Property<DateTime?>("LastLoginAt")
@@ -264,17 +372,255 @@ namespace Bigarr.Api.Infrastructure.Persistence.Migrations
                     b.Property<int>("Role")
                         .HasColumnType("INTEGER");
 
+                    b.Property<string>("SourceRef")
+                        .HasMaxLength(64)
+                        .HasColumnType("TEXT");
+
                     b.Property<string>("Username")
                         .IsRequired()
                         .HasMaxLength(64)
                         .HasColumnType("TEXT");
 
+                    b.ComplexProperty(typeof(Dictionary<string, object>), "Permissions", "Bigarr.Domain.Auth.User.Permissions#UserPermissions", b1 =>
+                        {
+                            b1.IsRequired();
+
+                            b1.Property<bool>("AutoApproveFilms")
+                                .HasColumnType("INTEGER");
+
+                            b1.Property<bool>("AutoApproveSeries")
+                                .HasColumnType("INTEGER");
+
+                            b1.Property<bool>("ReportIssues")
+                                .HasColumnType("INTEGER");
+
+                            b1.Property<bool>("Request4K")
+                                .HasColumnType("INTEGER");
+
+                            b1.Property<bool>("RequestFilms")
+                                .HasColumnType("INTEGER");
+
+                            b1.Property<bool>("RequestSeries")
+                                .HasColumnType("INTEGER");
+                        });
+
+                    b.ComplexProperty(typeof(Dictionary<string, object>), "Quota", "Bigarr.Domain.Auth.User.Quota#RequestQuota", b1 =>
+                        {
+                            b1.IsRequired();
+
+                            b1.Property<int>("FilmDays")
+                                .HasColumnType("INTEGER");
+
+                            b1.Property<int?>("FilmLimit")
+                                .HasColumnType("INTEGER");
+
+                            b1.Property<int>("SeasonDays")
+                                .HasColumnType("INTEGER");
+
+                            b1.Property<int?>("SeasonLimit")
+                                .HasColumnType("INTEGER");
+                        });
+
                     b.HasKey("Id");
+
+                    b.HasIndex("SourceRef")
+                        .IsUnique();
 
                     b.HasIndex("Username")
                         .IsUnique();
 
                     b.ToTable("Users", (string)null);
+                });
+
+            modelBuilder.Entity("Bigarr.Domain.Common.InstanceSettings", b =>
+                {
+                    b.Property<int>("Id")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int?>("BackupIntervalDays")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int?>("BackupRetentionDays")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("DiscoverFourKVersion")
+                        .HasMaxLength(64)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("PlexClientIdentifier")
+                        .HasMaxLength(64)
+                        .HasColumnType("TEXT");
+
+                    b.Property<bool>("PlexNewAccounts")
+                        .HasColumnType("INTEGER");
+
+                    b.ComplexProperty(typeof(Dictionary<string, object>), "DefaultPermissions", "Bigarr.Domain.Common.InstanceSettings.DefaultPermissions#UserPermissions", b1 =>
+                        {
+                            b1.IsRequired();
+
+                            b1.Property<bool>("AutoApproveFilms")
+                                .HasColumnType("INTEGER");
+
+                            b1.Property<bool>("AutoApproveSeries")
+                                .HasColumnType("INTEGER");
+
+                            b1.Property<bool>("ReportIssues")
+                                .HasColumnType("INTEGER");
+
+                            b1.Property<bool>("Request4K")
+                                .HasColumnType("INTEGER");
+
+                            b1.Property<bool>("RequestFilms")
+                                .HasColumnType("INTEGER");
+
+                            b1.Property<bool>("RequestSeries")
+                                .HasColumnType("INTEGER");
+                        });
+
+                    b.ComplexProperty(typeof(Dictionary<string, object>), "DefaultQuota", "Bigarr.Domain.Common.InstanceSettings.DefaultQuota#RequestQuota", b1 =>
+                        {
+                            b1.IsRequired();
+
+                            b1.Property<int>("FilmDays")
+                                .HasColumnType("INTEGER");
+
+                            b1.Property<int?>("FilmLimit")
+                                .HasColumnType("INTEGER");
+
+                            b1.Property<int>("SeasonDays")
+                                .HasColumnType("INTEGER");
+
+                            b1.Property<int?>("SeasonLimit")
+                                .HasColumnType("INTEGER");
+                        });
+
+                    b.ComplexProperty(typeof(Dictionary<string, object>), "RequestDefaults", "Bigarr.Domain.Common.InstanceSettings.RequestDefaults#RequestDefaults", b1 =>
+                        {
+                            b1.IsRequired();
+
+                            b1.Property<int?>("MovieFourKProfileId")
+                                .HasColumnType("INTEGER");
+
+                            b1.Property<int?>("MovieFourKRootFolderId")
+                                .HasColumnType("INTEGER");
+
+                            b1.Property<int?>("MovieProfileId")
+                                .HasColumnType("INTEGER");
+
+                            b1.Property<int?>("MovieRootFolderId")
+                                .HasColumnType("INTEGER");
+
+                            b1.Property<int?>("SeriesFourKProfileId")
+                                .HasColumnType("INTEGER");
+
+                            b1.Property<int?>("SeriesFourKRootFolderId")
+                                .HasColumnType("INTEGER");
+
+                            b1.Property<int?>("SeriesProfileId")
+                                .HasColumnType("INTEGER");
+
+                            b1.Property<int?>("SeriesRootFolderId")
+                                .HasColumnType("INTEGER");
+                        });
+
+                    b.HasKey("Id");
+
+                    b.ToTable("InstanceSettings", (string)null);
+                });
+
+            modelBuilder.Entity("Bigarr.Domain.Discover.DiscoverSlider", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER");
+
+                    b.Property<bool>("Enabled")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("Position")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("Title")
+                        .HasMaxLength(100)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Value")
+                        .HasMaxLength(200)
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("DiscoverSliders", (string)null);
+
+                    b.HasData(
+                        new
+                        {
+                            Id = 1,
+                            Enabled = true,
+                            Kind = "Trending",
+                            Position = 0
+                        },
+                        new
+                        {
+                            Id = 2,
+                            Enabled = true,
+                            Kind = "PopularMovies",
+                            Position = 1
+                        },
+                        new
+                        {
+                            Id = 3,
+                            Enabled = true,
+                            Kind = "MovieGenres",
+                            Position = 2
+                        },
+                        new
+                        {
+                            Id = 4,
+                            Enabled = true,
+                            Kind = "UpcomingMovies",
+                            Position = 3
+                        },
+                        new
+                        {
+                            Id = 5,
+                            Enabled = true,
+                            Kind = "Studios",
+                            Position = 4
+                        },
+                        new
+                        {
+                            Id = 6,
+                            Enabled = true,
+                            Kind = "PopularSeries",
+                            Position = 5
+                        },
+                        new
+                        {
+                            Id = 7,
+                            Enabled = true,
+                            Kind = "SeriesGenres",
+                            Position = 6
+                        },
+                        new
+                        {
+                            Id = 8,
+                            Enabled = true,
+                            Kind = "UpcomingSeries",
+                            Position = 7
+                        },
+                        new
+                        {
+                            Id = 9,
+                            Enabled = true,
+                            Kind = "Networks",
+                            Position = 8
+                        });
                 });
 
             modelBuilder.Entity("Bigarr.Domain.Downloads.DownloadClient", b =>
@@ -318,6 +664,13 @@ namespace Bigarr.Api.Infrastructure.Persistence.Migrations
 
                     b.Property<int>("Priority")
                         .HasColumnType("INTEGER");
+
+                    b.Property<string>("SeriesCategory")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(64)
+                        .HasColumnType("TEXT")
+                        .HasDefaultValue("bigarr-tv");
 
                     b.Property<string>("UrlBase")
                         .HasMaxLength(128)
@@ -399,6 +752,13 @@ namespace Bigarr.Api.Infrastructure.Persistence.Migrations
                         .HasMaxLength(500)
                         .HasColumnType("TEXT");
 
+                    b.Property<int?>("SeriesId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("SeriesTitle")
+                        .HasMaxLength(500)
+                        .HasColumnType("TEXT");
+
                     b.Property<string>("SourceTitle")
                         .HasMaxLength(1024)
                         .HasColumnType("TEXT");
@@ -407,6 +767,9 @@ namespace Bigarr.Api.Infrastructure.Persistence.Migrations
                         .HasColumnType("INTEGER");
 
                     b.Property<int?>("TmdbId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int?>("TvdbId")
                         .HasColumnType("INTEGER");
 
                     b.Property<string>("VersionName")
@@ -425,6 +788,8 @@ namespace Bigarr.Api.Infrastructure.Persistence.Migrations
 
                     b.HasIndex("MovieId");
 
+                    b.HasIndex("SeriesId");
+
                     b.HasIndex("TargetId");
 
                     b.ToTable("History", (string)null);
@@ -435,6 +800,10 @@ namespace Bigarr.Api.Infrastructure.Persistence.Migrations
                     b.Property<int>("Id")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("INTEGER");
+
+                    b.Property<string>("AnimeCategories")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
 
                     b.Property<string>("ApiKey")
                         .HasMaxLength(256)
@@ -485,11 +854,18 @@ namespace Bigarr.Api.Infrastructure.Persistence.Migrations
                     b.Property<int>("RateLimitSeconds")
                         .HasColumnType("INTEGER");
 
+                    b.Property<int?>("SeasonPackSeedTimeMinutes")
+                        .HasColumnType("INTEGER");
+
                     b.Property<double?>("SeedRatio")
                         .HasColumnType("REAL");
 
                     b.Property<int?>("SeedTimeMinutes")
                         .HasColumnType("INTEGER");
+
+                    b.Property<string>("TvCategories")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
 
                     b.HasKey("Id");
 
@@ -518,10 +894,199 @@ namespace Bigarr.Api.Infrastructure.Persistence.Migrations
                     b.ToTable("IndexerTags", (string)null);
                 });
 
+            modelBuilder.Entity("Bigarr.Domain.Issues.Issue", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<int?>("EpisodeId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("EpisodeLabel")
+                        .HasMaxLength(512)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("File")
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("MediaType")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("Message")
+                        .IsRequired()
+                        .HasMaxLength(4000)
+                        .HasColumnType("TEXT");
+
+                    b.Property<int?>("MovieId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int?>("MovieVersionId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("PosterUrl")
+                        .HasMaxLength(1024)
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("ReportedById")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<DateTime?>("ResolvedAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<int?>("ResolvedById")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int>("Scope")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int?>("SeasonNumber")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int?>("SeriesId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int?>("SeriesVersionId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("SourceRef")
+                        .HasMaxLength(64)
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("Status")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("Title")
+                        .IsRequired()
+                        .HasMaxLength(512)
+                        .HasColumnType("TEXT");
+
+                    b.Property<int?>("TmdbId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int?>("TvdbId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int>("Type")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("VersionName")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("TEXT");
+
+                    b.Property<int?>("Year")
+                        .HasColumnType("INTEGER");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("MovieId");
+
+                    b.HasIndex("ResolvedById");
+
+                    b.HasIndex("SeriesId");
+
+                    b.HasIndex("SourceRef")
+                        .IsUnique();
+
+                    b.HasIndex("MediaType", "TmdbId");
+
+                    b.HasIndex("ReportedById", "CreatedAt");
+
+                    b.HasIndex("Status", "CreatedAt");
+
+                    b.ToTable("Issues", (string)null);
+                });
+
+            modelBuilder.Entity("Bigarr.Domain.Issues.IssueComment", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int?>("Action")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int?>("AuthorId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Detail")
+                        .HasMaxLength(4096)
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime?>("EditedAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("IssueId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int>("Kind")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("Message")
+                        .IsRequired()
+                        .HasMaxLength(4000)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Outcome")
+                        .HasMaxLength(512)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("SourceRef")
+                        .HasMaxLength(64)
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("AuthorId");
+
+                    b.HasIndex("SourceRef")
+                        .IsUnique();
+
+                    b.HasIndex("IssueId", "CreatedAt");
+
+                    b.ToTable("IssueComments", (string)null);
+                });
+
             modelBuilder.Entity("Bigarr.Domain.Library.MediaManagementConfig", b =>
                 {
                     b.Property<int>("Id")
                         .HasColumnType("INTEGER");
+
+                    b.Property<bool>("AlignSeasonGroups")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<DateTime?>("AlignSeasonGroupsSince")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("AnimeEpisodeTemplate")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(1024)
+                        .HasColumnType("TEXT")
+                        .HasDefaultValue("{Series Title} - S{season:00}E{episode:00} - {Episode Title} {Quality Full}");
+
+                    b.Property<bool>("AutoAddSeriesFilms")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int>("ColonReplacement")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("DailyEpisodeTemplate")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(1024)
+                        .HasColumnType("TEXT")
+                        .HasDefaultValue("{Series Title} - {Air-Date} - {Episode Title} {Quality Full}");
 
                     b.Property<string>("ExtraFileExtensions")
                         .IsRequired()
@@ -541,6 +1106,9 @@ namespace Bigarr.Api.Infrastructure.Persistence.Migrations
                     b.Property<bool>("ImportExtraFiles")
                         .HasColumnType("INTEGER");
 
+                    b.Property<int>("MultiEpisodeStyle")
+                        .HasColumnType("INTEGER");
+
                     b.Property<string>("RecycleBinPath")
                         .HasMaxLength(1024)
                         .HasColumnType("TEXT");
@@ -548,8 +1116,61 @@ namespace Bigarr.Api.Infrastructure.Persistence.Migrations
                     b.Property<int>("RecycleBinRetentionDays")
                         .HasColumnType("INTEGER");
 
+                    b.Property<bool>("RenameEpisodes")
+                        .HasColumnType("INTEGER");
+
                     b.Property<bool>("RenameFiles")
                         .HasColumnType("INTEGER");
+
+                    b.Property<bool>("ReplaceIllegalCharacters")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("SeasonFolderTemplate")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(1024)
+                        .HasColumnType("TEXT")
+                        .HasDefaultValue("Season {season}");
+
+                    b.Property<int>("SeasonPackUpgrade")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<double>("SeasonPackUpgradeThreshold")
+                        .HasColumnType("REAL");
+
+                    b.Property<int>("SeriesColonReplacement")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("SeriesCustomColonReplacement")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(255)
+                        .HasColumnType("TEXT")
+                        .HasDefaultValue("");
+
+                    b.Property<string>("SeriesFolderTemplate")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(1024)
+                        .HasColumnType("TEXT")
+                        .HasDefaultValue("{Series TitleYear}");
+
+                    b.Property<bool>("SeriesReplaceIllegalCharacters")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("SpecialsFolderName")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(255)
+                        .HasColumnType("TEXT")
+                        .HasDefaultValue("Specials");
+
+                    b.Property<string>("StandardEpisodeTemplate")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(1024)
+                        .HasColumnType("TEXT")
+                        .HasDefaultValue("{Series Title} - S{season:00}E{episode:00} - {Episode Title} {Quality Full}");
 
                     b.Property<int>("TransferMode")
                         .HasColumnType("INTEGER");
@@ -653,6 +1274,9 @@ namespace Bigarr.Api.Infrastructure.Persistence.Migrations
                         .IsRequired()
                         .HasColumnType("TEXT");
 
+                    b.Property<DateTime?>("PlayHistoryCheckedUntil")
+                        .HasColumnType("TEXT");
+
                     b.Property<string>("Token")
                         .IsRequired()
                         .HasMaxLength(512)
@@ -726,6 +1350,9 @@ namespace Bigarr.Api.Infrastructure.Persistence.Migrations
                         .HasMaxLength(255)
                         .HasColumnType("TEXT");
 
+                    b.Property<int?>("GrabId")
+                        .HasColumnType("INTEGER");
+
                     b.Property<int>("IndexerFlags")
                         .HasColumnType("INTEGER");
 
@@ -734,6 +1361,12 @@ namespace Bigarr.Api.Infrastructure.Persistence.Migrations
                         .HasColumnType("TEXT");
 
                     b.Property<string>("MediaInfo")
+                        .HasColumnType("TEXT");
+
+                    b.Property<bool>("MediaInfoFromArr")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<DateTime?>("MediaInfoTriedAt")
                         .HasColumnType("TEXT");
 
                     b.Property<string>("OriginalReleaseTitle")
@@ -945,6 +1578,9 @@ namespace Bigarr.Api.Infrastructure.Persistence.Migrations
                     b.Property<int>("Format")
                         .HasColumnType("INTEGER");
 
+                    b.Property<int>("Media")
+                        .HasColumnType("INTEGER");
+
                     b.Property<string>("Name")
                         .IsRequired()
                         .HasMaxLength(128)
@@ -1013,6 +1649,13 @@ namespace Bigarr.Api.Infrastructure.Persistence.Migrations
                         .HasMaxLength(64)
                         .HasColumnType("TEXT");
 
+                    b.Property<string>("GroupKey")
+                        .HasMaxLength(160)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("GroupedEventIds")
+                        .HasColumnType("TEXT");
+
                     b.Property<DateTime?>("LastAttemptAt")
                         .HasColumnType("TEXT");
 
@@ -1036,6 +1679,8 @@ namespace Bigarr.Api.Infrastructure.Persistence.Migrations
                     b.HasIndex("DeliveredAt", "NextAttemptAt");
 
                     b.HasIndex("EndpointId", "CreatedAt");
+
+                    b.HasIndex("EndpointId", "GroupKey");
 
                     b.ToTable("WebhookDeliveries", (string)null);
                 });
@@ -1077,11 +1722,21 @@ namespace Bigarr.Api.Infrastructure.Persistence.Migrations
                         .HasMaxLength(256)
                         .HasColumnType("TEXT");
 
+                    b.Property<bool>("LinkedByHand")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int?>("LinkedVersionId")
+                        .HasColumnType("INTEGER");
+
                     b.Property<int>("MediaServerId")
                         .HasColumnType("INTEGER");
 
                     b.Property<int?>("MovieId")
                         .HasColumnType("INTEGER");
+
+                    b.Property<string>("OriginalTitle")
+                        .HasMaxLength(512)
+                        .HasColumnType("TEXT");
 
                     b.Property<string>("RatingKey")
                         .IsRequired()
@@ -1136,6 +1791,8 @@ namespace Bigarr.Api.Infrastructure.Persistence.Migrations
 
                     b.HasKey("Id");
 
+                    b.HasIndex("LinkedVersionId");
+
                     b.HasIndex("MovieId");
 
                     b.HasIndex("ShowTvdbId");
@@ -1172,7 +1829,7 @@ namespace Bigarr.Api.Infrastructure.Persistence.Migrations
                     b.Property<bool>("KeepHistory")
                         .HasColumnType("INTEGER");
 
-                    b.Property<DateTime>("LastSeenAt")
+                    b.Property<DateTime?>("LastSeenAt")
                         .HasColumnType("TEXT");
 
                     b.Property<int>("MediaServerId")
@@ -1181,6 +1838,12 @@ namespace Bigarr.Api.Infrastructure.Persistence.Migrations
                     b.Property<string>("Name")
                         .IsRequired()
                         .HasMaxLength(256)
+                        .HasColumnType("TEXT");
+
+                    b.Property<bool?>("OnServer")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<DateTime?>("OnServerCheckedAt")
                         .HasColumnType("TEXT");
 
                     b.Property<string>("ThumbUrl")
@@ -1252,6 +1915,8 @@ namespace Bigarr.Api.Infrastructure.Persistence.Migrations
                     b.HasIndex("UserId", "StartedAt");
 
                     b.HasIndex("VersionId", "StartedAt");
+
+                    b.HasIndex("MovieId", "VersionId", "StoppedAt");
 
                     b.ToTable("Plays", (string)null);
                 });
@@ -1564,6 +2229,10 @@ namespace Bigarr.Api.Infrastructure.Persistence.Migrations
                         .HasMaxLength(128)
                         .HasColumnType("TEXT");
 
+                    b.Property<string>("Note")
+                        .HasMaxLength(1024)
+                        .HasColumnType("TEXT");
+
                     b.Property<string>("SpecificationsJson")
                         .IsRequired()
                         .HasColumnType("TEXT");
@@ -1630,6 +2299,15 @@ namespace Bigarr.Api.Infrastructure.Persistence.Migrations
                     b.Property<int>("Resolution")
                         .HasColumnType("INTEGER");
 
+                    b.Property<double?>("SeriesMaxSize")
+                        .HasColumnType("REAL");
+
+                    b.Property<double?>("SeriesMinSize")
+                        .HasColumnType("REAL");
+
+                    b.Property<double?>("SeriesPreferredSize")
+                        .HasColumnType("REAL");
+
                     b.Property<int>("Source")
                         .HasColumnType("INTEGER");
 
@@ -1664,6 +2342,9 @@ namespace Bigarr.Api.Infrastructure.Persistence.Migrations
                         .IsRequired()
                         .HasColumnType("TEXT");
 
+                    b.Property<int>("Kind")
+                        .HasColumnType("INTEGER");
+
                     b.Property<int>("MinFormatScore")
                         .HasColumnType("INTEGER");
 
@@ -1689,6 +2370,128 @@ namespace Bigarr.Api.Infrastructure.Persistence.Migrations
                         .IsUnique();
 
                     b.ToTable("QualityProfiles", (string)null);
+                });
+
+            modelBuilder.Entity("Bigarr.Domain.Requests.MediaRequest", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("AddOptions")
+                        .HasColumnType("TEXT");
+
+                    b.Property<bool>("AllSeasons")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<bool>("AutoApproved")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<DateTime?>("AvailableAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime?>("DecidedAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<int?>("DecidedById")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("DeclineReason")
+                        .HasMaxLength(1024)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Error")
+                        .HasMaxLength(2048)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("ForwardError")
+                        .HasMaxLength(2048)
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("ForwardStatus")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<DateTime?>("ForwardedAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("ForwardedTo")
+                        .HasMaxLength(128)
+                        .HasColumnType("TEXT");
+
+                    b.Property<bool>("FourK")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int>("MediaType")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int?>("MovieId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("PosterUrl")
+                        .HasMaxLength(1024)
+                        .HasColumnType("TEXT");
+
+                    b.Property<int?>("QualityProfileId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int>("RequestedById")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int?>("RootFolderId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("Seasons")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<int?>("SeriesId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("SourceRef")
+                        .HasMaxLength(64)
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("Status")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("Title")
+                        .IsRequired()
+                        .HasMaxLength(512)
+                        .HasColumnType("TEXT");
+
+                    b.Property<int?>("TmdbId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int?>("TvdbId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("VersionName")
+                        .HasMaxLength(64)
+                        .HasColumnType("TEXT");
+
+                    b.Property<int?>("Year")
+                        .HasColumnType("INTEGER");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("DecidedById");
+
+                    b.HasIndex("SourceRef")
+                        .IsUnique();
+
+                    b.HasIndex("Status");
+
+                    b.HasIndex("MediaType", "TmdbId");
+
+                    b.HasIndex("RequestedById", "CreatedAt");
+
+                    b.ToTable("MediaRequests", (string)null);
                 });
 
             modelBuilder.Entity("Bigarr.Domain.Scheduling.ScheduledJob", b =>
@@ -1720,6 +2523,37 @@ namespace Bigarr.Api.Infrastructure.Persistence.Migrations
                     b.HasKey("Name");
 
                     b.ToTable("ScheduledJobs", (string)null);
+                });
+
+            modelBuilder.Entity("Bigarr.Domain.Scheduling.StandingHealthIssue", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("Key")
+                        .HasMaxLength(256)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Message")
+                        .IsRequired()
+                        .HasMaxLength(2048)
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime>("RaisedAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Source")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("Type")
+                        .HasColumnType("INTEGER");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("StandingHealthIssues", (string)null);
                 });
 
             modelBuilder.Entity("Bigarr.Domain.Shadow.FollowedRadarr", b =>
@@ -1801,6 +2635,92 @@ namespace Bigarr.Api.Infrastructure.Persistence.Migrations
                         .IsUnique();
 
                     b.ToTable("FollowedRadarrs", (string)null);
+                });
+
+            modelBuilder.Entity("Bigarr.Domain.Shadow.FollowedSonarr", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("ApiKey")
+                        .IsRequired()
+                        .HasMaxLength(128)
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<bool>("Enabled")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("FormatMap")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime>("HistoryCheckpoint")
+                        .HasColumnType("TEXT");
+
+                    b.Property<bool>("ImportTags")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<bool>("KeepMonitored")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("LastError")
+                        .HasMaxLength(2048)
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime?>("LastErrorAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("LastSummary")
+                        .HasMaxLength(1024)
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime?>("LastSyncAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime?>("LastWebhookAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("LastWebhookEvent")
+                        .HasMaxLength(64)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("OwnedFormats")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("ProfileMap")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("RootFolderMap")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Url")
+                        .IsRequired()
+                        .HasMaxLength(512)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("VersionName")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Name")
+                        .IsUnique();
+
+                    b.ToTable("FollowedSonarrs", (string)null);
                 });
 
             modelBuilder.Entity("Bigarr.Domain.Shadow.RadarrGrab", b =>
@@ -1937,6 +2857,10 @@ namespace Bigarr.Api.Infrastructure.Persistence.Migrations
                         .HasMaxLength(64)
                         .HasColumnType("TEXT");
 
+                    b.Property<string>("Episodes")
+                        .HasMaxLength(128)
+                        .HasColumnType("TEXT");
+
                     b.Property<string>("Guid")
                         .IsRequired()
                         .HasMaxLength(1024)
@@ -1968,6 +2892,9 @@ namespace Bigarr.Api.Infrastructure.Persistence.Migrations
                     b.Property<int?>("TmdbId")
                         .HasColumnType("INTEGER");
 
+                    b.Property<int?>("TvdbId")
+                        .HasColumnType("INTEGER");
+
                     b.Property<string>("UnmatchedReason")
                         .HasMaxLength(512)
                         .HasColumnType("TEXT");
@@ -1988,6 +2915,178 @@ namespace Bigarr.Api.Infrastructure.Persistence.Migrations
                         .IsUnique();
 
                     b.ToTable("ReleaseSightings", (string)null);
+                });
+
+            modelBuilder.Entity("Bigarr.Domain.Shadow.SeriesShadowPick", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int>("CustomFormatScore")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("CustomFormats")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<bool>("FullSeason")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int>("IndexerFlags")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int?>("IndexerId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("IndexerName")
+                        .HasMaxLength(128)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("InfoHash")
+                        .HasMaxLength(64)
+                        .HasColumnType("TEXT");
+
+                    b.Property<bool>("IsRepack")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("Languages")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime>("LastPickedAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<int?>("Numbering")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<DateTime>("PickedAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("Picks")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<DateTimeOffset?>("PublishDate")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Quality")
+                        .HasMaxLength(64)
+                        .HasColumnType("TEXT");
+
+                    b.Property<int?>("QualityId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("ReleaseGroup")
+                        .HasMaxLength(255)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("ReleaseGuid")
+                        .IsRequired()
+                        .HasMaxLength(1024)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("ReleaseTitle")
+                        .IsRequired()
+                        .HasMaxLength(1024)
+                        .HasColumnType("TEXT");
+
+                    b.Property<int?>("RevisionReal")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int?>("RevisionVersion")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("SeasonGroup")
+                        .HasColumnType("TEXT");
+
+                    b.Property<bool>("SeasonGroupRealigned")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int?>("Seeders")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int?>("SeriesId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("SeriesTitle")
+                        .IsRequired()
+                        .HasMaxLength(512)
+                        .HasColumnType("TEXT");
+
+                    b.Property<long>("Size")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("SonarrView")
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime?>("SonarrViewAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Trigger")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("TEXT");
+
+                    b.Property<int?>("TvdbId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int?>("VersionId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("VersionName")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("IndexerId");
+
+                    b.HasIndex("PickedAt");
+
+                    b.HasIndex("SeriesId");
+
+                    b.HasIndex("TvdbId", "VersionName");
+
+                    b.HasIndex("VersionId", "ReleaseGuid")
+                        .IsUnique();
+
+                    b.ToTable("SeriesShadowPicks", (string)null);
+                });
+
+            modelBuilder.Entity("Bigarr.Domain.Shadow.SeriesShadowPickEpisode", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int?>("AbsoluteEpisodeNumber")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int?>("EpisodeId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int>("EpisodeNumber")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int>("PickId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int>("SeasonNumber")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int?>("TargetId")
+                        .HasColumnType("INTEGER");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("EpisodeId");
+
+                    b.HasIndex("PickId");
+
+                    b.HasIndex("TargetId");
+
+                    b.ToTable("SeriesShadowPickEpisodes", (string)null);
                 });
 
             modelBuilder.Entity("Bigarr.Domain.Shadow.ShadowPick", b =>
@@ -2109,6 +3208,173 @@ namespace Bigarr.Api.Infrastructure.Persistence.Migrations
                     b.ToTable("ShadowPicks", (string)null);
                 });
 
+            modelBuilder.Entity("Bigarr.Domain.Shadow.SonarrGrab", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("BigarrVerdict")
+                        .HasColumnType("TEXT");
+
+                    b.Property<int?>("CustomFormatScore")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("CustomFormats")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("DownloadClient")
+                        .HasMaxLength(128)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("DownloadId")
+                        .HasMaxLength(128)
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("FollowedSonarrId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<bool>("FullSeason")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<DateTime>("GrabbedAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("IndexerName")
+                        .HasMaxLength(128)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("InfoHash")
+                        .HasMaxLength(64)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Languages")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime?>("PublishedAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Quality")
+                        .HasMaxLength(64)
+                        .HasColumnType("TEXT");
+
+                    b.Property<int?>("QualityId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("ReleaseGroup")
+                        .HasMaxLength(255)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("ReleaseGuid")
+                        .HasMaxLength(1024)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("ReleaseSource")
+                        .HasMaxLength(32)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("ReleaseTitle")
+                        .IsRequired()
+                        .HasMaxLength(1024)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("ReleaseType")
+                        .HasMaxLength(32)
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime?>("ResolvedAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<int?>("RevisionVersion")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int?>("SeriesId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("SeriesTitle")
+                        .IsRequired()
+                        .HasMaxLength(512)
+                        .HasColumnType("TEXT");
+
+                    b.Property<long>("Size")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int>("SonarrHistoryId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int>("SonarrSeriesId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int>("State")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int>("TvdbId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int?>("VersionId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("VersionName")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("DownloadId");
+
+                    b.HasIndex("GrabbedAt");
+
+                    b.HasIndex("SeriesId");
+
+                    b.HasIndex("VersionId");
+
+                    b.HasIndex("FollowedSonarrId", "SonarrHistoryId")
+                        .IsUnique();
+
+                    b.HasIndex("TvdbId", "VersionName");
+
+                    b.ToTable("SonarrGrabs", (string)null);
+                });
+
+            modelBuilder.Entity("Bigarr.Domain.Shadow.SonarrGrabEpisode", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int?>("AbsoluteEpisodeNumber")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int?>("EpisodeId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int>("EpisodeNumber")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int>("GrabId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int>("SeasonNumber")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int>("SonarrEpisodeId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int>("SonarrHistoryId")
+                        .HasColumnType("INTEGER");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("EpisodeId");
+
+                    b.HasIndex("GrabId");
+
+                    b.ToTable("SonarrGrabEpisodes", (string)null);
+                });
+
             modelBuilder.Entity("Bigarr.Domain.Tags.Tag", b =>
                 {
                     b.Property<int>("Id")
@@ -2143,12 +3409,56 @@ namespace Bigarr.Api.Infrastructure.Persistence.Migrations
                     b.Property<DateTime?>("AirDateUtc")
                         .HasColumnType("TEXT");
 
+                    b.Property<int?>("AirsAfterSeason")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int?>("AirsBeforeEpisode")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int?>("AirsBeforeSeason")
+                        .HasColumnType("INTEGER");
+
                     b.Property<int>("EpisodeNumber")
                         .HasColumnType("INTEGER");
 
                     b.Property<string>("ImageUrl")
                         .HasMaxLength(1024)
                         .HasColumnType("TEXT");
+
+                    b.Property<bool>("IsMovie")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<DateTime?>("MovieCheckedAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime?>("MovieDismissedAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("MovieImdbId")
+                        .HasMaxLength(20)
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("MovieMatch")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("MovieTitle")
+                        .HasMaxLength(500)
+                        .HasColumnType("TEXT");
+
+                    b.Property<int?>("MovieTmdbId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int?>("MovieYear")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int?>("OrderAbsoluteNumber")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int?>("OrderEpisodeNumber")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int?>("OrderSeasonNumber")
+                        .HasColumnType("INTEGER");
 
                     b.Property<string>("Overview")
                         .HasColumnType("TEXT");
@@ -2202,11 +3512,55 @@ namespace Bigarr.Api.Infrastructure.Persistence.Migrations
 
                     b.HasIndex("SeriesId", "AirDate");
 
+                    b.HasIndex("SeriesId", "OrderSeasonNumber", "OrderEpisodeNumber");
+
                     b.HasIndex("SeriesId", "SceneSeasonNumber", "SceneEpisodeNumber");
 
                     b.HasIndex("SeriesId", "SeasonNumber", "EpisodeNumber");
 
                     b.ToTable("Episodes", (string)null);
+                });
+
+            modelBuilder.Entity("Bigarr.Domain.Tv.EpisodeExtraFile", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER");
+
+                    b.Property<DateTime>("DateAdded")
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("EpisodeFileId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("Extension")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("TEXT");
+
+                    b.Property<bool>("Forced")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<bool>("HearingImpaired")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int>("Kind")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("Language")
+                        .HasMaxLength(8)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("RelativePath")
+                        .IsRequired()
+                        .HasMaxLength(1024)
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("EpisodeFileId");
+
+                    b.ToTable("EpisodeExtraFiles", (string)null);
                 });
 
             modelBuilder.Entity("Bigarr.Domain.Tv.EpisodeFile", b =>
@@ -2218,6 +3572,9 @@ namespace Bigarr.Api.Infrastructure.Persistence.Migrations
                     b.Property<DateTime>("DateAdded")
                         .HasColumnType("TEXT");
 
+                    b.Property<int?>("GrabId")
+                        .HasColumnType("INTEGER");
+
                     b.Property<int>("IndexerFlags")
                         .HasColumnType("INTEGER");
 
@@ -2225,7 +3582,20 @@ namespace Bigarr.Api.Infrastructure.Persistence.Migrations
                         .IsRequired()
                         .HasColumnType("TEXT");
 
+                    b.Property<string>("LinkedFromPath")
+                        .HasMaxLength(2048)
+                        .HasColumnType("TEXT");
+
+                    b.Property<int?>("LinkedMediaFileId")
+                        .HasColumnType("INTEGER");
+
                     b.Property<string>("MediaInfo")
+                        .HasColumnType("TEXT");
+
+                    b.Property<bool>("MediaInfoFromArr")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<DateTime?>("MediaInfoTriedAt")
                         .HasColumnType("TEXT");
 
                     b.Property<string>("OriginalReleaseTitle")
@@ -2247,6 +3617,9 @@ namespace Bigarr.Api.Infrastructure.Persistence.Migrations
                     b.Property<int>("SeasonNumber")
                         .HasColumnType("INTEGER");
 
+                    b.Property<int?>("SeriesMovieLinkId")
+                        .HasColumnType("INTEGER");
+
                     b.Property<long>("Size")
                         .HasColumnType("INTEGER");
 
@@ -2257,10 +3630,120 @@ namespace Bigarr.Api.Infrastructure.Persistence.Migrations
 
                     b.HasIndex("QualityId");
 
+                    b.HasIndex("SeriesMovieLinkId");
+
                     b.HasIndex("VersionId", "RelativePath")
                         .IsUnique();
 
                     b.ToTable("EpisodeFiles", (string)null);
+                });
+
+            modelBuilder.Entity("Bigarr.Domain.Tv.HeldRelease", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int>("CustomFormatScore")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<DateTime?>("DismissedAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("DownloadUrl")
+                        .HasMaxLength(4000)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("EpisodeIds")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Episodes")
+                        .IsRequired()
+                        .HasMaxLength(255)
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("Flags")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("Guid")
+                        .IsRequired()
+                        .HasMaxLength(2000)
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime>("HeldAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<int?>("IndexerId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("IndexerName")
+                        .HasMaxLength(255)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("InfoHash")
+                        .HasMaxLength(64)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("InfoUrl")
+                        .HasMaxLength(4000)
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime>("LastSeenAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("MagnetUrl")
+                        .HasMaxLength(4000)
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("Numbering")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int>("Protocol")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<DateTimeOffset?>("PublishDate")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Quality")
+                        .HasMaxLength(64)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Reason")
+                        .IsRequired()
+                        .HasMaxLength(1000)
+                        .HasColumnType("TEXT");
+
+                    b.Property<int?>("Seeders")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int>("SeriesId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<long>("Size")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("Source")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Title")
+                        .IsRequired()
+                        .HasMaxLength(1000)
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("VersionId")
+                        .HasColumnType("INTEGER");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("SeriesId");
+
+                    b.HasIndex("VersionId", "Guid")
+                        .IsUnique();
+
+                    b.ToTable("HeldReleases", (string)null);
                 });
 
             modelBuilder.Entity("Bigarr.Domain.Tv.SceneName", b =>
@@ -2345,6 +3828,17 @@ namespace Bigarr.Api.Infrastructure.Persistence.Migrations
                     b.Property<int>("DefaultRootFolderId")
                         .HasColumnType("INTEGER");
 
+                    b.Property<string>("EpisodeGroupId")
+                        .HasMaxLength(64)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("EpisodeGroupName")
+                        .HasMaxLength(255)
+                        .HasColumnType("TEXT");
+
+                    b.Property<int?>("EpisodeGroupType")
+                        .HasColumnType("INTEGER");
+
                     b.Property<DateOnly?>("FirstAired")
                         .HasColumnType("TEXT");
 
@@ -2370,6 +3864,14 @@ namespace Bigarr.Api.Infrastructure.Persistence.Migrations
                         .HasMaxLength(255)
                         .HasColumnType("TEXT");
 
+                    b.Property<string>("NetworkCountry")
+                        .HasMaxLength(8)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("OrderOnlyEpisodes")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
                     b.Property<int>("Ordering")
                         .HasColumnType("INTEGER");
 
@@ -2386,6 +3888,9 @@ namespace Bigarr.Api.Infrastructure.Persistence.Migrations
                         .HasColumnType("TEXT");
 
                     b.Property<string>("Overview")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("RefreshRefusedDetail")
                         .HasColumnType("TEXT");
 
                     b.Property<int?>("Runtime")
@@ -2437,6 +3942,128 @@ namespace Bigarr.Api.Infrastructure.Persistence.Migrations
                         .HasFilter("\"TvdbId\" IS NOT NULL");
 
                     b.ToTable("Series", (string)null);
+                });
+
+            modelBuilder.Entity("Bigarr.Domain.Tv.SeriesExclusion", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Title")
+                        .IsRequired()
+                        .HasMaxLength(512)
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("TvdbId")
+                        .HasColumnType("INTEGER");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("TvdbId")
+                        .IsUnique();
+
+                    b.ToTable("SeriesExclusions", (string)null);
+                });
+
+            modelBuilder.Entity("Bigarr.Domain.Tv.SeriesMovieLink", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int?>("AfterSeason")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<bool>("AutoAdded")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int?>("BeforeSeason")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("EpisodeId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<bool>("KeepSpecialFile")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("LinkError")
+                        .HasMaxLength(1000)
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime?>("LinkErrorAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("MovieId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int>("PlacementSource")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int>("SeriesId")
+                        .HasColumnType("INTEGER");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("EpisodeId")
+                        .IsUnique();
+
+                    b.HasIndex("MovieId");
+
+                    b.HasIndex("SeriesId");
+
+                    b.ToTable("SeriesMovieLinks", (string)null);
+                });
+
+            modelBuilder.Entity("Bigarr.Domain.Tv.SeriesOrderChange", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER");
+
+                    b.Property<DateTime>("AppliedAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("From")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Moves")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("PreviousNumbers")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("PreviousOrderOnly")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("SeriesId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("To")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime?>("UndoneAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("UnmatchedFiles")
+                        .HasColumnType("INTEGER");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("SeriesId", "AppliedAt");
+
+                    b.ToTable("SeriesOrderChanges", (string)null);
                 });
 
             modelBuilder.Entity("Bigarr.Domain.Tv.SeriesTag", b =>
@@ -2494,6 +4121,9 @@ namespace Bigarr.Api.Infrastructure.Persistence.Migrations
                     b.Property<int>("RootFolderId")
                         .HasColumnType("INTEGER");
 
+                    b.Property<DateTime?>("SearchedOnAddAt")
+                        .HasColumnType("TEXT");
+
                     b.Property<bool>("SeasonFolder")
                         .HasColumnType("INTEGER");
 
@@ -2516,6 +4146,25 @@ namespace Bigarr.Api.Infrastructure.Persistence.Migrations
                     b.ToTable("SeriesVersions", (string)null);
                 });
 
+            modelBuilder.Entity("Bigarr.Domain.Tv.SeriesVersionOrderSeason", b =>
+                {
+                    b.Property<int>("VersionId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int>("SeasonNumber")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<bool>("KeepReleaseGroups")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("PinnedReleaseGroup")
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("VersionId", "SeasonNumber");
+
+                    b.ToTable("SeriesVersionOrderSeasons", (string)null);
+                });
+
             modelBuilder.Entity("Bigarr.Domain.Tv.SeriesVersionSeason", b =>
                 {
                     b.Property<int>("VersionId")
@@ -2524,8 +4173,14 @@ namespace Bigarr.Api.Infrastructure.Persistence.Migrations
                     b.Property<int>("SeasonId")
                         .HasColumnType("INTEGER");
 
+                    b.Property<bool>("KeepReleaseGroups")
+                        .HasColumnType("INTEGER");
+
                     b.Property<bool>("Monitored")
                         .HasColumnType("INTEGER");
+
+                    b.Property<string>("PinnedReleaseGroup")
+                        .HasColumnType("TEXT");
 
                     b.HasKey("VersionId", "SeasonId");
 
@@ -2627,6 +4282,9 @@ namespace Bigarr.Api.Infrastructure.Persistence.Migrations
                     b.Property<int>("RootFolderId")
                         .HasColumnType("INTEGER");
 
+                    b.Property<DateTime?>("SearchedOnAddAt")
+                        .HasColumnType("TEXT");
+
                     b.HasIndex("QualityProfileId");
 
                     b.HasIndex("RootFolderId");
@@ -2723,6 +4381,17 @@ namespace Bigarr.Api.Infrastructure.Persistence.Migrations
                     b.Navigation("User");
                 });
 
+            modelBuilder.Entity("Bigarr.Domain.Auth.ExternalLogin", b =>
+                {
+                    b.HasOne("Bigarr.Domain.Auth.User", "User")
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("User");
+                });
+
             modelBuilder.Entity("Bigarr.Domain.History.HistoryEvent", b =>
                 {
                     b.HasOne("Bigarr.Domain.Indexers.Indexer", null)
@@ -2738,6 +4407,11 @@ namespace Bigarr.Api.Infrastructure.Persistence.Migrations
                     b.HasOne("Bigarr.Domain.Movies.Movie", "Movie")
                         .WithMany()
                         .HasForeignKey("MovieId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
+                    b.HasOne("Bigarr.Domain.Tv.Series", null)
+                        .WithMany()
+                        .HasForeignKey("SeriesId")
                         .OnDelete(DeleteBehavior.SetNull);
 
                     b.HasOne("Bigarr.Domain.Acquisition.AcquisitionTarget", "Target")
@@ -2769,6 +4443,42 @@ namespace Bigarr.Api.Infrastructure.Persistence.Migrations
                     b.Navigation("Indexer");
 
                     b.Navigation("Tag");
+                });
+
+            modelBuilder.Entity("Bigarr.Domain.Issues.Issue", b =>
+                {
+                    b.HasOne("Bigarr.Domain.Auth.User", "ReportedBy")
+                        .WithMany()
+                        .HasForeignKey("ReportedById")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("Bigarr.Domain.Auth.User", "ResolvedBy")
+                        .WithMany()
+                        .HasForeignKey("ResolvedById")
+                        .OnDelete(DeleteBehavior.SetNull);
+
+                    b.Navigation("ReportedBy");
+
+                    b.Navigation("ResolvedBy");
+                });
+
+            modelBuilder.Entity("Bigarr.Domain.Issues.IssueComment", b =>
+                {
+                    b.HasOne("Bigarr.Domain.Auth.User", "Author")
+                        .WithMany()
+                        .HasForeignKey("AuthorId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
+                    b.HasOne("Bigarr.Domain.Issues.Issue", "Issue")
+                        .WithMany("Comments")
+                        .HasForeignKey("IssueId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Author");
+
+                    b.Navigation("Issue");
                 });
 
             modelBuilder.Entity("Bigarr.Domain.Library.UnmappedFolder", b =>
@@ -2929,6 +4639,11 @@ namespace Bigarr.Api.Infrastructure.Persistence.Migrations
 
             modelBuilder.Entity("Bigarr.Domain.Playback.MediaServerItem", b =>
                 {
+                    b.HasOne("Bigarr.Domain.Movies.MovieVersion", "LinkedVersion")
+                        .WithMany()
+                        .HasForeignKey("LinkedVersionId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
                     b.HasOne("Bigarr.Domain.MediaServers.MediaServer", "MediaServer")
                         .WithMany()
                         .HasForeignKey("MediaServerId")
@@ -2939,6 +4654,8 @@ namespace Bigarr.Api.Infrastructure.Persistence.Migrations
                         .WithMany()
                         .HasForeignKey("MovieId")
                         .OnDelete(DeleteBehavior.SetNull);
+
+                    b.Navigation("LinkedVersion");
 
                     b.Navigation("MediaServer");
 
@@ -3053,6 +4770,24 @@ namespace Bigarr.Api.Infrastructure.Persistence.Migrations
                     b.Navigation("QualityProfile");
                 });
 
+            modelBuilder.Entity("Bigarr.Domain.Requests.MediaRequest", b =>
+                {
+                    b.HasOne("Bigarr.Domain.Auth.User", "DecidedBy")
+                        .WithMany()
+                        .HasForeignKey("DecidedById")
+                        .OnDelete(DeleteBehavior.SetNull);
+
+                    b.HasOne("Bigarr.Domain.Auth.User", "RequestedBy")
+                        .WithMany()
+                        .HasForeignKey("RequestedById")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("DecidedBy");
+
+                    b.Navigation("RequestedBy");
+                });
+
             modelBuilder.Entity("Bigarr.Domain.Shadow.RadarrGrab", b =>
                 {
                     b.HasOne("Bigarr.Domain.Shadow.FollowedRadarr", "FollowedRadarr")
@@ -3072,6 +4807,47 @@ namespace Bigarr.Api.Infrastructure.Persistence.Migrations
                         .OnDelete(DeleteBehavior.SetNull);
 
                     b.Navigation("FollowedRadarr");
+                });
+
+            modelBuilder.Entity("Bigarr.Domain.Shadow.SeriesShadowPick", b =>
+                {
+                    b.HasOne("Bigarr.Domain.Indexers.Indexer", null)
+                        .WithMany()
+                        .HasForeignKey("IndexerId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
+                    b.HasOne("Bigarr.Domain.Tv.Series", null)
+                        .WithMany()
+                        .HasForeignKey("SeriesId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
+                    b.HasOne("Bigarr.Domain.Tv.SeriesVersion", "Version")
+                        .WithMany()
+                        .HasForeignKey("VersionId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
+                    b.Navigation("Version");
+                });
+
+            modelBuilder.Entity("Bigarr.Domain.Shadow.SeriesShadowPickEpisode", b =>
+                {
+                    b.HasOne("Bigarr.Domain.Tv.Episode", null)
+                        .WithMany()
+                        .HasForeignKey("EpisodeId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
+                    b.HasOne("Bigarr.Domain.Shadow.SeriesShadowPick", "Pick")
+                        .WithMany("Episodes")
+                        .HasForeignKey("PickId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("Bigarr.Domain.Acquisition.AcquisitionTarget", null)
+                        .WithMany()
+                        .HasForeignKey("TargetId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
+                    b.Navigation("Pick");
                 });
 
             modelBuilder.Entity("Bigarr.Domain.Shadow.ShadowPick", b =>
@@ -3094,6 +4870,43 @@ namespace Bigarr.Api.Infrastructure.Persistence.Migrations
                     b.Navigation("Version");
                 });
 
+            modelBuilder.Entity("Bigarr.Domain.Shadow.SonarrGrab", b =>
+                {
+                    b.HasOne("Bigarr.Domain.Shadow.FollowedSonarr", "FollowedSonarr")
+                        .WithMany()
+                        .HasForeignKey("FollowedSonarrId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("Bigarr.Domain.Tv.Series", null)
+                        .WithMany()
+                        .HasForeignKey("SeriesId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
+                    b.HasOne("Bigarr.Domain.Tv.SeriesVersion", null)
+                        .WithMany()
+                        .HasForeignKey("VersionId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
+                    b.Navigation("FollowedSonarr");
+                });
+
+            modelBuilder.Entity("Bigarr.Domain.Shadow.SonarrGrabEpisode", b =>
+                {
+                    b.HasOne("Bigarr.Domain.Tv.Episode", null)
+                        .WithMany()
+                        .HasForeignKey("EpisodeId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
+                    b.HasOne("Bigarr.Domain.Shadow.SonarrGrab", "Grab")
+                        .WithMany("Episodes")
+                        .HasForeignKey("GrabId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Grab");
+                });
+
             modelBuilder.Entity("Bigarr.Domain.Tv.Episode", b =>
                 {
                     b.HasOne("Bigarr.Domain.Tv.Season", "Season")
@@ -3113,6 +4926,17 @@ namespace Bigarr.Api.Infrastructure.Persistence.Migrations
                     b.Navigation("Series");
                 });
 
+            modelBuilder.Entity("Bigarr.Domain.Tv.EpisodeExtraFile", b =>
+                {
+                    b.HasOne("Bigarr.Domain.Tv.EpisodeFile", "EpisodeFile")
+                        .WithMany("Extras")
+                        .HasForeignKey("EpisodeFileId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("EpisodeFile");
+                });
+
             modelBuilder.Entity("Bigarr.Domain.Tv.EpisodeFile", b =>
                 {
                     b.HasOne("Bigarr.Domain.Quality.QualityDefinition", "Quality")
@@ -3120,6 +4944,11 @@ namespace Bigarr.Api.Infrastructure.Persistence.Migrations
                         .HasForeignKey("QualityId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
+
+                    b.HasOne("Bigarr.Domain.Tv.SeriesMovieLink", "SeriesMovieLink")
+                        .WithMany()
+                        .HasForeignKey("SeriesMovieLinkId")
+                        .OnDelete(DeleteBehavior.SetNull);
 
                     b.HasOne("Bigarr.Domain.Tv.SeriesVersion", "Version")
                         .WithMany("Files")
@@ -3157,6 +4986,19 @@ namespace Bigarr.Api.Infrastructure.Persistence.Migrations
                     b.Navigation("Revision")
                         .IsRequired();
 
+                    b.Navigation("SeriesMovieLink");
+
+                    b.Navigation("Version");
+                });
+
+            modelBuilder.Entity("Bigarr.Domain.Tv.HeldRelease", b =>
+                {
+                    b.HasOne("Bigarr.Domain.Tv.SeriesVersion", "Version")
+                        .WithMany()
+                        .HasForeignKey("VersionId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
                     b.Navigation("Version");
                 });
 
@@ -3180,6 +5022,44 @@ namespace Bigarr.Api.Infrastructure.Persistence.Migrations
                         .IsRequired();
 
                     b.Navigation("DefaultRootFolder");
+                });
+
+            modelBuilder.Entity("Bigarr.Domain.Tv.SeriesMovieLink", b =>
+                {
+                    b.HasOne("Bigarr.Domain.Tv.Episode", "Episode")
+                        .WithOne("MovieLink")
+                        .HasForeignKey("Bigarr.Domain.Tv.SeriesMovieLink", "EpisodeId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("Bigarr.Domain.Movies.Movie", "Movie")
+                        .WithMany()
+                        .HasForeignKey("MovieId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("Bigarr.Domain.Tv.Series", "Series")
+                        .WithMany()
+                        .HasForeignKey("SeriesId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Episode");
+
+                    b.Navigation("Movie");
+
+                    b.Navigation("Series");
+                });
+
+            modelBuilder.Entity("Bigarr.Domain.Tv.SeriesOrderChange", b =>
+                {
+                    b.HasOne("Bigarr.Domain.Tv.Series", "Series")
+                        .WithMany()
+                        .HasForeignKey("SeriesId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Series");
                 });
 
             modelBuilder.Entity("Bigarr.Domain.Tv.SeriesTag", b =>
@@ -3226,6 +5106,17 @@ namespace Bigarr.Api.Infrastructure.Persistence.Migrations
                     b.Navigation("RootFolder");
 
                     b.Navigation("Series");
+                });
+
+            modelBuilder.Entity("Bigarr.Domain.Tv.SeriesVersionOrderSeason", b =>
+                {
+                    b.HasOne("Bigarr.Domain.Tv.SeriesVersion", "Version")
+                        .WithMany("OrderSeasons")
+                        .HasForeignKey("VersionId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Version");
                 });
 
             modelBuilder.Entity("Bigarr.Domain.Tv.SeriesVersionSeason", b =>
@@ -3365,6 +5256,11 @@ namespace Bigarr.Api.Infrastructure.Persistence.Migrations
                     b.Navigation("ApiKeys");
                 });
 
+            modelBuilder.Entity("Bigarr.Domain.Issues.Issue", b =>
+                {
+                    b.Navigation("Comments");
+                });
+
             modelBuilder.Entity("Bigarr.Domain.Movies.MediaFile", b =>
                 {
                     b.Navigation("Extras");
@@ -3390,14 +5286,28 @@ namespace Bigarr.Api.Infrastructure.Persistence.Migrations
                     b.Navigation("FormatScores");
                 });
 
+            modelBuilder.Entity("Bigarr.Domain.Shadow.SeriesShadowPick", b =>
+                {
+                    b.Navigation("Episodes");
+                });
+
+            modelBuilder.Entity("Bigarr.Domain.Shadow.SonarrGrab", b =>
+                {
+                    b.Navigation("Episodes");
+                });
+
             modelBuilder.Entity("Bigarr.Domain.Tv.Episode", b =>
                 {
+                    b.Navigation("MovieLink");
+
                     b.Navigation("Targets");
                 });
 
             modelBuilder.Entity("Bigarr.Domain.Tv.EpisodeFile", b =>
                 {
                     b.Navigation("Episodes");
+
+                    b.Navigation("Extras");
                 });
 
             modelBuilder.Entity("Bigarr.Domain.Tv.Series", b =>
@@ -3414,6 +5324,8 @@ namespace Bigarr.Api.Infrastructure.Persistence.Migrations
                     b.Navigation("Episodes");
 
                     b.Navigation("Files");
+
+                    b.Navigation("OrderSeasons");
 
                     b.Navigation("Seasons");
                 });

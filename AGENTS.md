@@ -60,6 +60,8 @@ Ask yourself each question before you open a pull request.
 - New text in the UI? Add a key in `web/src/i18n/en.json`. Never put a literal string in a component.
 - A new endpoint that does not require the admin role? Say why in the pull request. An endpoint with no policy
   requires the admin; the policies are in `src/Bigarr.Api/Infrastructure/Auth/BigarrClaims.cs`.
+- The migrations start at `20261203090807_Baseline`, which replaced the 61 before it and carries the id of the last
+  one (`SchemaBaseline`). Do not rename that id: databases that already ran the old chain skip the baseline by it.
 - A schema change? One migration per pull request. If `main` gained a migration meanwhile, delete yours and
   regenerate it after the rebase: two migrations conflict on the model snapshot.
 

@@ -129,6 +129,13 @@ public sealed partial class BackupService(BigarrDbContext db, IOptions<BigarrOpt
                     return Failure.Invalid("Not a Bigarr backup", "The database entry is not an SQLite file.");
                 }
             }
+
+            // Staged, it would stop every start from then on: the migrations that brought it forward are gone.
+            if (SchemaBaseline.Predates(staged))
+            {
+                TryDelete(staged);
+                return Failure.Invalid("Backup too old", SchemaBaseline.TooOldMessage("This backup"));
+            }
         }
         catch (InvalidDataException ex)
         {
