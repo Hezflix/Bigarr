@@ -5,7 +5,7 @@ import { useTranslation } from 'react-i18next'
 import { type NavItem, useNavSections } from '@/components/nav'
 import { CommandDialog, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from '@/components/ui/command'
 import type { PaletteAction, PaletteContextActions, PaletteParamOption } from './actions'
-import { AddGroup, ContentGroups, firstResult, useContentSearch } from './ContentGroups'
+import { AddGroup, ContentGroups, firstRelated, firstResult, RelatedGroup, useContentSearch, useRelatedSearch } from './ContentGroups'
 import { paletteFilter } from './filter'
 import { Kbd } from './Kbd'
 import { preferredKind, type RecentItem, recentKey, useRecent } from './recent'
@@ -47,6 +47,8 @@ export function CommandPalette({ open, onOpenChange, contextual }: Props) {
   // The library search is only for the list itself: the question and a parameter's values reuse the input for other text.
   // A film and a series that match equally well: the kind of the page on screen, or of the last one opened, goes first.
   const content = useContentSearch(confirming || param ? '' : query, preferredKind(pathname, recent))
+  // Films found by what they are about ("a thief who steals secrets through dreams"), when search by description is on.
+  const related = useRelatedSearch(confirming || param ? '' : query)
 
   // What a library hit competes with for the first place: the pages and actions that match the term.
   const rivals = [...pageActions, ...globalActions]
@@ -70,6 +72,13 @@ export function CommandPalette({ open, onOpenChange, contextual }: Props) {
     // Only when new rows arrive, through the ref: running it again at every render would undo the arrow keys.
     setSelected(rival && rival.score > first.score ? rival.value : first.value)
   }, [fresh, debounced])
+
+  // Rows found by description arrive last, once cmdk has selected "Add" for want of anything else: Enter must open the
+  // film found, not Discover. Only then: a page, an action or a title that matched stays selected.
+  const relatedFirst = firstRelated(related, content)
+  useEffect(() => {
+    if (relatedFirst) setSelected((current) => (current === '' || current.startsWith('add:') ? relatedFirst : current))
+  }, [relatedFirst])
 
   // The values of the parameter on screen: the action's, or those of the season drilled into.
   const paramOptions = useMemo(() => param?.action.param.options() ?? [], [param])
@@ -257,6 +266,8 @@ export function CommandPalette({ open, onOpenChange, contextual }: Props) {
             ))}
 
             {rivalFirst && <ContentGroups search={content} onSelect={go} />}
+
+            <RelatedGroup related={related} content={content} onSelect={go} />
 
             <AddGroup query={query} onSelect={go} />
           </CommandList>

@@ -528,6 +528,28 @@ export const library = {
     if (prefer) params.set('prefer', prefer)
     return api<LibrarySearch>(`/api/v1/library/search?${params}`)
   },
+  /**
+   * Films and series whose overview matches a description ("a thief who steals secrets through dreams"): search by
+   * description. Empty when it is off, for fewer than three words, and when nothing stands out from the library.
+   */
+  related: (term: string, { limit = 5, kind }: { limit?: number; kind?: LibraryKind } = {}) => {
+    const params = new URLSearchParams({ term, limit: String(limit) })
+    if (kind) params.set('kind', kind)
+    return api<LibrarySearch>(`/api/v1/library/search/related?${params}`)
+  },
+}
+
+/** Search by description: off, downloading its model, reading the library, ready, or failed (with why). */
+export type SemanticStatus = Schemas['SemanticStatus']
+
+export type SemanticState = SemanticStatus['state']
+
+export const semanticSearch = {
+  status: () => api<SemanticStatus>('/api/v1/library/semantic'),
+  /** Downloads the model (about 120 MB) and reads the library; the status follows the progress. */
+  enable: () => post<SemanticStatus>('/api/v1/library/semantic'),
+  /** Stops what runs and deletes the model and the index. */
+  disable: () => api<SemanticStatus>('/api/v1/library/semantic', { method: 'DELETE' }),
 }
 
 // ---- filesystem ------------------------------------------------------------

@@ -32,6 +32,11 @@ FROM mcr.microsoft.com/dotnet/aspnet:10.0-alpine AS final
 # Full ICU: international titles, culture-aware sorting and string normalization. ffmpeg brings ffprobe, which reads
 # codecs, channels, HDR and languages from imported files.
 RUN apk add --no-cache icu-libs icu-data-full tzdata ffmpeg
+# ONNX Runtime for search by description, built for musl by Alpine: the NuGet package only ships glibc builds. Its
+# version must not be older than the bindings' (Microsoft.ML.OnnxRuntime.Managed in Bigarr.Api.csproj). .NET looks for
+# the unversioned name, which only the -dev package would bring.
+RUN apk add --no-cache onnxruntime \
+ && ln -s libonnxruntime.so.1 /usr/lib/libonnxruntime.so
 WORKDIR /app
 ENV ASPNETCORE_URLS=http://+:7979 \
     Bigarr__ConfigDirectory=/config \

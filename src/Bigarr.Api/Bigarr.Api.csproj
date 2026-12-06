@@ -28,6 +28,18 @@
     </PackageReference>
     <PackageReference Include="Microsoft.EntityFrameworkCore.Sqlite" Version="10.0.14" />
     <PackageReference Include="Microsoft.Extensions.Diagnostics.HealthChecks.EntityFrameworkCore" Version="10.0.14" />
+    <PackageReference Include="Microsoft.ML.Tokenizers" Version="3.0.0" />
+  </ItemGroup>
+
+  <!--
+    Search by description runs ONNX Runtime. The bindings stay at the version of the container's native library
+    (Alpine's onnxruntime package, see the Dockerfile): the NuGet package ships glibc builds only, which cannot load on
+    musl, so a build for Alpine takes the bindings alone. Any other build (development, the tests) takes the native
+    library from NuGet too.
+  -->
+  <ItemGroup>
+    <PackageReference Include="Microsoft.ML.OnnxRuntime.Managed" Version="1.24.4" />
+    <PackageReference Include="Microsoft.ML.OnnxRuntime" Version="1.24.4" Condition="!$(RuntimeIdentifier.StartsWith('linux-musl'))" />
   </ItemGroup>
 
   <ItemGroup>

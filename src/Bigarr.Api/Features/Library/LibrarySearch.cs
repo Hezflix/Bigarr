@@ -89,7 +89,7 @@ public static class LibrarySearchEndpoints
             [.. found.Select(r => r with { PosterUrl = (r.Kind == LibraryItemKind.Movie ? moviePosters : seriesPosters).GetValueOrDefault(r.Id) })]));
     }
 
-    private static LibraryItemKind? ParseKind(string? kind) => kind?.ToLowerInvariant() switch
+    internal static LibraryItemKind? ParseKind(string? kind) => kind?.ToLowerInvariant() switch
     {
         "movie" => LibraryItemKind.Movie,
         "series" => LibraryItemKind.Series,
@@ -103,7 +103,7 @@ public static class LibrarySearchEndpoints
     private static List<string> OtherTitles(string? original, IEnumerable<AlternativeTitle> alternatives) =>
         [.. new[] { original }.Concat(alternatives.Select(a => a.Title)).OfType<string>().Where(t => !string.IsNullOrWhiteSpace(t)).Distinct(StringComparer.OrdinalIgnoreCase)];
 
-    private static string? Poster(List<MediaImage> images) => images.FirstOrDefault(i => i.Type == ImageType.Poster)?.RemoteUrl;
+    internal static string? Poster(List<MediaImage> images) => images.FirstOrDefault(i => i.Type == ImageType.Poster)?.RemoteUrl;
 }
 
 public sealed record LibraryTitleRow(LibraryItemKind Kind, int Id, string Title, int? Year, List<string> AlternativeTitles);

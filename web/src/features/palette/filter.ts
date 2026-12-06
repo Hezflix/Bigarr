@@ -1,7 +1,7 @@
 import { defaultFilter } from 'cmdk'
 
-/** Entries the server ranked (films, series, "Add"): they always pass and keep their order. */
-const isServerItem = (value: string) => value.startsWith('content:') || value.startsWith('add:')
+/** Entries the server ranked (films, series, those found by description, "Add"): they always pass and keep their order. */
+const isServerItem = (value: string) => value.startsWith('content:') || value.startsWith('related:') || value.startsWith('add:')
 
 /**
  * How well a film or series found in the library matches what was typed, as the palette ranks it against pages and
@@ -13,6 +13,8 @@ export type ContentTier = 'exact' | 'prefix' | 'words' | 'typo'
 
 // A page or action named exactly like the term beats a library hit that starts with it; both beat a loose hit.
 const contentScores: Record<ContentTier, number> = { exact: 1.6, prefix: 1.3, words: 1, typo: 0.3 }
+// Under the floor of anything matched as typed (0.01), over "Add".
+const relatedScore = 0.005
 const nameExact = 1.5
 const namePrefix = 1.2
 
@@ -20,10 +22,12 @@ export const contentScore = (tier: ContentTier) => contentScores[tier]
 
 /**
  * A library row ("content:kind:id:tier:index") ranks with the tier of the list's first row, a hair lower at each place, so
- * the group competes with pages and actions as its best hit does and keeps the server's order inside. "Add '…'" always
- * shows but ranks last, below any page or action that matched.
+ * the group competes with pages and actions as its best hit does and keeps the server's order inside. A film found by
+ * its description ("related:kind:id:index") ranks below anything that matched as typed, in the server's order. "Add
+ * '…'" always shows but ranks last.
  */
 function serverScore(value: string): number {
+  if (value.startsWith('related:')) return relatedScore - (Number(value.split(':')[3]) || 0) * 0.0001
   if (!value.startsWith('content:')) return 0.001
   const [, , , tier, index] = value.split(':')
   return contentScore((tier as ContentTier | undefined) ?? 'words') - (Number(index) || 0) * 0.001
@@ -59,7 +63,7 @@ function nameBoost(name: string | undefined, words: string[]): number {
 }
 
 /** Lower case, no accents, letters and digits only: "Média" and "/settings/media" both give words to match. */
-function paletteWords(text: string): string[] {
+export function paletteWords(text: string): string[] {
   return text
     .normalize('NFD')
     .replace(/\p{M}/gu, '')

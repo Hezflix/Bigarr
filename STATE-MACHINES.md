@@ -14,7 +14,7 @@ Line numbers are those of the commit that last touched the section; symbols are 
 - [Ground rules](#ground-rules)
 - [Acquisition](#acquisition): grab, queue poll, import queue, version status
 - [Events and notifications](#events-and-notifications): outbox, webhook delivery, media-server refresh, compat command
-- [Background runners](#background-runners): scheduled job, health, scans and imports, search queues
+- [Background runners](#background-runners): scheduled job, health, scans and imports, search queues, search by description
 - [Files on disk](#files-on-disk): file rows, transfer, series order, held releases, blocklist
 - [Playback](#playback): session, play, listener, backstop
 - [Shadow follow](#shadow-follow): followed grab, checkpoint, memory, pick view
@@ -272,6 +272,31 @@ answer within `TorznabClient.RequestTimeout` (60 s) is such a failure
 ([F46](#f46-an-indexer-that-never-answered-was-never-paused)). The search's deadline for one indexer
 (`IndexerQueries.PerIndexerTimeout`, 90 s) is longer and pauses nothing by itself: a cancellation from outside is not
 counted, since it cannot be told from the user leaving the page.
+
+### Search by description
+
+Explicit, in memory: `SemanticIndex` (`Off`, `Downloading`, `Indexing`, `Ready`, `Failed`), with the loaded model and
+one vector per film and series. Stored on disk only, in `config/semantic`: the model's files (on when they are there)
+and `index.bin`, a cache of the vectors. No database row. The work is queued in `SemanticIndex` and done by
+`SemanticIndexRunner`, one command at a time; every command carries the generation it was queued in.
+
+| From | To | Trigger | Guard |
+|---|---|---|---|
+| `Off` (model on disk) | `Indexing` | startup: model loaded, saved index read | |
+| `Off`, `Failed` | `Downloading` | `POST /api/v1/library/semantic` | any other state: no change, the same status is returned |
+| `Downloading` | `Indexing` | files downloaded, hashes right, model loaded | command still of the current generation |
+| `Indexing` | `Ready` | a pass caught up with the library | same |
+| `Downloading`, `Off` (startup load) | `Failed` | download, hash or runtime load failed | same |
+| any | `Off` | `DELETE /api/v1/library/semantic` | none: the generation moves on, its token is cancelled |
+| `Indexing`, `Ready` | same | a pass: film or series added or deleted (after `EventDelay`), the hourly `semanticIndex` task | events coalesce into one queued pass |
+
+Invariants: a file under its final name in `config/semantic` is whole (downloads go to `.part`, take their name once
+the hash is right); turning off cancels the running command, and the runner unloads the model (waiting for embeddings
+in progress) and deletes the folder before it reads the next command, so a re-enable queued behind it starts from
+nothing; a command of an older generation writes no state and no file; the index is replaced through a temporary file
+and is ignored when it does not read back under the loaded model. A film deleted between two passes is still in the
+index and is dropped from the results by the endpoint, which reads the rows. The model and the index are the app's own
+files: no disk-and-database ordering applies.
 
 ## Files on disk
 

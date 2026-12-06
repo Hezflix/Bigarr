@@ -48,6 +48,13 @@
       "allowedVersions": "<3.0.0"
     },
     {
+      "description": "ONNX Runtime's bindings stay at Alpine's native onnxruntime in the image (1.24 on Alpine 3.24): newer bindings call an API the library lacks (Dockerfile).",
+      "matchDatasources": ["nuget"],
+      "matchPackageNames": ["Microsoft.ML.OnnxRuntime", "Microsoft.ML.OnnxRuntime.Managed"],
+      "allowedVersions": "<1.25.0",
+      "groupName": "onnxruntime"
+    },
+    {
       "description": "The .NET SDK: global.json and the Dockerfile's SDK image move together (CI checks they agree).",
       "matchDatasources": ["dotnet-version"],
       "groupName": "dotnet sdk"

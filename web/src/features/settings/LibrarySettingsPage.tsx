@@ -17,6 +17,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { ManualImportDialog } from '@/features/import/ManualImportDialog'
 import { MapSeriesFolderDialog } from '@/features/series/MapSeriesFolderDialog'
 import { formatBytes } from '@/i18n'
+import { SemanticSearchSection } from './SemanticSearchSection'
 import { StorageBar, usagePerRootFolder } from './StorageBar'
 import { toastError } from '@/lib/toastError'
 import { EmptyRow, RemoveDialog, useRemoval } from '@/features/settings/crud'
@@ -166,6 +167,8 @@ export function LibrarySettingsPage() {
           </TableFrame>
         )}
       </section>
+
+      <SemanticSearchSection />
 
       {mapping && <MapSeriesFolderDialog folder={mapping} onClose={() => setMapping(null)} />}
       {importing && <ManualImportDialog path={importing.path} title={importing.relativePath} onClose={() => setImporting(null)} />}
