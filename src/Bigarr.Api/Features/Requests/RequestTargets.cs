@@ -10,9 +10,6 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Bigarr.Api.Features.Requests;
 
-/// <summary>The profile, root folder and version an approved request lands in.</summary>
-public sealed record RequestTarget(QualityProfile Profile, RootFolder RootFolder, string VersionName);
-
 /// <summary>
 /// Where an approved request goes when the approver leaves the profile and root folder: the defaults of Settings →
 /// Requests for its type and slot, else the first profile and root folder of the right kind (for the 4K slot, the first

@@ -77,18 +77,6 @@ public abstract class ImportRunner<TRequest, TProgress, TResponse>(
         }
     }
 
-    /// <summary>True while an import is queued or running.</summary>
-    public bool IsBusy
-    {
-        get
-        {
-            lock (Gate)
-            {
-                return IsActive(_current);
-            }
-        }
-    }
-
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
         await foreach (var progress in _queue.Reader.ReadAllAsync(stoppingToken))

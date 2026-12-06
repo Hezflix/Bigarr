@@ -111,8 +111,6 @@ public sealed class TmdbCrewMember
     public string? Name { get; set; }
 
     public string? Job { get; set; }
-
-    public string? Department { get; set; }
 }
 
 public sealed class TmdbVideos
@@ -200,10 +198,6 @@ public sealed class TmdbDiscoverTv
     public double? VoteAverage { get; set; }
 
     public List<int> EpisodeRunTime { get; set; } = [];
-
-    public int NumberOfSeasons { get; set; }
-
-    public int NumberOfEpisodes { get; set; }
 
     public List<TmdbGenre> Genres { get; set; } = [];
 

@@ -43,9 +43,6 @@ public sealed class DownloadClient
     /// <summary>Series grabs carry this one (Sonarr's <c>tv-sonarr</c>): the import knows a download of it is episodes.</summary>
     public string SeriesCategory { get; set; } = DefaultSeriesCategory;
 
-    /// <summary>The category a grab of this kind is sent with.</summary>
-    public string CategoryFor(bool series) => series ? SeriesCategory : Category;
-
     /// <summary>True when <paramref name="category"/> is the series one (and not also the film one).</summary>
     public bool IsSeriesCategory(string? category) =>
         category is not null && string.Equals(category, SeriesCategory, StringComparison.Ordinal) && !string.Equals(category, Category, StringComparison.Ordinal);
