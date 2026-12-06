@@ -129,6 +129,21 @@ describe('films and series in one list', () => {
   })
 })
 
+describe('films found by their description', () => {
+  const term = 'a thief who steals dreams'
+
+  test('they always show, in the server order, below anything matched as typed and above "Add"', () => {
+    const related = [0, 1, 2, 4].map((index) => paletteFilter(`related:movie:${index + 10}:${index}`, term))
+    expect(related.every((score) => score > 0)).toBe(true)
+    expect(related).toEqual([...related].sort((a, b) => b - a))
+    expect(new Set(related).size).toBe(related.length)
+
+    expect(related[0]).toBeLessThan(paletteFilter('content:movie:1:typo:24', term))
+    expect(related[0]).toBeLessThan(paletteFilter('action:rss', 'sync', ['RSS sync now']))
+    expect(related[3]).toBeGreaterThan(paletteFilter('add:discover', term))
+  })
+})
+
 describe('preferredKind (which kind wins a tie)', () => {
   const show = (id: number): RecentItem => ({ kind: 'series', id, title: `Series ${id}` })
 

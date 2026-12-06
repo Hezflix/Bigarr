@@ -5,7 +5,7 @@ import { type LibraryKind, library, type LibrarySearchResult } from '@/api/clien
 import { Poster } from '@/components/Poster'
 import { CommandGroup, CommandItem } from '@/components/ui/command'
 import { useDebounced } from '@/hooks/useDebounced'
-import { type ContentTier, contentScore, contentTier } from './filter'
+import { type ContentTier, contentScore, contentTier, paletteWords } from './filter'
 import type { PaletteTarget } from './target'
 
 /** The shortest term worth asking the server about: one letter matches half the library. */
@@ -85,6 +85,63 @@ export function ContentGroups({ search, onSelect }: { search: ContentSearch; onS
   )
 }
 
+/** Fewer words are a title, which the library search answers; the server asks for as many. */
+const minRelatedWords = 3
+
+/**
+ * Films and series found by what their overview says (search by description), a moment after typing stops. Nothing
+ * when the feature is off: the server answers an empty list.
+ */
+export function useRelatedSearch(query: string) {
+  const term = query.trim()
+  const debounced = useDebounced(term, 300)
+  const enabled = paletteWords(debounced).length >= minRelatedWords
+  const results = useQuery({
+    queryKey: ['libraryRelated', debounced],
+    queryFn: () => library.related(debounced),
+    enabled,
+    staleTime: 30_000,
+    placeholderData: keepPreviousData,
+  })
+  return { items: enabled && paletteWords(term).length >= minRelatedWords ? (results.data?.items ?? []) : [] }
+}
+
+type RelatedSearch = ReturnType<typeof useRelatedSearch>
+
+/** The rows found by description that the title search did not list already. */
+const relatedOnly = (related: RelatedSearch, content: ContentSearch) => {
+  const listed = new Set(content.items.map((item) => `${item.kind}:${item.id}`))
+  return related.items.filter((item) => !listed.has(`${item.kind}:${item.id}`))
+}
+
+const relatedValue = (item: LibrarySearchResult, index: number) => `related:${item.kind}:${item.id}:${index}`
+
+/** The value of the first row found by description, for the palette to select when nothing else matched. */
+export function firstRelated(related: RelatedSearch, content: ContentSearch): string | null {
+  const items = relatedOnly(related, content)
+  return items.length > 0 ? relatedValue(items[0], 0) : null
+}
+
+/** What search by description found and the title search did not, below everything matched as typed. */
+export function RelatedGroup({ related, content, onSelect }: { related: RelatedSearch; content: ContentSearch; onSelect: (target: PaletteTarget) => void }) {
+  const { t } = useTranslation()
+  const items = relatedOnly(related, content)
+  if (items.length === 0) return null
+  return (
+    <CommandGroup heading={t('palette.content.related')}>
+      {items.map((item, index) => (
+        <ContentItem
+          key={`${item.kind}:${item.id}`}
+          item={item}
+          value={relatedValue(item, index)}
+          onSelect={() => onSelect({ kind: item.kind, id: item.id })}
+          testId={`palette-related-${item.kind}-${item.id}`}
+        />
+      ))}
+    </CommandGroup>
+  )
+}
+
 /** "Add “…” from Discover": opens Discover's search on the query, where films and series are added. Rendered last. */
 export function AddGroup({ query, onSelect }: { query: string; onSelect: (target: PaletteTarget) => void }) {
   const { t } = useTranslation()
@@ -100,11 +157,11 @@ export function AddGroup({ query, onSelect }: { query: string; onSelect: (target
   )
 }
 
-function ContentItem({ item, value, onSelect }: { item: LibrarySearchResult; value: string; onSelect: () => void }) {
+function ContentItem({ item, value, onSelect, testId }: { item: LibrarySearchResult; value: string; onSelect: () => void; testId?: string }) {
   const { t } = useTranslation()
   const KindIcon = item.kind === 'movie' ? FilmIcon : TvIcon
   return (
-    <CommandItem value={value} onSelect={onSelect} className="py-1!" data-testid={`palette-${item.kind}-${item.id}`}>
+    <CommandItem value={value} onSelect={onSelect} className="py-1!" data-testid={testId ?? `palette-${item.kind}-${item.id}`}>
       <Poster url={item.posterUrl} title={item.title} size="thumb" className="rounded-sm" />
       <span className="flex min-w-0 flex-col">
         <span className="truncate">

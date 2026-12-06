@@ -893,7 +893,24 @@
     "scanEpisodeFiles_other": "{{count}} episode files",
     "scanUnmatchedFiles_one": "{{count}} unmatched file",
     "scanUnmatchedFiles_other": "{{count}} unmatched files",
-    "mapSeries": "Map to series…"
+    "mapSeries": "Map to series…",
+    "semantic": {
+      "title": "Search by description",
+      "hint": "Find films and series in the command palette by what they are about (“a thief who steals secrets through dreams”), in any language. A small model reads every overview on this server; nothing leaves it.",
+      "download": "Turning it on downloads the model once from Hugging Face ({{size}}). It then uses about 120 MB of memory while it is on.",
+      "enable": "Turn on",
+      "disable": "Turn off",
+      "retry": "Try again",
+      "off": "Off",
+      "downloading": "Downloading the model… {{done}} of {{total}}",
+      "indexing": "Reading the library… {{indexed}} of {{total}}",
+      "ready_one": "On: {{count}} film or series read",
+      "ready_other": "On: {{count}} films and series read",
+      "failed": "Failed: {{error}}",
+      "tryIt": "Open the command palette and describe what you are looking for in three words or more.",
+      "disableFailed": "Could not turn search by description off",
+      "enableFailed": "Could not turn search by description on"
+    }
   },
   "pathPicker": {
     "browse": "Browse…",
@@ -3506,7 +3523,8 @@
       "add": "Add to the library",
       "searching": "Searching the library…",
       "alsoKnownAs": "Also known as {{title}}",
-      "addFromDiscover": "Add “{{term}}” from Discover…"
+      "addFromDiscover": "Add “{{term}}” from Discover…",
+      "related": "By description"
     },
     "actionsHeading": "Actions",
     "actions": {
