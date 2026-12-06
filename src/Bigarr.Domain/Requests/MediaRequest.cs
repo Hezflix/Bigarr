@@ -8,7 +8,7 @@ public enum RequestMediaType
 
 /// <summary>
 /// What is stored of a request's lifecycle. Processing, partially available and available are never stored: they are
-/// read from the library each time (see STATE-MACHINES.md, "Request").
+/// read from the library each time.
 /// </summary>
 public enum RequestStatus
 {

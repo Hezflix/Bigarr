@@ -28,6 +28,17 @@ public sealed class SchemaBaselineTests : IDisposable
     }
 
     [Fact]
+    public void The_baseline_keeps_the_id_that_existing_databases_already_list()
+    {
+        // Written out, not read from SchemaBaseline: renaming the id there and in the migration together would pass
+        // every other test, and every existing database would then run the baseline on tables it already has.
+        Assert.Equal("20261203090807_HeldReleaseInfoUrl", SchemaBaseline.MigrationId);
+        using var database = new SqliteTestDatabase();
+        using var db = database.CreateContext();
+        Assert.Equal(["20261203090807_HeldReleaseInfoUrl"], db.Database.GetMigrations());
+    }
+
+    [Fact]
     public void A_database_that_ran_the_old_migrations_to_the_end_has_nothing_left_to_apply()
     {
         var path = WithHistory("20260908134403_InitialSchema", "20261201113737_NotificationMedia", SchemaBaseline.MigrationId);

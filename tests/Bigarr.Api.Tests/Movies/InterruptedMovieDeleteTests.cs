@@ -1,3 +1,4 @@
+using System.Data.Common;
 using System.Net;
 using System.Net.Http.Json;
 using Bigarr.Api.Features.Import;
@@ -6,7 +7,10 @@ using Bigarr.Api.Features.Movies;
 using Bigarr.Api.Infrastructure.Persistence;
 using Bigarr.Api.Tests.Auth;
 using Bigarr.Domain.Movies;
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.TestHost;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.Extensions.DependencyInjection;
 using static Bigarr.Api.Tests.Import.ImportTestHelpers;
 using ParserQuality = Bigarr.Parsing.Qualities.Quality;
@@ -109,6 +113,38 @@ public sealed class InterruptedMovieDeleteTests : IDisposable
         Assert.DoesNotContain((await client.GetFromJsonAsync<List<MovieSummary>>("/api/v1/movies", Json))!, m => m.Id == movie.Id);
     }
 
+    /// <summary>
+    /// The other side of the rule: until the disk is touched, the request's token still decides. A delete must not drop
+    /// the token early, or a caller that went away before anything happened still loses its file.
+    /// </summary>
+    [Fact]
+    public async Task A_caller_that_goes_away_before_the_disk_is_touched_keeps_the_file_and_its_rows()
+    {
+        var gate = new CancelOnSettingsRead();
+        using var factory = new GatedFactory(gate);
+        var client = await ClientAsync(factory);
+        var (movie, filePath) = await ScannedMatrixAsync(client);
+        var version = (await GetMovieAsync(client, movie.Id)).Versions.Single();
+
+        Func<MovieService, CancellationToken, Task>[] deletes =
+        [
+            (service, ct) => service.DeleteFileAsync(movie.Id, version.Id, ct),
+            (service, ct) => service.DeleteVersionAsync(movie.Id, version.Id, deleteFiles: true, promote: null, addImportExclusion: false, ct),
+            (service, ct) => service.DeleteMovieAsync(movie.Id, deleteFiles: true, addImportExclusion: false, ct),
+        ];
+        foreach (var delete in deletes)
+        {
+            using var aborted = new CancellationTokenSource();
+            gate.Arm(aborted);
+            using var scope = factory.Services.CreateScope();
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(() => delete(scope.ServiceProvider.GetRequiredService<MovieService>(), aborted.Token));
+
+            Assert.True(aborted.IsCancellationRequested, "the delete never read the media management settings");
+            Assert.True(File.Exists(filePath));
+            Assert.NotNull((await GetMovieAsync(client, movie.Id)).Versions.Single().File);
+        }
+    }
+
     /// <summary>A film found by a scan, with its file on disk.</summary>
     private async Task<(MovieSummary Movie, string FilePath)> ScannedMatrixAsync(HttpClient client)
     {
@@ -168,6 +204,35 @@ public sealed class InterruptedMovieDeleteTests : IDisposable
             }
 
             return now;
+        }
+    }
+
+    /// <summary>The app with <see cref="CancelOnSettingsRead"/> on its database.</summary>
+    private sealed class GatedFactory(IInterceptor gate) : BigarrApiFactory(null, null)
+    {
+        protected override void ConfigureWebHost(IWebHostBuilder builder)
+        {
+            base.ConfigureWebHost(builder);
+            builder.ConfigureTestServices(services => services.ConfigureDbContext<BigarrDbContext>(options => options.AddInterceptors(gate)));
+        }
+    }
+
+    /// <summary>Cancels a token once, when the media management settings are read: the last query before a delete touches the disk.</summary>
+    private sealed class CancelOnSettingsRead : DbCommandInterceptor
+    {
+        private CancellationTokenSource? _cancel;
+
+        public void Arm(CancellationTokenSource cancel) => _cancel = cancel;
+
+        public override ValueTask<InterceptionResult<DbDataReader>> ReaderExecutingAsync(DbCommand command, CommandEventData eventData, InterceptionResult<DbDataReader> result, CancellationToken cancellationToken = default)
+        {
+            if (_cancel is { } cancel && command.CommandText.Contains("\"MediaManagement\"", StringComparison.Ordinal))
+            {
+                _cancel = null;
+                cancel.Cancel();
+            }
+
+            return base.ReaderExecutingAsync(command, eventData, result, cancellationToken);
         }
     }
 }

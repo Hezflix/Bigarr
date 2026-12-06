@@ -14,7 +14,7 @@ using Microsoft.EntityFrameworkCore;
 namespace Bigarr.Api.Features.Issues;
 
 /// <summary>
-/// The issue lifecycle (STATE-MACHINES.md, "Issues"): reported open on a title of the library, commented on by the reporter
+/// The issue lifecycle: reported open on a title of the library, commented on by the reporter
 /// and the approvers, resolved and reopened by either. Every step goes to the outbox for the notifications to come.
 /// </summary>
 public sealed class IssueService(BigarrDbContext db, IssueFiles files, LibraryAvailability library, OutboxWriter outbox, TimeProvider time)

@@ -265,7 +265,7 @@ function PickCard({ pick }: { pick: SeriesComparePick }) {
       )}
       <p className="break-all">{pick.title}</p>
       <p className="text-xs text-muted-foreground">
-        {pick.episodes} · {pick.quality ?? '?'} · {formatBytes(pick.size)} · {pick.indexer ?? '?'} · score {pick.customFormatScore} ·{' '}
+        {pick.episodes} · {pick.quality ?? '?'} · {formatBytes(pick.size)} · {pick.indexer ?? '?'} · {t('compare.score', { score: pick.customFormatScore })} ·{' '}
         {t(`compare.triggers.${pick.trigger.replace(':', '_')}`, { defaultValue: pick.trigger })}
       </p>
       {!pick.film && <div className="mt-2 flex flex-col gap-1">
@@ -281,7 +281,7 @@ function PickCard({ pick }: { pick: SeriesComparePick }) {
             {view.episodes && <span className="text-xs text-muted-foreground">{t('compare.sonarrEpisodes', { episodes: view.episodes, withFile: view.episodesWithFile ?? 0 })}</span>}
             {view.monitored === false && <span className="text-xs text-muted-foreground">{t('compare.sonarrUnmonitored')}</span>}
             <span className="text-xs text-muted-foreground">
-              {view.quality ?? '?'} · score {view.customFormatScore}
+              {view.quality ?? '?'} · {t('compare.score', { score: view.customFormatScore })}
               {view.customFormats.length > 0 && ` · ${view.customFormats.join(', ')}`}
             </span>
           </>
