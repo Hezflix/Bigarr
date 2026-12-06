@@ -19,6 +19,11 @@ public sealed class DatabaseInitializer(
         // A restore staged by the previous run replaces the database before anything opens it (Features/Server/Backup).
         Features.Server.Backup.BackupService.ApplyStagedRestore(options.Value.DatabasePath, logger);
 
+        if (SchemaBaseline.Predates(options.Value.DatabasePath))
+        {
+            throw new InvalidOperationException(SchemaBaseline.TooOldMessage($"The database at {Path.GetFullPath(options.Value.DatabasePath)}"));
+        }
+
         await using var scope = scopeFactory.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<BigarrDbContext>();
 

@@ -89,7 +89,7 @@ public sealed class PlayStreamConfiguration : IEntityTypeConfiguration<PlayStrea
         builder.HasIndex(s => s.ExternalKey).IsUnique().HasFilter("\"ExternalKey\" IS NOT NULL");
         builder.HasIndex(s => s.VersionId);
 
-        // IX_PlayStreams_Decision_PlayId, for the Plays page's decision filter, is created by the PlaybackStats
+        // IX_PlayStreams_Decision_PlayId, for the Plays page's decision filter, is created by hand in the Baseline
         // migration: EF cannot index a complex property's column.
     }
 }
