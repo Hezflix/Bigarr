@@ -15,6 +15,8 @@ import { formatDate } from '@/i18n'
 import { AutomaticSearchButton, InteractiveSearchButton } from '@/features/search/SearchButtons'
 import { EpisodeFileDetails } from './SeriesFiles'
 import { useEpisodeAutomaticSearch } from './useEpisodeAutomaticSearch'
+import { EpisodeDownloadBadge, useSeriesQueue } from './EpisodeDownloadBadge'
+import { downloadsByEpisode } from './episodeDownloads'
 
 const tabs = ['file', 'history', 'plays'] as const
 type Tab = (typeof tabs)[number]
@@ -48,6 +50,7 @@ export function EpisodeDetailDialog({
   const plays = useQuery({ queryKey: ['playback', 'plays', 'episode', episode.id], queryFn: () => playback.plays({ episodeId: episode.id, pageSize: 50 }) })
   const [play, setPlay] = useState<Play | null>(null)
   const automatic = useEpisodeAutomaticSearch(s.id, onChanged)
+  const queue = useSeriesQueue(s.id)
 
   const shown = s.ordering !== 'tvdb' && !episode.notInOrder ? episodeCode(episode.displaySeasonNumber, episode.displayEpisodeNumber) : episodeCode(episode.seasonNumber, episode.episodeNumber)
   const aired = episode.airDate ? formatDate(episode.airDate) : episode.airDateUtc ? formatDate(episode.airDateUtc) : t('seriesDetail.tba')
@@ -69,12 +72,24 @@ export function EpisodeDetailDialog({
             <span className="tabular-nums">{aired}</span>
             {episode.versions.map((state) => {
               const v = s.versions.find((x) => x.id === state.versionId)
+              // The download of each version's own grab, like the row of the season table.
+              const download = downloadsByEpisode(queue, s.id, state.versionId).get(episode.id)
+              const status = state.hasFile
+                ? t('episodeDetail.downloaded')
+                : download
+                  ? t('seriesDetail.status.downloading')
+                  : episode.hasAired
+                    ? t('seriesDetail.missing')
+                    : t('seriesDetail.unaired')
               return (
-                <Badge key={state.versionId} variant={state.versionId === version.id ? 'secondary' : 'outline'} className="gap-1" data-testid="episode-detail-version">
-                  <BookmarkIcon className={state.monitored ? 'fill-current' : undefined} aria-hidden="true" />
-                  {v?.name}
-                  <span className="font-normal text-muted-foreground">· {state.hasFile ? t('episodeDetail.downloaded') : episode.hasAired ? t('seriesDetail.missing') : t('seriesDetail.unaired')}</span>
-                </Badge>
+                <span key={state.versionId} className="inline-flex items-center gap-1">
+                  <Badge variant={state.versionId === version.id ? 'secondary' : 'outline'} className="gap-1" data-testid="episode-detail-version">
+                    <BookmarkIcon className={state.monitored ? 'fill-current' : undefined} aria-hidden="true" />
+                    {v?.name}
+                    <span className="font-normal text-muted-foreground">· {status}</span>
+                  </Badge>
+                  {download && <EpisodeDownloadBadge item={download} />}
+                </span>
               )
             })}
           </DialogDescription>
