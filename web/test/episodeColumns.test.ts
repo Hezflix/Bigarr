@@ -24,6 +24,12 @@ describe('episodeStatus', () => {
     expect(episodeStatus(episode(1), false, undefined)).toBe('unmonitored')
     expect(episodeStatus(episode(1, false), true, undefined)).toBe('unaired')
   })
+
+  test('downloading while a download covers an episode without a file', () => {
+    expect(episodeStatus(episode(1), true, undefined, true)).toBe('downloading')
+    expect(episodeStatus(episode(1), false, undefined, true)).toBe('downloading')
+    expect(episodeStatus(episode(1), true, file({}), true)).toBe('downloaded')
+  })
 })
 
 describe('media labels', () => {

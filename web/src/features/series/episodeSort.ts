@@ -25,11 +25,11 @@ export const nextEpisodeSort = (current: EpisodeSort, key: EpisodeSortKey): Epis
   current.key === key ? { key, direction: current.direction === 'asc' ? 'desc' : 'asc' } : { key, direction: firstEpisodeDirection(key) }
 
 /** What the row holds for the version on screen. */
-type EpisodeRowContext = { file: EpisodeFile | undefined; monitored: boolean }
+type EpisodeRowContext = { file: EpisodeFile | undefined; monitored: boolean; downloading?: boolean }
 
 const text = (value: string | null | undefined) => (value ? value : null)
 
-function keyOf(episode: Episode, key: Exclude<EpisodeSortKey, 'number'>, { file, monitored }: EpisodeRowContext): number | string | null {
+function keyOf(episode: Episode, key: Exclude<EpisodeSortKey, 'number'>, { file, monitored, downloading }: EpisodeRowContext): number | string | null {
   switch (key) {
     case 'absolute':
       return episode.displayAbsoluteNumber ?? null
@@ -40,7 +40,7 @@ function keyOf(episode: Episode, key: Exclude<EpisodeSortKey, 'number'>, { file,
     case 'runtime':
       return episode.runtime ?? null
     case 'status':
-      return statusRank[episodeStatus(episode, monitored, file)]
+      return statusRank[episodeStatus(episode, monitored, file, downloading)]
     // Resolution first, then the revision; the name breaks ties between sources of one resolution.
     case 'quality':
       return file ? file.qualityResolution * 1000 + file.revisionVersion : null

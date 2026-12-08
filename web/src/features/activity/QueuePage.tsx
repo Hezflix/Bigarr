@@ -35,31 +35,12 @@ import { ManualImportDialog } from '@/features/import/ManualImportDialog'
 import { SeriesManualImportDialog } from '@/features/import/SeriesManualImportDialog'
 import { formatBytes, formatDateTime } from '@/i18n'
 import { toastError } from '@/lib/toastError'
-
-const statusStyles: Record<QueueItem['status'], string> = {
-  downloading: 'border-blue-600/30 bg-blue-500/15 text-blue-700 dark:border-blue-400/30 dark:text-blue-300',
-  queued: 'border-border bg-muted text-muted-foreground',
-  paused: 'border-amber-600/30 bg-amber-500/15 text-amber-700 dark:border-amber-400/30 dark:text-amber-300',
-  stalled: 'border-amber-600/30 bg-amber-500/15 text-amber-700 dark:border-amber-400/30 dark:text-amber-300',
-  errored: 'border-amber-600/30 bg-amber-500/15 text-amber-700 dark:border-amber-400/30 dark:text-amber-300',
-  completed: 'border-emerald-600/30 bg-emerald-500/15 text-emerald-700 dark:border-emerald-400/30 dark:text-emerald-300',
-  failed: 'border-red-600/30 bg-red-500/10 text-red-700 dark:border-red-400/30 dark:text-red-300',
-  unknown: 'border-border bg-muted text-muted-foreground',
-}
+import { formatEta, queueStatusStyles } from './queueDisplay'
 
 const severityStyles: Record<StatusMessage['severity'], string> = {
   info: 'border-border bg-muted text-muted-foreground',
   warning: 'border-amber-600/30 bg-amber-500/15 text-amber-700 dark:border-amber-400/30 dark:text-amber-300',
   error: 'border-red-600/30 bg-red-500/10 text-red-700 dark:border-red-400/30 dark:text-red-300',
-}
-
-/** "2h 05m", "45s": what is left of a download. */
-function formatEta(seconds: number | null): string {
-  if (seconds === null) return ''
-  if (seconds < 60) return `${seconds}s`
-  const hours = Math.floor(seconds / 3600)
-  const minutes = Math.floor((seconds % 3600) / 60)
-  return hours > 0 ? `${hours}h ${String(minutes).padStart(2, '0')}m` : `${minutes}m`
 }
 
 /**
@@ -315,7 +296,7 @@ function QueueRow({ item, onRemove, onRetryImport, onManualImport }: { item: Que
       </TableCell>
       <TableCell className="align-top">
         <span className="flex flex-col items-start gap-1">
-          <Badge variant="outline" className={failedImport ? statusStyles.failed : statusStyles[item.status]}>
+          <Badge variant="outline" className={failedImport ? queueStatusStyles.failed : queueStatusStyles[item.status]}>
             {item.state ? t(`queue.states.${item.state}`) : t(`queue.statuses.${item.status}`)}
           </Badge>
           {failedImport && (

@@ -634,10 +634,14 @@
     "forbiddenCount_other": "{{count}} forbidden formats",
     "status": {
       "downloaded": "Downloaded",
+      "downloading": "Downloading",
       "missing": "Missing",
       "unmonitored": "Unmonitored",
       "unaired": "Unaired"
     },
+    "downloadProgress": "{{percent}}%",
+    "downloadEta": "{{status}} · {{eta}} left",
+    "downloadOpenQueue": "In the queue: {{status}}. Open the queue",
     "columnsMenu": "Columns",
     "columnsHint": "Shown in every season of every show"
   },

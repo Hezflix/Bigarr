@@ -34,17 +34,18 @@ export function knownColumns(stored: unknown): EpisodeColumn[] {
   return episodeColumns.filter((c) => stored.includes(c))
 }
 
-/** Sonarr's episode status for the version on screen. */
-export type EpisodeStatus = 'downloaded' | 'missing' | 'unmonitored' | 'unaired'
+/** Sonarr's episode status for the version on screen; `downloading` while a download in the queue covers a missing one. */
+export type EpisodeStatus = 'downloaded' | 'downloading' | 'missing' | 'unmonitored' | 'unaired'
 
-export function episodeStatus(episode: Episode, monitored: boolean, file: EpisodeFile | undefined): EpisodeStatus {
+export function episodeStatus(episode: Episode, monitored: boolean, file: EpisodeFile | undefined, downloading = false): EpisodeStatus {
   if (file) return 'downloaded'
+  if (downloading) return 'downloading'
   if (!episode.hasAired) return 'unaired'
   return monitored ? 'missing' : 'unmonitored'
 }
 
 /** Missing first: what needs attention sorts on top. */
-export const statusRank: Record<EpisodeStatus, number> = { missing: 0, unmonitored: 1, unaired: 2, downloaded: 3 }
+export const statusRank: Record<EpisodeStatus, number> = { missing: 0, downloading: 1, unmonitored: 2, unaired: 3, downloaded: 4 }
 
 /** The probe reads the layout as a number (5.1, 2): shown with one decimal, like the film page. */
 export function channelLayout(channels: number | null | undefined): string | null {
