@@ -46,6 +46,7 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { formatBytes, formatDate } from '@/i18n'
 import { EpisodeDetailDialog } from './EpisodeDetailDialog'
+import { EpisodeDownloadBadge, useEpisodeDownloads } from './EpisodeDownloadBadge'
 import { EpisodeProgress } from './EpisodeProgress'
 import { SeasonAlignButton, SeasonAlignDialog } from './SeasonAlignDialog'
 import { SeasonFilesEditButton } from './SeasonFilesEdit'
@@ -994,6 +995,7 @@ function EpisodeTable({
   const tvdbCode = (e: Episode) => episodeCode(e.seasonNumber, e.episodeNumber)
   const shownCode = (e: Episode) => episodeCode(e.displaySeasonNumber, e.displayEpisodeNumber)
   const automatic = useEpisodeAutomaticSearch(s.id, onChanged)
+  const downloads = useEpisodeDownloads(s.id, version.id)
   const searchEpisode = (e: Episode) => onSearch({ kind: 'episode', episodeId: e.id, label: alt && !e.notInOrder ? `${shownCode(e)} (TVDB ${tvdbCode(e)})` : tvdbCode(e) })
   const toggle = useMutation({
     mutationFn: ({ episode, monitored }: { episode: Episode; monitored: boolean }) => seriesApi.setEpisodes(s.id, version.id, [episode.id], monitored),
@@ -1007,7 +1009,12 @@ function EpisodeTable({
     onError: (error) => toastError(error, t('common.unexpectedError')),
   })
 
-  const contextOf = (e: Episode) => ({ file: files.get(e.id), monitored: e.versions.find((v) => v.versionId === version.id)?.monitored ?? false })
+  const contextOf = (e: Episode) => ({
+    file: files.get(e.id),
+    monitored: e.versions.find((v) => v.versionId === version.id)?.monitored ?? false,
+    download: downloads.get(e.id),
+    downloading: downloads.has(e.id),
+  })
   const sorted = sortEpisodes(episodes, sort, contextOf)
   // Like Sonarr, the absolute number is an anime column.
   const shown = columns.filter((c) => c !== 'absolute' || showAbsolute)
@@ -1034,7 +1041,7 @@ function EpisodeTable({
       </TableHeader>
       <TableBody>
         {sorted.map((episode) => {
-          const { file, monitored } = contextOf(episode)
+          const { file, monitored, download, downloading } = contextOf(episode)
           return (
             // A click anywhere on the row opens the episode: an empty button laid over the row (its positioned ancestor),
             // the row's own controls stacked above it.
@@ -1066,6 +1073,7 @@ function EpisodeTable({
                 />
                 <span className="flex min-w-0 items-center gap-1.5">
                   <span className="truncate">{episode.title}</span>
+                  {download && <EpisodeDownloadBadge item={download} />}
                   {episode.ownedByFilm && (
                     <Link
                       to="/movies/$movieId"
@@ -1085,7 +1093,7 @@ function EpisodeTable({
               {shown
                 .filter((c) => c !== 'absolute')
                 .map((c) => (
-                  <EpisodeColumnCell key={c} column={c} episode={episode} file={file} monitored={monitored} />
+                  <EpisodeColumnCell key={c} column={c} episode={episode} file={file} monitored={monitored} downloading={downloading} />
                 ))}
               <TableCell className="py-1 pr-4 whitespace-nowrap text-right">
                 <span className="relative z-10 inline-flex items-center">
@@ -1159,13 +1167,26 @@ const columnWidths: Record<EpisodeColumn, string> = {
 
 const statusStyle: Record<EpisodeStatus, string> = {
   downloaded: 'border-emerald-600/30 bg-emerald-500/15 text-emerald-700 dark:border-emerald-400/30 dark:text-emerald-300',
+  downloading: 'border-blue-600/30 bg-blue-500/15 text-blue-700 dark:border-blue-400/30 dark:text-blue-300',
   missing: 'border-red-600/30 bg-red-500/10 text-red-700 dark:border-red-400/30 dark:text-red-300',
   unmonitored: 'text-muted-foreground',
   unaired: 'text-muted-foreground',
 }
 
 /** One optional column of a season table, for the version on screen; empty when the file (or the probe) has nothing. */
-function EpisodeColumnCell({ column, episode, file, monitored }: { column: EpisodeColumn; episode: Episode; file: EpisodeFile | undefined; monitored: boolean }) {
+function EpisodeColumnCell({
+  column,
+  episode,
+  file,
+  monitored,
+  downloading,
+}: {
+  column: EpisodeColumn
+  episode: Episode
+  file: EpisodeFile | undefined
+  monitored: boolean
+  downloading: boolean
+}) {
   const { t } = useTranslation()
   const muted = (value: string | null | undefined, className = '') => <TableCell className={cn('text-xs text-muted-foreground', className)}>{value || ''}</TableCell>
   switch (column) {
@@ -1180,7 +1201,7 @@ function EpisodeColumnCell({ column, episode, file, monitored }: { column: Episo
     case 'runtime':
       return muted(episode.runtime ? t('common.minutes', { count: episode.runtime }) : null, 'tabular-nums')
     case 'status': {
-      const status = episodeStatus(episode, monitored, file)
+      const status = episodeStatus(episode, monitored, file, downloading)
       return (
         <TableCell data-testid="episode-status">
           <Badge variant="outline" className={statusStyle[status]}>
