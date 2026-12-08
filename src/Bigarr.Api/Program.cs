@@ -53,6 +53,14 @@ using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.OpenApi;
 
+// The vendored parser strips accents with string.Normalize, which does nothing without ICU (globalization-invariant
+// mode): accented titles would stop matching without any error. Refuse to start instead.
+if ("\u00e0".Normalize(System.Text.NormalizationForm.FormD).Length == 1)
+{
+    throw new InvalidOperationException(
+        "Bigarr needs ICU: install it (icu-libs, icu-data-full on Alpine) and leave DOTNET_SYSTEM_GLOBALIZATION_INVARIANT unset or false.");
+}
+
 var builder = WebApplication.CreateBuilder(args);
 
 builder.Services.Configure<BigarrOptions>(builder.Configuration.GetSection(BigarrOptions.Section));

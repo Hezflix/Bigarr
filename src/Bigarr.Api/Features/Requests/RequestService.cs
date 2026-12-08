@@ -13,7 +13,7 @@ using Microsoft.EntityFrameworkCore;
 namespace Bigarr.Api.Features.Requests;
 
 /// <summary>
-/// The request lifecycle (STATE-MACHINES.md, "Request"): created pending, or approved at once by the user's flags; approved
+/// The request lifecycle: created pending, or approved at once by the user's flags; approved
 /// (with edits) or declined by an admin or a request manager; cancelled by its author while pending; retried when the
 /// library or the forward failed. Every step goes to the outbox for the notifications to come.
 /// </summary>

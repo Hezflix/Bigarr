@@ -32,7 +32,11 @@
       "a11y": {
         "noLabelWithoutControl": {
           "level": "error",
-          "options": { "inputComponents": ["Checkbox"] }
+          "options": {
+            "inputComponents": [
+              "Checkbox"
+            ]
+          }
         },
         "useSemanticElements": "error",
         "useFocusableInteractive": "error",
@@ -43,7 +47,48 @@
         "useKeyWithClickEvents": "error"
       },
       "style": {
-        "noNonNullAssertion": "error"
+        "noNonNullAssertion": "error",
+        "noJsxLiterals": {
+          "level": "error",
+          "options": {
+            "allowedStrings": [
+              "\u00b7",
+              "(",
+              ")",
+              "):",
+              ":",
+              "\u2026",
+              "/",
+              "\u2014",
+              "\u2192",
+              "\u2190",
+              "\u2191",
+              "\u2193",
+              "\u21b5",
+              "\u232b",
+              ",",
+              ".",
+              "#",
+              "%",
+              "\u201c",
+              "\u201d",
+              "://",
+              "\u00d7",
+              "+",
+              "-",
+              "\u2013",
+              "|",
+              "Esc",
+              "HTTP",
+              "TMDB",
+              "Tab",
+              "IMDb",
+              "@",
+              "t=",
+              "\u00b7 Discord"
+            ]
+          }
+        }
       }
     }
   },

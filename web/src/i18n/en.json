@@ -2078,6 +2078,7 @@
   },
   "compare": {
     "title": "Compare with Radarr",
+    "score": "score {{score}}",
     "intro": "Shadow mode, film by film: what the followed Radarr grabbed next to what Bigarr would have grabbed for the same version, paired by release (guid, info hash, title), else by film and version within the window. Open a row to see why each side chose what it did.",
     "period": "Period",
     "periodDays_one": "Last 24 hours",

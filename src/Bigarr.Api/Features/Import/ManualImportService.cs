@@ -187,7 +187,7 @@ public sealed class ManualImportService(BigarrDbContext db, ImportService import
 
     /// <summary>
     /// A manual import takes a download nobody is working on: one whose import failed, or one that is over. An active
-    /// one belongs to the poller or to the import worker (STATE-MACHINES.md, Grab, ownership): 409.
+    /// one belongs to the poller or to the import worker: 409.
     /// </summary>
     internal static async Task<Failure?> RefuseActiveGrabAsync(BigarrDbContext db, IEnumerable<int?> grabIds, CancellationToken ct)
     {

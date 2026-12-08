@@ -191,6 +191,33 @@ public sealed class SemanticSearchTests
     }
 
     [Fact]
+    public async Task Turned_off_and_straight_on_again_it_starts_from_nothing()
+    {
+        using var factory = new SemanticApiFactory();
+        var client = await SignInAsync(factory);
+        await AddMoviesAsync(client, [603, .. Library]);
+        await client.PostAsync("/api/v1/library/semantic", null);
+        await WaitForAsync(client, SemanticState.Ready);
+        Assert.Equal(12, factory.Embedder.Passages);
+
+        // Back to back: the new start is queued behind the turn-off, which must have deleted the folder before it runs.
+        await client.DeleteAsync("/api/v1/library/semantic");
+        await client.PostAsync("/api/v1/library/semantic", null);
+        var ready = await WaitForAsync(client, SemanticState.Ready);
+
+        Assert.Equal(12, ready.Indexed);
+        Assert.Equal(2, factory.Downloader.Downloads);
+        // Every film read again: the index saved before the turn-off was not reused.
+        Assert.Equal(24, factory.Embedder.Passages);
+        // And the folder deleted by the turn-off is not the one the new start filled.
+        var folder = Path.Combine(factory.ConfigDirectory, SemanticFiles.Folder);
+        Assert.True(File.Exists(Path.Combine(folder, SemanticFiles.Model)));
+        Assert.True(File.Exists(Path.Combine(folder, SemanticFiles.Tokenizer)));
+        Assert.True(File.Exists(Path.Combine(folder, SemanticFiles.Index)));
+        Assert.Single(await RelatedAsync(client, MatrixQuery));
+    }
+
+    [Fact]
     public async Task A_failed_download_says_why_and_turning_it_on_again_retries()
     {
         using var factory = new SemanticApiFactory();

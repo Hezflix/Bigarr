@@ -20,7 +20,7 @@ public enum IssueScope
     Episode = 4,
 }
 
-/// <summary>An issue is open until the reporter or an approver resolves it; either may reopen it (STATE-MACHINES.md, "Issues").</summary>
+/// <summary>An issue is open until the reporter or an approver resolves it; either may reopen it.</summary>
 public enum IssueStatus
 {
     Open = 1,
