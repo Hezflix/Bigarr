@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { cn } from 'cn'
-import { ArchiveIcon, CirclePauseIcon, DownloadIcon, HeartPulseIcon, HistoryIcon, PlayIcon, RefreshCwIcon, Trash2Icon } from 'lucide-react'
+import { ArchiveIcon, CirclePauseIcon, DownloadIcon, HeartPulseIcon, HistoryIcon, PlayIcon, RefreshCwIcon, ScrollTextIcon, Trash2Icon } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 import { TableFrame } from '@/components/TableFrame'
@@ -20,6 +20,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { formatAge, formatBytes, formatDateTime } from '@/i18n'
 import { toastError } from '@/lib/toastError'
+import { TaskLogsDialog } from './TaskLogsDialog'
 
 export const healthStyles: Record<HealthIssueType, string> = {
   error: 'border-red-600/30 bg-red-500/10 text-red-700 dark:border-red-400/30 dark:text-red-300',
@@ -40,6 +41,8 @@ export function SystemPage() {
   const status = useQuery({ queryKey: ['system', 'status'], queryFn: system.status, staleTime: 5 * 60_000 })
   const healthQuery = useQuery({ queryKey: ['health'], queryFn: health.get, refetchInterval: 60_000 })
   const taskList = useQuery({ queryKey: ['tasks'], queryFn: tasks.list, refetchInterval: 15_000 })
+  const [logsOf, setLogsOf] = useState<string | null>(null)
+  const logsTask = taskList.data?.find((x) => x.name === logsOf)
 
   const check = useMutation({
     mutationFn: health.check,
@@ -165,6 +168,9 @@ export function SystemPage() {
                   <TableCell className="align-top whitespace-nowrap">{task.nextRunAt ? formatDateTime(task.nextRunAt) : <span className="text-muted-foreground">{t('common.none')}</span>}</TableCell>
                   <TableCell className="align-top">
                     <div className="flex justify-end">
+                      <IconAction label={t('tasks.logs')} onClick={() => setLogsOf(task.name)} testId={`logs-${task.name}`}>
+                        <ScrollTextIcon />
+                      </IconAction>
                       <IconAction label={t('tasks.runNow')} onClick={() => run.mutate(task)} disabled={run.isPending || task.running} testId={`run-${task.name}`}>
                         <PlayIcon className={run.isPending && run.variables?.name === task.name ? 'animate-pulse' : undefined} />
                       </IconAction>
@@ -176,6 +182,8 @@ export function SystemPage() {
           </Table>
         </TableFrame>
       </section>
+
+      {logsTask && <TaskLogsDialog task={logsTask} onClose={() => setLogsOf(null)} />}
 
       <BackupsSection schedulerOff={schedulerOff} />
 

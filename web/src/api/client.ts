@@ -1114,6 +1114,27 @@ export const tasks = {
   list: () => api<ScheduledTask[]>('/api/v1/system/tasks'),
   /** Runs the job now and waits for it. */
   run: (name: string) => post<TaskRunResult>(`/api/v1/system/tasks/${encodeURIComponent(name)}/run`),
+  /** The task's last runs, newest first, each with what it logged. */
+  logs: (name: string) => api<TaskRunLog[]>(`/api/v1/system/tasks/${encodeURIComponent(name)}/logs`),
+}
+
+// ---- app log ---------------------------------------------------------------
+
+export type LogEntry = Schemas['AppLogEntry']
+export type LogLevel = Schemas['AppLogLevel']
+export type LogFile = Schemas['AppLogFile']
+export type TaskRunLog = Schemas['TaskRunLogResponse']
+type LogPage = Schemas['LogPageResponse']
+
+export const logs = {
+  /** Newest first; `before` pages back from the oldest entry of the previous page. */
+  list: (query: { level?: LogLevel; search?: string; task?: string; before?: string; limit?: number }) => {
+    const params = new URLSearchParams()
+    for (const [key, value] of Object.entries(query)) if (value !== undefined && value !== '') params.set(key, String(value))
+    return api<LogPage>(`/api/v1/system/logs?${params}`)
+  },
+  files: () => api<LogFile[]>('/api/v1/system/logs/files'),
+  downloadUrl: (name: string) => `/api/v1/system/logs/files/${encodeURIComponent(name)}`,
 }
 
 export type HealthIssueType = Schemas['HealthIssueType']

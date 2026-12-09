@@ -29,6 +29,7 @@ using Bigarr.Api.Features.SeriesFilms;
 using Bigarr.Api.Features.Server;
 using Bigarr.Api.Features.Server.Backup;
 using Bigarr.Api.Features.Server.Health;
+using Bigarr.Api.Features.Server.Logs;
 using Bigarr.Api.Features.Server.Tasks;
 using Bigarr.Api.Features.Shadow;
 using Bigarr.Api.Features.Tags;
@@ -41,6 +42,7 @@ using Bigarr.Api.Infrastructure.Events;
 using Bigarr.Api.Infrastructure.Files;
 using Bigarr.Api.Infrastructure.Http;
 using Bigarr.Api.Infrastructure.Indexers;
+using Bigarr.Api.Infrastructure.Logging;
 using Bigarr.Api.Infrastructure.Matching;
 using Bigarr.Api.Infrastructure.Media;
 using Bigarr.Api.Infrastructure.MediaServers;
@@ -64,6 +66,9 @@ if ("\u00e0".Normalize(System.Text.NormalizationForm.FormD).Length == 1)
 var builder = WebApplication.CreateBuilder(args);
 
 builder.Services.Configure<BigarrOptions>(builder.Configuration.GetSection(BigarrOptions.Section));
+// The app log, next to the console: daily files under {config}/logs that System → Logs and each task's log read.
+builder.Services.AddSingleton<AppLogStore>();
+builder.Services.AddSingleton<ILoggerProvider, AppLogProvider>();
 builder.Services.AddBigarrPersistence(builder.Configuration);
 builder.Services.AddBigarrAuthentication();
 builder.Services.Configure<SignInOptions>(builder.Configuration.GetSection(SignInOptions.Section));
@@ -337,6 +342,7 @@ app.MapDiscover();
 app.MapRequests();
 app.MapIssues();
 app.MapSystem();
+app.MapLogs();
 app.MapMovies();
 app.MapSeries();
 app.MapSeriesFilms();

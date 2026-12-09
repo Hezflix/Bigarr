@@ -24,6 +24,7 @@ import {
   RadioTowerIcon,
   RssIcon,
   ScanSearchIcon,
+  ScrollTextIcon,
   ShieldCheckIcon,
   SlidersHorizontalIcon,
   TagsIcon,
@@ -75,6 +76,7 @@ export type NavPath =
   | '/settings/followed-radarrs'
   | '/settings/followed-sonarrs'
   | '/system/status'
+  | '/system/logs'
 
 export type NavItem = {
   to: NavPath
@@ -180,7 +182,10 @@ export function useNavSections(): NavSection[] {
     },
     {
       title: t('nav.system'),
-      items: [{ to: '/system/status', label: t('nav.systemStatus'), icon: HeartPulseIcon, health: true }],
+      items: [
+        { to: '/system/status', label: t('nav.systemStatus'), icon: HeartPulseIcon, health: true },
+        { to: '/system/logs', label: t('nav.systemLogs'), icon: ScrollTextIcon },
+      ],
     },
   ], [t, films, series, radarrs, sonarrs])
 }

@@ -228,6 +228,7 @@ const seriesWantedRoute = createRoute({ getParentRoute: () => appRoute, path: '/
 const calendarRoute = createRoute({ getParentRoute: () => appRoute, path: '/calendar', component: lazyRouteComponent(() => import('./features/calendar/CalendarPage'), 'CalendarPage') })
 const heldRoute = createRoute({ getParentRoute: () => appRoute, path: '/activity/held', component: lazyRouteComponent(() => import('./features/activity/HeldPage'), 'HeldPage') })
 const systemRoute = createRoute({ getParentRoute: () => appRoute, path: '/system/status', component: lazyRouteComponent(() => import('./features/system/SystemPage'), 'SystemPage') })
+const logsRoute = createRoute({ getParentRoute: () => appRoute, path: '/system/logs', component: lazyRouteComponent(() => import('./features/system/LogsPage'), 'LogsPage') })
 const librarySettingsRoute = createRoute({ getParentRoute: () => appRoute, path: '/settings/library', component: lazyRouteComponent(() => import('./features/settings/LibrarySettingsPage'), 'LibrarySettingsPage') })
 const mediaManagementRoute = createRoute({
   getParentRoute: () => appRoute,
@@ -322,6 +323,7 @@ const router = createRouter({
       qualitySettingsRoute,
       customFormatsRoute,
       systemRoute,
+      logsRoute,
     ])])]),
 })
 
