@@ -71,6 +71,43 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/system/tasks/{name}/logs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    name: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["TaskRunLogResponse"][];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/calendar/movies": {
         parameters: {
             query?: never;
@@ -3026,6 +3063,117 @@ export interface paths {
                     content: {
                         "application/json": components["schemas"]["SystemStatusResponse"];
                     };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/system/logs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: {
+                    level?: string;
+                    search?: string;
+                    task?: string;
+                    before?: string;
+                    limit?: number;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["LogPageResponse"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/system/logs/files": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["AppLogFile"][];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/system/logs/files/{name}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    name: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Not Found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
                 };
             };
         };
@@ -11827,6 +11975,25 @@ export interface components {
             /** Format: date-time */
             revokedAt: null | string;
         };
+        AppLogEntry: {
+            /** Format: date-time */
+            time: string;
+            level: components["schemas"]["AppLogLevel"];
+            category: string;
+            message: string;
+            exception: null | string;
+            task: null | string;
+            runId: null | string;
+        };
+        AppLogFile: {
+            name: string;
+            /** Format: int64 */
+            size: number;
+            /** Format: date */
+            date: string;
+        };
+        /** @enum {unknown} */
+        AppLogLevel: "trace" | "debug" | "information" | "warning" | "error" | "critical";
         ApplyMonitoringRequest: {
             monitor: components["schemas"]["MonitoringOption"];
         };
@@ -13579,6 +13746,10 @@ export interface components {
             password: string;
             /** @default true */
             rememberMe: boolean;
+        };
+        LogPageResponse: {
+            entries: components["schemas"]["AppLogEntry"][];
+            more: boolean;
         };
         ManualImportExtraResponse: {
             path: string;
@@ -16756,6 +16927,15 @@ export interface components {
         };
         /** @enum {unknown} */
         TagsMode: "add" | "remove" | "replace" | null;
+        TaskRunLogResponse: {
+            runId: string;
+            /** Format: date-time */
+            startedAt: string;
+            /** Format: date-time */
+            endedAt: string;
+            highestLevel: components["schemas"]["AppLogLevel"];
+            entries: components["schemas"]["AppLogEntry"][];
+        };
         TaskRunResponse: {
             name: string;
             success: boolean;

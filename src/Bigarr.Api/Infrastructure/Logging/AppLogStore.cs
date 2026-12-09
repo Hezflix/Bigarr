@@ -1,0 +1,276 @@
+using System.Globalization;
+using System.Text;
+using System.Text.Json;
+using System.Text.Json.Serialization;
+using System.Text.RegularExpressions;
+using Microsoft.Extensions.Options;
+
+namespace Bigarr.Api.Infrastructure.Logging;
+
+public enum AppLogLevel
+{
+    Trace,
+    Debug,
+    Information,
+    Warning,
+    Error,
+    Critical,
+}
+
+/// <summary>One line of the app log. <see cref="Task"/> and <see cref="RunId"/> are set when a scheduled task wrote it.</summary>
+public sealed record AppLogEntry(DateTime Time, AppLogLevel Level, string Category, string Message, string? Exception, string? Task, string? RunId);
+
+/// <summary>What the logs page asks for: at least <see cref="MinLevel"/>, older than <see cref="Before"/>, newest first.</summary>
+public sealed record AppLogQuery(AppLogLevel MinLevel = AppLogLevel.Information, string? Search = null, string? Task = null, string? RunId = null, DateTime? Before = null, int Limit = 200);
+
+public sealed record AppLogFile(string Name, long Size, DateOnly Date);
+
+/// <summary>
+/// The app log on disk: one JSON line per entry in <c>{config}/logs/bigarr-yyyy-MM-dd.log</c>, a file a day, kept
+/// <see cref="RetentionDays"/> days. Writes go straight to the file (flushed each time) so a crash loses nothing and a
+/// read right after a run sees it; reads scan the files newest first. A failing disk never takes the app down: the entry
+/// is dropped and the console still has it.
+/// </summary>
+public sealed partial class AppLogStore(IOptions<BigarrOptions> options, TimeProvider time) : IDisposable
+{
+    public const int RetentionDays = 7;
+
+    /// <summary>The most a query returns, whatever it asks.</summary>
+    public const int MaxLimit = 1000;
+
+    private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web)
+    {
+        Converters = { new JsonStringEnumConverter(JsonNamingPolicy.CamelCase) },
+        DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull,
+    };
+
+    private readonly Lock _gate = new();
+    private StreamWriter? _writer;
+    private DateOnly _writerDate;
+
+    public string Directory => Path.GetFullPath(Path.Combine(options.Value.ConfigDirectory, "logs"));
+
+    public DateTime Now => time.GetUtcNow().UtcDateTime;
+
+    public void Write(AppLogEntry entry)
+    {
+        var line = JsonSerializer.Serialize(entry, Json);
+        lock (_gate)
+        {
+            try
+            {
+                var date = DateOnly.FromDateTime(entry.Time);
+                if (_writer is null || date != _writerDate)
+                {
+                    Open(date);
+                }
+
+                _writer!.WriteLine(line);
+                _writer.Flush();
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                // The disk is full or read-only: lose the line, not the app. The next write tries the file again.
+                _writer?.Dispose();
+                _writer = null;
+            }
+        }
+    }
+
+    private void Open(DateOnly date)
+    {
+        _writer?.Dispose();
+        _writer = null;
+        System.IO.Directory.CreateDirectory(Directory);
+        var stream = new FileStream(Path.Combine(Directory, FileName(date)), FileMode.Append, FileAccess.Write, FileShare.ReadWrite | FileShare.Delete);
+        _writer = new StreamWriter(stream, new UTF8Encoding(false));
+        _writerDate = date;
+        Prune(date);
+    }
+
+    /// <summary>Deletes the files older than the retention; runs when a new day's file opens.</summary>
+    private void Prune(DateOnly today)
+    {
+        foreach (var file in Files().Where(f => f.Date <= today.AddDays(-RetentionDays)))
+        {
+            try
+            {
+                File.Delete(Path.Combine(Directory, file.Name));
+            }
+            catch (IOException)
+            {
+                // Held open elsewhere: the next day tries again.
+            }
+        }
+    }
+
+    public List<AppLogFile> Files()
+    {
+        if (!System.IO.Directory.Exists(Directory))
+        {
+            return [];
+        }
+
+        return new DirectoryInfo(Directory).EnumerateFiles("bigarr-*.log")
+            .Select(f => DateOf(f.Name) is { } date ? new AppLogFile(f.Name, f.Length, date) : null)
+            .OfType<AppLogFile>()
+            .OrderByDescending(f => f.Date)
+            .ToList();
+    }
+
+    /// <summary>The path of a log file by its name, or null when the name is not one of the store's files.</summary>
+    public string? PathOf(string name)
+    {
+        if (DateOf(name) is null)
+        {
+            return null;
+        }
+
+        var path = Path.Combine(Directory, name);
+        return File.Exists(path) ? path : null;
+    }
+
+    /// <summary>The entries matching the query, newest first, and whether older ones match too.</summary>
+    public (List<AppLogEntry> Entries, bool More) Query(AppLogQuery query)
+    {
+        var limit = Math.Clamp(query.Limit, 1, MaxLimit);
+        var found = new List<AppLogEntry>(Math.Min(limit, 256));
+        foreach (var file in Files())
+        {
+            if (query.Before is { } before && file.Date > DateOnly.FromDateTime(before))
+            {
+                continue;
+            }
+
+            foreach (var entry in ReadNewestFirst(Path.Combine(Directory, file.Name)))
+            {
+                if (!Matches(entry, query))
+                {
+                    continue;
+                }
+
+                if (found.Count == limit)
+                {
+                    return (found, true);
+                }
+
+                found.Add(entry);
+            }
+        }
+
+        return (found, false);
+    }
+
+    private static bool Matches(AppLogEntry entry, AppLogQuery query) =>
+        entry.Level >= query.MinLevel
+        && (query.Before is not { } before || entry.Time < before)
+        && (query.Task is null || string.Equals(entry.Task, query.Task, StringComparison.Ordinal))
+        && (query.RunId is null || string.Equals(entry.RunId, query.RunId, StringComparison.Ordinal))
+        && (string.IsNullOrWhiteSpace(query.Search)
+            || entry.Message.Contains(query.Search, StringComparison.OrdinalIgnoreCase)
+            || entry.Category.Contains(query.Search, StringComparison.OrdinalIgnoreCase)
+            || (entry.Exception?.Contains(query.Search, StringComparison.OrdinalIgnoreCase) ?? false));
+
+    private static IEnumerable<AppLogEntry> ReadNewestFirst(string path)
+    {
+        List<string> lines;
+        try
+        {
+            using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+            using var reader = new StreamReader(stream, Encoding.UTF8);
+            lines = [];
+            while (reader.ReadLine() is { } line)
+            {
+                lines.Add(line);
+            }
+        }
+        catch (FileNotFoundException)
+        {
+            yield break; // pruned meanwhile
+        }
+
+        for (var i = lines.Count - 1; i >= 0; i--)
+        {
+            if (Parse(lines[i]) is { } entry)
+            {
+                yield return entry;
+            }
+        }
+    }
+
+    private static AppLogEntry? Parse(string line)
+    {
+        if (line.Length == 0)
+        {
+            return null;
+        }
+
+        try
+        {
+            return JsonSerializer.Deserialize<AppLogEntry>(line, Json);
+        }
+        catch (JsonException)
+        {
+            return null; // a line cut by a crash
+        }
+    }
+
+    /// <summary>A file as text a person reads: one line an entry, the exception indented under it.</summary>
+    public static string AsText(string path)
+    {
+        var text = new StringBuilder();
+        using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+        using var reader = new StreamReader(stream, Encoding.UTF8);
+        while (reader.ReadLine() is { } line)
+        {
+            if (Parse(line) is not { } entry)
+            {
+                continue;
+            }
+
+            text.Append(entry.Time.ToString("yyyy-MM-dd HH:mm:ss.fff", CultureInfo.InvariantCulture))
+                .Append(" [").Append(Abbreviation(entry.Level)).Append("] ")
+                .Append(entry.Task is null ? string.Empty : $"({entry.Task} {entry.RunId}) ")
+                .Append(entry.Category).Append(": ").Append(entry.Message).Append('\n');
+            if (entry.Exception is { } exception)
+            {
+                foreach (var exceptionLine in exception.Split('\n'))
+                {
+                    text.Append("    ").Append(exceptionLine.TrimEnd('\r')).Append('\n');
+                }
+            }
+        }
+
+        return text.ToString();
+    }
+
+    private static string Abbreviation(AppLogLevel level) => level switch
+    {
+        AppLogLevel.Trace => "TRC",
+        AppLogLevel.Debug => "DBG",
+        AppLogLevel.Information => "INF",
+        AppLogLevel.Warning => "WRN",
+        AppLogLevel.Error => "ERR",
+        _ => "CRT",
+    };
+
+    private static string FileName(DateOnly date) => $"bigarr-{date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)}.log";
+
+    private static DateOnly? DateOf(string name) =>
+        FileNamePattern().Match(name) is { Success: true } match
+        && DateOnly.TryParseExact(match.Groups[1].Value, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var date)
+            ? date
+            : null;
+
+    [GeneratedRegex(@"^bigarr-(\d{4}-\d{2}-\d{2})\.log$")]
+    private static partial Regex FileNamePattern();
+
+    public void Dispose()
+    {
+        lock (_gate)
+        {
+            _writer?.Dispose();
+            _writer = null;
+        }
+    }
+}

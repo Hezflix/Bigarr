@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using Bigarr.Api.Infrastructure;
+using Bigarr.Api.Infrastructure.Logging;
 using Bigarr.Api.Infrastructure.Persistence;
 using Bigarr.Domain.Scheduling;
 using Microsoft.EntityFrameworkCore;
@@ -94,6 +95,12 @@ public sealed class TaskRunner(IServiceScopeFactory scopeFactory, SchedulerState
 
     private IEnumerable<string> ScheduledNames() => options.Value.Enabled ? state.Names : state.Names.Where(_alwaysOn.Contains);
 
+    public bool Exists(string name)
+    {
+        using var scope = scopeFactory.CreateScope();
+        return scope.ServiceProvider.GetServices<IScheduledJob>().Any(j => string.Equals(j.Name, name, StringComparison.Ordinal));
+    }
+
     public async Task<Result<TaskRunResponse>> RunAsync(string name, CancellationToken ct)
     {
         await using var scope = scopeFactory.CreateAsyncScope();
@@ -109,6 +116,8 @@ public sealed class TaskRunner(IServiceScopeFactory scopeFactory, SchedulerState
             return Failure.Conflict("Task already running", $"{job.DisplayName} is running; wait for it to finish.");
         }
 
+        // Everything logged from here to the end of the run, by the job and what it calls, is filed under the run.
+        using var logScope = TaskLogScope.Begin(job.Name, Guid.NewGuid().ToString("N")[..12]);
         try
         {
             var startedAt = time.GetUtcNow().UtcDateTime;

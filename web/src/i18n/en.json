@@ -23,6 +23,7 @@
     "settingsNotifications": "Notifications",
     "system": "System",
     "systemStatus": "Status",
+    "systemLogs": "Logs",
     "settingsConnect": "Connect",
     "settingsMediaServers": "Media servers",
     "settingsImport": "Import",
@@ -1970,11 +1971,43 @@
     "result": "Result",
     "nextRun": "Next run",
     "runNow": "Run now",
+    "logs": "Logs of the last runs",
     "running": "Running…",
     "neverRan": "never",
     "disabled": "disabled",
     "ran": "{{name}}: {{summary}}",
     "failed": "{{name}} failed: {{error}}"
+  },
+  "taskLogs": {
+    "title": "{{name}}: last runs",
+    "hint": "Everything logged while the task ran, by the task and what it called, for its last 10 runs. Older runs are in System → Logs while the files last (7 days).",
+    "entries_one": "{{count}} line",
+    "entries_other": "{{count}} lines",
+    "empty": "No run logged yet: run the task, or wait for its next run."
+  },
+  "logs": {
+    "title": "Logs",
+    "hint": "What the server logged, newest first. The files are kept 7 days in the logs folder of the config directory; a line logged by a scheduled task carries its name.",
+    "pause": "Pause",
+    "resume": "Resume live",
+    "level": "Level",
+    "atLeast": "{{level}} and above",
+    "task": "Task",
+    "anyTask": "Any, or none",
+    "search": "Search",
+    "searchPlaceholder": "Message, category, exception…",
+    "empty": "Nothing logged matches.",
+    "older": "Older lines",
+    "files": "Log files",
+    "filesHint": "A day each, as plain text: what to attach to a bug report.",
+    "levels": {
+      "trace": "Trace",
+      "debug": "Debug",
+      "information": "Info",
+      "warning": "Warning",
+      "error": "Error",
+      "critical": "Critical"
+    }
   },
   "connect": {
     "title": "Connect",
