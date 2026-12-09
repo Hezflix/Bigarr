@@ -92,6 +92,38 @@ public sealed class AppLogTests(BigarrApiFactory factory) : IClassFixture<Bigarr
         }
     }
 
+    [Fact]
+    public void A_day_keeps_its_latest_lines_within_its_size_cap()
+    {
+        var directory = Path.Combine(Path.GetTempPath(), $"bigarr-logs-cap-{Guid.NewGuid():N}");
+        var time = new MutableTimeProvider(new DateTimeOffset(2026, 12, 1, 10, 0, 0, TimeSpan.Zero));
+        try
+        {
+            using var store = new AppLogStore(Options.Create(new BigarrOptions { ConfigDirectory = directory }), time) { MaxBytesPerDay = 20_000 };
+            for (var i = 0; i < 500; i++)
+            {
+                time.Advance(TimeSpan.FromSeconds(1));
+                store.Write(Entry(store.Now, AppLogLevel.Information, $"line {i:D3} {new string('x', 100)}"));
+            }
+
+            // Two files for the day at most, the current one first, together under the cap.
+            var files = store.Files();
+            Assert.Equal(["bigarr-2026-12-01.log", "bigarr-2026-12-01.1.log"], files.Select(f => f.Name));
+            Assert.True(files.Sum(f => f.Size) <= 20_000 + 400, $"{files.Sum(f => f.Size)} bytes kept");
+
+            // The newest lines are kept, newest first across both files, and the oldest are gone.
+            var entries = store.Query(new AppLogQuery(Limit: AppLogStore.MaxLimit)).Entries;
+            Assert.StartsWith("line 499", entries[0].Message, StringComparison.Ordinal);
+            Assert.Equal(entries.OrderByDescending(e => e.Time).Select(e => e.Message), entries.Select(e => e.Message));
+            Assert.DoesNotContain(entries, e => e.Message.StartsWith("line 000", StringComparison.Ordinal));
+            Assert.NotNull(store.PathOf("bigarr-2026-12-01.1.log"));
+        }
+        finally
+        {
+            Directory.Delete(directory, recursive: true);
+        }
+    }
+
     private static AppLogEntry Entry(DateTime time, AppLogLevel level, string message, string? task = null) =>
         new(time, level, "Tests", message, null, task, task is null ? null : "run1");
 }
