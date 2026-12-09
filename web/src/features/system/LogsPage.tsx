@@ -113,6 +113,7 @@ export function LogsPage() {
                 <a href={logs.downloadUrl(file.name)} download>
                   <DownloadIcon />
                   {formatDate(file.date)}
+                  {file.name.endsWith('.1.log') && <span className="text-muted-foreground">{t('logs.earlierPart')}</span>}
                   <span className="text-muted-foreground">{formatBytes(file.size)}</span>
                 </a>
               </Button>

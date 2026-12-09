@@ -27,13 +27,21 @@ public sealed record AppLogFile(string Name, long Size, DateOnly Date);
 
 /// <summary>
 /// The app log on disk: one JSON line per entry in <c>{config}/logs/bigarr-yyyy-MM-dd.log</c>, a file a day, kept
-/// <see cref="RetentionDays"/> days. Writes go straight to the file (flushed each time) so a crash loses nothing and a
+/// <see cref="RetentionDays"/> days, and at most <see cref="MaxBytesPerDay"/> a day: when the day's file reaches half
+/// of it, it becomes <c>bigarr-yyyy-MM-dd.1.log</c> (replacing the previous one) and a fresh file starts, so a noisy day
+/// keeps its latest lines and never fills the disk. Writes go straight to the file (flushed each time) so a crash loses nothing and a
 /// read right after a run sees it; reads scan the files newest first. A failing disk never takes the app down: the entry
 /// is dropped and the console still has it.
 /// </summary>
 public sealed partial class AppLogStore(IOptions<BigarrOptions> options, TimeProvider time) : IDisposable
 {
     public const int RetentionDays = 7;
+
+    /// <summary>The default of <see cref="MaxBytesPerDay"/>: 20 MB.</summary>
+    public const long DefaultMaxBytesPerDay = 20L * 1024 * 1024;
+
+    /// <summary>What a day's files hold at most, the current file and the rolled-over one together.</summary>
+    public long MaxBytesPerDay { get; init; } = DefaultMaxBytesPerDay;
 
     /// <summary>The most a query returns, whatever it asks.</summary>
     public const int MaxLimit = 1000;
@@ -67,6 +75,10 @@ public sealed partial class AppLogStore(IOptions<BigarrOptions> options, TimePro
 
                 _writer!.WriteLine(line);
                 _writer.Flush();
+                if (_writer.BaseStream.Length >= MaxBytesPerDay / 2)
+                {
+                    RollOver();
+                }
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {
@@ -86,6 +98,14 @@ public sealed partial class AppLogStore(IOptions<BigarrOptions> options, TimePro
         _writer = new StreamWriter(stream, new UTF8Encoding(false));
         _writerDate = date;
         Prune(date);
+    }
+
+    /// <summary>The day's file is full: it replaces the previous rolled-over one and the next line starts a new file.</summary>
+    private void RollOver()
+    {
+        _writer?.Dispose();
+        _writer = null;
+        File.Move(Path.Combine(Directory, FileName(_writerDate)), Path.Combine(Directory, FileName(_writerDate, rolled: true)), overwrite: true);
     }
 
     /// <summary>Deletes the files older than the retention; runs when a new day's file opens.</summary>
@@ -115,6 +135,7 @@ public sealed partial class AppLogStore(IOptions<BigarrOptions> options, TimePro
             .Select(f => DateOf(f.Name) is { } date ? new AppLogFile(f.Name, f.Length, date) : null)
             .OfType<AppLogFile>()
             .OrderByDescending(f => f.Date)
+            .ThenBy(f => IsRolled(f.Name)) // a day's current file holds its newer lines
             .ToList();
     }
 
@@ -254,7 +275,10 @@ public sealed partial class AppLogStore(IOptions<BigarrOptions> options, TimePro
         _ => "CRT",
     };
 
-    private static string FileName(DateOnly date) => $"bigarr-{date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)}.log";
+    private static string FileName(DateOnly date, bool rolled = false) =>
+        $"bigarr-{date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)}{(rolled ? ".1" : string.Empty)}.log";
+
+    private static bool IsRolled(string name) => name.EndsWith(".1.log", StringComparison.Ordinal);
 
     private static DateOnly? DateOf(string name) =>
         FileNamePattern().Match(name) is { Success: true } match
@@ -262,7 +286,7 @@ public sealed partial class AppLogStore(IOptions<BigarrOptions> options, TimePro
             ? date
             : null;
 
-    [GeneratedRegex(@"^bigarr-(\d{4}-\d{2}-\d{2})\.log$")]
+    [GeneratedRegex(@"^bigarr-(\d{4}-\d{2}-\d{2})(?:\.1)?\.log$")]
     private static partial Regex FileNamePattern();
 
     public void Dispose()

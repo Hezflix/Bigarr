@@ -1987,7 +1987,7 @@
   },
   "logs": {
     "title": "Logs",
-    "hint": "What the server logged, newest first. The files are kept 7 days in the logs folder of the config directory; a line logged by a scheduled task carries its name.",
+    "hint": "What the server logged, newest first. The files are kept 7 days, up to 20 MB a day, in the logs folder of the config directory; a line logged by a scheduled task carries its name.",
     "pause": "Pause",
     "resume": "Resume live",
     "level": "Level",
@@ -1999,7 +1999,8 @@
     "empty": "Nothing logged matches.",
     "older": "Older lines",
     "files": "Log files",
-    "filesHint": "A day each, as plain text: what to attach to a bug report.",
+    "filesHint": "A day each, as plain text: what to attach to a bug report. A busy day is split in two, the earlier lines apart.",
+    "earlierPart": "earlier lines",
     "levels": {
       "trace": "Trace",
       "debug": "Debug",
