@@ -107,8 +107,8 @@ jobs:
           context: .
           platforms: linux/amd64
           push: false
+          # Read only: main's release keeps the cache. Writing one per pull request took as long as the build itself.
           cache-from: type=gha
-          cache-to: type=gha,mode=max
 
   # Every merge to main is a release: the version comes from the commits since the last v* tag
   # (.github/scripts/next-version.sh), the image is published as X.Y.Z, X.Y, edge and sha-*, then the tag and a
