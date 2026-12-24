@@ -112,14 +112,42 @@ jobs:
 
   # Every merge to main is a release: the version comes from the commits since the last v* tag
   # (.github/scripts/next-version.sh), the image is published as X.Y.Z, X.Y, edge and sha-*, then the tag and a
-  # GitHub release are created. One run at a time, so two quick merges never compute the same version. The runs can
-  # still take the lock out of order: when a later commit has already been released, this one shipped inside it, and
-  # its run publishes nothing (it would compute that version again and put older code behind its image tags and edge).
-  docker:
-    name: Docker image (multi-arch)
-    needs: build-test
+  # GitHub release are created.
+  # The image is built while the tests run and pushed by digest only: without a tag nobody pulls it. The release job
+  # names it once the tests pass.
+  release-image:
+    name: Release image (multi-arch)
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      packages: write
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+      image: ${{ steps.build.outputs.image }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - id: version
+        name: Next version
+        run: echo "version=$(.github/scripts/next-version.sh)" | tee -a "$GITHUB_OUTPUT"
+      - id: build
+        uses: ./.github/actions/release-image
+        with:
+          version: ${{ steps.version.outputs.version }}
+          token: ${{ secrets.GITHUB_TOKEN }}
+
+  # One release at a time, so two quick merges never publish the same version. The runs can still take the lock out of
+  # order: when a later commit has already been released, this one shipped inside it, and its run publishes nothing (it
+  # would compute that version again and put older code behind its image tags and edge).
+  docker:
+    name: Release
+    needs: [build-test, release-image]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
     permissions:
       contents: write
       packages: write
@@ -133,6 +161,8 @@ jobs:
 
       - id: version
         name: Next version
+        env:
+          BUILT: ${{ needs.release-image.outputs.version }}
         run: |
           shipped=$(git tag --contains HEAD --list 'v[0-9]*' --sort=v:refname | head -n 1)
           if [[ -n "$shipped" ]]; then
@@ -144,12 +174,19 @@ jobs:
           version=$(.github/scripts/next-version.sh)
           echo "version=$version" >> "$GITHUB_OUTPUT"
           echo "minor=${version%.*}" >> "$GITHUB_OUTPUT"
-          echo "Release: ${version:-none}"
+          echo "Release: ${version:-none}, image built as ${BUILT:-none}"
+          if [[ "$version" != "$BUILT" ]]; then
+            echo "rebuild=true" >> "$GITHUB_OUTPUT"
+          fi
 
-      - uses: docker/setup-qemu-action@v4
-        if: steps.version.outputs.publish == 'true'
-      - uses: docker/setup-buildx-action@v4
-        if: steps.version.outputs.publish == 'true'
+      # The image carries its version (System → Status). Another merge was released while this one was tested: the
+      # version moved on, and the image is built again with the right one.
+      - id: rebuild
+        if: steps.version.outputs.rebuild == 'true'
+        uses: ./.github/actions/release-image
+        with:
+          version: ${{ steps.version.outputs.version }}
+          token: ${{ secrets.GITHUB_TOKEN }}
 
       - uses: docker/login-action@v4
         if: steps.version.outputs.publish == 'true'
@@ -169,19 +206,12 @@ jobs:
             type=raw,value=${{ steps.version.outputs.version }},enable=${{ steps.version.outputs.version != '' }}
             type=raw,value=${{ steps.version.outputs.minor }},enable=${{ steps.version.outputs.version != '' }}
 
-      - uses: docker/build-push-action@v7
+      - name: Tag the image
         if: steps.version.outputs.publish == 'true'
-        with:
-          context: .
-          platforms: linux/amd64,linux/arm64
-          push: true
-          tags: ${{ steps.meta.outputs.tags }}
-          # The release reports its version (System → Status).
-          build-args: |
-            VERSION=${{ steps.version.outputs.version }}
-          labels: ${{ steps.meta.outputs.labels }}
-          cache-from: type=gha
-          cache-to: type=gha,mode=max
+        env:
+          TAGS: ${{ steps.meta.outputs.tags }}
+          IMAGE: ${{ steps.rebuild.outputs.image || needs.release-image.outputs.image }}
+        run: docker buildx imagetools create $(printf -- '--tag %s ' $TAGS) "$IMAGE"
 
       # After the image, so a tag always has its image.
       - name: Tag and release

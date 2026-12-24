@@ -1,0 +1,61 @@
+name: Release image
+description: Builds the image for amd64 and arm64 and pushes it to ghcr.io by digest, without a tag.
+
+inputs:
+  version:
+    description: X.Y.Z, or empty to keep the project's version.
+    required: false
+  token:
+    description: Token that may push to ghcr.io.
+    required: true
+
+outputs:
+  image:
+    description: The pushed image, name@digest.
+    value: ${{ steps.pushed.outputs.image }}
+
+runs:
+  using: composite
+  steps:
+    - uses: docker/setup-qemu-action@v4
+    - uses: docker/setup-buildx-action@v4
+
+    - uses: docker/login-action@v4
+      with:
+        registry: ghcr.io
+        username: ${{ github.actor }}
+        password: ${{ inputs.token }}
+
+    # An image name is lower case, the owner may not be.
+    - id: name
+      shell: bash
+      env:
+        OWNER: ${{ github.repository_owner }}
+      run: echo "name=ghcr.io/${OWNER,,}/bigarr" >> "$GITHUB_OUTPUT"
+
+    - id: meta
+      uses: docker/metadata-action@v6
+      with:
+        images: ${{ steps.name.outputs.name }}
+        tags: |
+          type=raw,value=${{ inputs.version }},enable=${{ inputs.version != '' }}
+          type=edge,branch=main
+
+    - id: build
+      uses: docker/build-push-action@v7
+      with:
+        context: .
+        platforms: linux/amd64,linux/arm64
+        outputs: type=image,name=${{ steps.name.outputs.name }},push-by-digest=true,name-canonical=true,push=true
+        # The release reports its version (System → Status).
+        build-args: |
+          VERSION=${{ inputs.version }}
+        labels: ${{ steps.meta.outputs.labels }}
+        cache-from: type=gha
+        cache-to: type=gha,mode=max
+
+    - id: pushed
+      shell: bash
+      env:
+        IMAGE: ${{ steps.name.outputs.name }}@${{ steps.build.outputs.digest }}
+      run: echo "image=$IMAGE" >> "$GITHUB_OUTPUT"
