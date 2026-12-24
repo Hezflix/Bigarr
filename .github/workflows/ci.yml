@@ -10,9 +10,11 @@ permissions:
   contents: read
 
 jobs:
-  build-test:
-    name: Build & test
+  # The checks run side by side, each on its own runner; "Build & test" at the end is the one result to require.
+  web:
+    name: Front
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v7
 
@@ -41,37 +43,33 @@ jobs:
           bun run build
           bun run test
 
+  format:
+    name: Format
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
       - uses: actions/setup-dotnet@v6
         with:
           global-json-file: global.json
-
-      # ffprobe reads media info from imported files; the reader tests probe a clip rendered by ffmpeg.
-      # Ubuntu's mirror can stall or be unreachable: give it a few minutes, then take a static build from
-      # GitHub. The tests that need ffmpeg skip themselves without it, so a failure here never blocks the build.
-      - name: Install ffmpeg
-        timeout-minutes: 8
-        continue-on-error: true
-        run: |
-          if sudo timeout 150 apt-get -o Acquire::Retries=2 -o Acquire::http::Timeout=20 -o Acquire::https::Timeout=20 update -q \
-            && sudo timeout 180 apt-get install -y -q --no-install-recommends ffmpeg; then
-            exit 0
-          fi
-          echo "::warning::Ubuntu's mirror did not answer, using a static ffmpeg build"
-          # A dated build of a release branch, checked: the month-end builds are kept two years (until late 2028).
-          ffmpeg_build=ffmpeg-n8.1.3-27-g8dca1586f4-linux64-gpl-8.1
-          ffmpeg_sha256=41e9c565594c390622cf968d82fa4135d9e9a11d06c1515644288cbc844e3380
-          curl -fsSL --retry 3 --max-time 180 -o "$RUNNER_TEMP/ffmpeg.tar.xz" \
-            "https://github.com/FFmpeg-Builds/FFmpeg-Builds/releases/download/autobuild-2026-10-31-12-59/$ffmpeg_build.tar.xz"
-          echo "$ffmpeg_sha256  $RUNNER_TEMP/ffmpeg.tar.xz" | sha256sum -c -
-          tar -xJ -C "$RUNNER_TEMP" -f "$RUNNER_TEMP/ffmpeg.tar.xz"
-          echo "$RUNNER_TEMP/$ffmpeg_build/bin" >> "$GITHUB_PATH"
-
-      - name: Restore
-        run: dotnet restore
-
+      - run: dotnet restore
       - name: Format check
         run: dotnet format --verify-no-changes --no-restore
 
+  # The full build: every analyzer, warnings as errors, and the OpenAPI document.
+  build:
+    name: Build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version-file: web/.bun-version
+      - uses: actions/setup-dotnet@v6
+        with:
+          global-json-file: global.json
+      - run: dotnet restore
       - name: Build
         run: dotnet build -c Release --no-restore
 
@@ -82,14 +80,86 @@ jobs:
           bun run gen:api
           git diff --exit-code -- src/api/generated
 
+  test:
+    name: Test ${{ matrix.shard }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4, 5]
+    env:
+      # A pinned, dated build of a release branch: the month-end builds are kept two years (until late 2028).
+      FFMPEG_RELEASE: autobuild-2026-10-31-12-59
+      FFMPEG_BUILD: ffmpeg-n8.1.3-27-g8dca1586f4-linux64-gpl-8.1
+      FFMPEG_SHA256: 41e9c565594c390622cf968d82fa4135d9e9a11d06c1515644288cbc844e3380
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-dotnet@v6
+        with:
+          global-json-file: global.json
+
+      # ffprobe reads media info from imported files; the reader tests probe a clip rendered by ffmpeg. The static
+      # build comes from the cache, else from GitHub, else Ubuntu's package. The tests that need ffmpeg skip
+      # themselves without it, so a failure here never blocks the build.
+      - id: ffmpeg
+        uses: actions/cache@v6
+        continue-on-error: true
+        with:
+          path: ~/ffmpeg
+          key: ${{ env.FFMPEG_BUILD }}
+      - name: Install ffmpeg
+        timeout-minutes: 8
+        continue-on-error: true
+        run: |
+          if [[ ! -x ~/ffmpeg/ffprobe ]]; then
+            if curl -fsSL --retry 3 --max-time 180 -o "$RUNNER_TEMP/ffmpeg.tar.xz" \
+                "https://github.com/FFmpeg-Builds/FFmpeg-Builds/releases/download/$FFMPEG_RELEASE/$FFMPEG_BUILD.tar.xz" \
+              && echo "$FFMPEG_SHA256  $RUNNER_TEMP/ffmpeg.tar.xz" | sha256sum -c -; then
+              mkdir -p ~/ffmpeg
+              tar -xJ -C ~/ffmpeg --strip-components=2 -f "$RUNNER_TEMP/ffmpeg.tar.xz" \
+                "$FFMPEG_BUILD/bin/ffmpeg" "$FFMPEG_BUILD/bin/ffprobe"
+            else
+              echo "::warning::The static ffmpeg build is unavailable, using Ubuntu's package"
+              sudo timeout 150 apt-get -o Acquire::Retries=2 update -q
+              sudo timeout 180 apt-get install -y -q --no-install-recommends ffmpeg
+              exit 0
+            fi
+          fi
+          echo "$HOME/ffmpeg" >> "$GITHUB_PATH"
+
+      # The Build job judges the code: here the analyzers and the OpenAPI document would only cost time.
+      - name: Build the tests
+        run: |
+          dotnet restore
+          dotnet build -c Release --no-restore -p:RunAnalyzers=false -p:OpenApiGenerateDocumentsOnBuild=false
+
+      # The tests create a few hundred SQLite databases: in memory, their syncs cost nothing.
       - name: Test
-        run: dotnet test -c Release --no-build --logger "trx;LogFileName=results.trx" --results-directory TestResults
+        run: |
+          mkdir -p /dev/shm/tmp
+          TMPDIR=/dev/shm/tmp .github/scripts/test-shard.sh ${{ matrix.shard }} ${{ strategy.job-total }}
 
       - uses: actions/upload-artifact@v7
         if: always()
         with:
-          name: test-results
+          name: test-results-${{ matrix.shard }}
           path: TestResults
+
+  # Always runs: a skipped job would count as a success.
+  build-test:
+    name: Build & test
+    if: always()
+    needs: [web, format, build, test]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Every job passed
+        env:
+          RESULTS: ${{ toJSON(needs) }}
+        run: |
+          jq -r 'to_entries[] | "\(.key): \(.value.result)"' <<< "$RESULTS"
+          jq -e 'all(.[]; .result == "success")' <<< "$RESULTS" > /dev/null
 
   # The image is only published from main, but it is built for every pull request: what breaks the image build
   # (its own context, its own base images) must fail the pull request, not the release.
