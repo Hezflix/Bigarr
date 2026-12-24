@@ -425,6 +425,8 @@ public sealed class PlexSignInTests
         /// <summary>Everything the app logged, to check what it never writes.</summary>
         public string Logs => string.Join('\n', _logs.Lines);
 
+        protected override bool ShareEfCoreCaches => false;
+
         protected override void ConfigureWebHost(IWebHostBuilder builder)
         {
             base.ConfigureWebHost(builder);

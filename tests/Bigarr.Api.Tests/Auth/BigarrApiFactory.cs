@@ -1,8 +1,12 @@
 using System.Net;
+using Bigarr.Api.Infrastructure.Persistence;
+using Bigarr.Api.Tests.Persistence;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Data.Sqlite;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging.Abstractions;
 
 namespace Bigarr.Api.Tests.Auth;
 
@@ -36,6 +40,13 @@ public class BigarrApiFactory : WebApplicationFactory<Program>
 
     public string ConfigDirectory => _configDirectory;
 
+    /// <summary>
+    /// EF Core keeps its built model and compiled queries per logger factory. Every app has its own, so without this each
+    /// one builds them again, which is most of the cost of starting it. A factory that reads what the app logs turns this
+    /// off, to keep EF Core's lines among them.
+    /// </summary>
+    protected virtual bool ShareEfCoreCaches => true;
+
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
         builder.UseEnvironment("Testing");
@@ -52,6 +63,18 @@ public class BigarrApiFactory : WebApplicationFactory<Program>
         foreach (var (key, value) in _settings)
         {
             builder.UseSetting(key, value);
+        }
+
+        var database = Path.Combine(_configDirectory, "bigarr.db");
+        if (!File.Exists(database))
+        {
+            Directory.CreateDirectory(_configDirectory);
+            MigratedDatabase.WriteTo(database);
+        }
+
+        if (ShareEfCoreCaches)
+        {
+            builder.ConfigureServices(services => services.ConfigureDbContext<BigarrDbContext>(options => options.UseLoggerFactory(NullLoggerFactory.Instance)));
         }
 
         if (_time is not null)
