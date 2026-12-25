@@ -19,7 +19,7 @@ public sealed class MovieSummaryQuery(BigarrDbContext db, CustomFormatScorer sco
     public async Task<List<MovieSummary>> ListAsync(CancellationToken ct)
     {
         var rows = await db.Movies.AsNoTracking()
-            .OrderBy(m => m.SortTitle).ThenBy(m => m.Year)
+            .OrderBy(m => m.SortTitle).ThenBy(m => m.Year).ThenBy(m => m.Id) // the same list in the same order: its tag depends on it
             .Select(m => new MovieRow(
                 m.Id,
                 m.TmdbId,

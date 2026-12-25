@@ -1,6 +1,7 @@
 using Bigarr.Api.Infrastructure;
 using Bigarr.Api.Infrastructure.Auth;
 using Bigarr.Api.Infrastructure.Decision;
+using Bigarr.Api.Infrastructure.Http;
 using Bigarr.Api.Infrastructure.Media;
 using Bigarr.Domain.Movies;
 using Microsoft.AspNetCore.Http.HttpResults;
@@ -14,7 +15,7 @@ public static class MoviesEndpoints
     {
         var group = app.MapGroup("/api/v1/movies").WithTags("Movies").RequireAuthorization(AuthPolicies.Api);
 
-        group.MapGet("/", ListAsync);
+        group.MapGet("/", ListAsync).WithRevalidation();
         group.MapGet("/lookup", LookupAsync);
         group.MapGet("/{id:int}", GetAsync);
         group.MapPost("/", AddAsync);

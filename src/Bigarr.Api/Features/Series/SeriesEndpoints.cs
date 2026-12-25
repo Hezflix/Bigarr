@@ -1,6 +1,7 @@
 namespace Bigarr.Api.Features.Series;
 
 using Bigarr.Api.Infrastructure.Auth;
+using Bigarr.Api.Infrastructure.Http;
 using Microsoft.AspNetCore.Http.HttpResults;
 
 public static class SeriesEndpoints
@@ -9,7 +10,7 @@ public static class SeriesEndpoints
     {
         var group = app.MapGroup("/api/v1/series").WithTags("Series").RequireAuthorization(AuthPolicies.Api);
 
-        group.MapGet("/", ListAsync);
+        group.MapGet("/", ListAsync).WithRevalidation();
         group.MapGet("/lookup", LookupAsync);
         group.MapGet("/{id:int}", GetAsync);
         group.MapGet("/{id:int}/episodes", EpisodesAsync);
