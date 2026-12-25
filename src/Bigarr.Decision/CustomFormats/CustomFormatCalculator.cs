@@ -10,6 +10,7 @@ namespace Bigarr.Decision.CustomFormats;
 public sealed class CustomFormatCalculator
 {
     private readonly List<(CustomFormatDefinition Definition, List<ICustomFormatSpecification> Specifications)> _formats;
+    private readonly RegexSpecificationBase[] _regexes;
 
     public CustomFormatCalculator(IEnumerable<CustomFormatDefinition> definitions)
     {
@@ -17,13 +18,26 @@ public sealed class CustomFormatCalculator
         _formats = definitions
             .Select(d => (d, d.Specifications.Select(s => CustomFormatSpecificationFactory.Create(s, d.Name)).ToList()))
             .ToList();
+        _regexes = _formats.SelectMany(f => f.Specifications).OfType<RegexSpecificationBase>().ToArray();
     }
 
     /// <summary>
     /// How many regexes ran out of time so far. A match during which it grew says what a busy machine had time for, not
     /// what the file is: it is not worth remembering.
     /// </summary>
-    public int Timeouts => _formats.Sum(f => f.Specifications.OfType<RegexSpecificationBase>().Sum(s => s.Timeouts));
+    public int Timeouts
+    {
+        get
+        {
+            var total = 0;
+            foreach (var regex in _regexes)
+            {
+                total += regex.Timeouts;
+            }
+
+            return total;
+        }
+    }
 
     public static CustomFormatCalculator Empty { get; } = new([]);
 

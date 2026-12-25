@@ -327,10 +327,9 @@ public sealed class EpisodeFileFormatMatches(TimeProvider time)
     {
         ArgumentNullException.ThrowIfNull(file);
         ArgumentNullException.ThrowIfNull(calculator);
-        var today = DateOnly.FromDateTime(time.GetLocalNow().DateTime);
-        var facts = quality is null ? null : new QualityFacts(quality.Source, quality.Resolution, quality.Modifier);
+        (QualitySource, int, QualityModifier)? facts = quality is null ? null : (quality.Source, quality.Resolution, quality.Modifier);
         if (_entries.TryGetValue(file.Id, out var entry) && entry.Signature == signature && entry.Quality == facts && entry.Input.Equals(file)
-            && (entry.OnlyOn is null || entry.OnlyOn == today))
+            && (entry.OnlyOn is null || entry.OnlyOn == Today))
         {
             return entry.Ids;
         }
@@ -342,15 +341,15 @@ public sealed class EpisodeFileFormatMatches(TimeProvider time)
         if (calculator.Timeouts == timeouts)
         {
             // Its own copy of the languages: the caller's list may be an entity's, edited in place later.
-            _entries[file.Id] = new Entry(file with { Languages = [.. file.Languages] }, facts, signature, readable ? null : today, ids);
+            _entries[file.Id] = new Entry(file with { Languages = [.. file.Languages] }, facts, signature, readable ? null : Today, ids);
         }
 
         return ids;
     }
 
-    private sealed record QualityFacts(QualitySource Source, int Resolution, QualityModifier Modifier);
+    private DateOnly Today => DateOnly.FromDateTime(time.GetLocalNow().DateTime);
 
-    private sealed record Entry(EpisodeFileRow Input, QualityFacts? Quality, string Signature, DateOnly? OnlyOn, int[] Ids);
+    private sealed record Entry(EpisodeFileRow Input, (QualitySource, int, QualityModifier)? Quality, string Signature, DateOnly? OnlyOn, int[] Ids);
 
     public void Retain(IReadOnlySet<int> fileIds)
     {
