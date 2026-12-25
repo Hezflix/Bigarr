@@ -110,46 +110,50 @@ public sealed class BlocklistService(BigarrDbContext db)
         page = Math.Max(1, page);
         pageSize = Math.Clamp(pageSize, 1, 200);
 
-        var query = from entry in db.Blocklist.AsNoTracking()
-                    join version in db.MovieVersions.AsNoTracking().Include(v => v.Movie) on entry.TargetId equals version.Id into versions
-                    from version in versions.DefaultIfEmpty()
-                    select new { Entry = entry, Version = version };
+        var query = db.Blocklist.AsNoTracking();
         if (movieId is not null)
         {
-            query = query.Where(x => x.Version != null && x.Version.MovieId == movieId);
+            query = query.Where(e => db.MovieVersions.Where(v => v.MovieId == movieId).Select(v => v.Id).Contains(e.TargetId));
         }
 
         if (seriesId is not null)
         {
-            query = query.Where(x => db.EpisodeTargets.Any(t => t.Id == x.Entry.TargetId && t.Version.SeriesId == seriesId));
+            query = query.Where(e => db.EpisodeTargets.Where(t => t.Version.SeriesId == seriesId).Select(t => t.Id).Contains(e.TargetId));
         }
 
         var total = await query.CountAsync(ct);
-        var rows = await query.OrderByDescending(x => x.Entry.CreatedAt).ThenByDescending(x => x.Entry.Id).Skip((page - 1) * pageSize).Take(pageSize).ToListAsync(ct);
+        var entries = await query.OrderByDescending(e => e.CreatedAt).ThenByDescending(e => e.Id).Skip((page - 1) * pageSize).Take(pageSize).ToListAsync(ct);
+
+        // Versions and films are read for the page only: SQLite answers a join by first building every version of the library.
+        var targetIds = entries.Select(e => e.TargetId).Distinct().ToList();
+        var versions = targetIds.Count == 0
+            ? []
+            : await db.MovieVersions.AsNoTracking().Include(v => v.Movie).Where(v => targetIds.Contains(v.Id)).ToDictionaryAsync(v => v.Id, ct);
 
         // Series entries point at (version, episode) pairs: their show, version and episode are read for the page only.
-        var pairIds = rows.Where(r => r.Version is null).Select(r => r.Entry.TargetId).ToList();
+        var pairIds = targetIds.Where(id => !versions.ContainsKey(id)).ToList();
         var pairs = pairIds.Count == 0
             ? []
             : await db.EpisodeTargets.AsNoTracking().Where(t => pairIds.Contains(t.Id))
                 .Select(t => new { t.Id, t.Version.Name, t.Version.SeriesId, t.Version.Series.Title, t.Version.Series.Year, t.Version.Series.Images, t.Episode.SeasonNumber, t.Episode.EpisodeNumber })
                 .ToDictionaryAsync(t => t.Id, ct);
         return new BlocklistPageResponse(
-            rows.Select(x =>
+            entries.Select(entry =>
             {
-                var response = ToResponse(x.Entry, x.Version);
-                return pairs.GetValueOrDefault(x.Entry.TargetId) is { } pair
-                    ? response with
+                var pair = pairs.GetValueOrDefault(entry.TargetId);
+                var quality = pair is null ? GrabService.QualityOf(entry.SourceTitle) : GrabService.EpisodeQualityOf(entry.SourceTitle);
+                var response = ToResponse(entry, versions.GetValueOrDefault(entry.TargetId), quality);
+                return pair is null
+                    ? response
+                    : response with
                     {
                         VersionName = pair.Name,
                         MovieYear = pair.Year,
                         PosterUrl = pair.Images.FirstOrDefault(i => i.Type == ImageType.Poster)?.RemoteUrl,
-                        Quality = GrabService.EpisodeQualityOf(x.Entry.SourceTitle),
                         SeriesId = pair.SeriesId,
                         SeriesTitle = pair.Title,
                         Episode = $"S{pair.SeasonNumber:00}E{pair.EpisodeNumber:00}",
-                    }
-                    : response;
+                    };
             }).ToList(),
             total,
             page,
@@ -165,7 +169,7 @@ public sealed class BlocklistService(BigarrDbContext db)
     public async Task<int> DeleteManyAsync(IReadOnlyCollection<int> ids, CancellationToken ct) =>
         ids.Count == 0 ? 0 : await db.Blocklist.Where(b => ids.Contains(b.Id)).ExecuteDeleteAsync(ct);
 
-    private static BlocklistEntryResponse ToResponse(BlocklistEntry entry, MovieVersion? version) => new(
+    private static BlocklistEntryResponse ToResponse(BlocklistEntry entry, MovieVersion? version, string? quality) => new(
         entry.Id,
         entry.TargetId,
         version?.Name,
@@ -174,7 +178,7 @@ public sealed class BlocklistService(BigarrDbContext db)
         version?.Movie.Year,
         version?.Movie.Images.FirstOrDefault(i => i.Type == ImageType.Poster)?.RemoteUrl,
         entry.SourceTitle,
-        GrabService.QualityOf(entry.SourceTitle),
+        quality,
         entry.ReleaseGuid,
         entry.InfoHash,
         entry.IndexerId,
