@@ -1,3 +1,4 @@
+using System.Data.Common;
 using Bigarr.Api.Features.MediaChecks;
 using Bigarr.Api.Infrastructure.Persistence;
 using Bigarr.Api.Tests.Metadata;
@@ -6,6 +7,8 @@ using Bigarr.Domain.Library;
 using Bigarr.Domain.Movies;
 using Bigarr.Domain.Quality;
 using Bigarr.Domain.Tv;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Diagnostics;
 
 namespace Bigarr.Api.Tests.MediaChecks;
 
@@ -101,6 +104,176 @@ public sealed class MediaChecksServiceTests : IDisposable
     }
 
     [Fact]
+    public async Task Codecs_are_compared_and_shown_as_the_media_info_spells_them_with_the_oldest_file_first_when_only_the_case_differs()
+    {
+        await using (var db = _database.CreateContext())
+        {
+            var show = await SeriesAsync(db, "Spelling Show");
+            AddFile(db, show, 1, [1], "av1", "A");
+            await db.SaveChangesAsync();
+            AddFile(db, show, 1, [2], "AV1", "A");
+            await db.SaveChangesAsync();
+            AddFile(db, show, 1, [3], "HEVC", "A");
+            AddFile(db, show, 1, [4], "X265", "A");
+            AddFile(db, show, 1, [5], "", "A");
+            AddFile(db, show, 2, [1], "É", "A");
+            AddFile(db, show, 2, [2], "é", "A");
+            AddFile(db, show, 2, [3], "é", "A");
+            AddFile(db, show, 3, [1], "AVC", "A");
+            AddFile(db, show, 3, [2], "x264", "A");
+            await db.SaveChangesAsync();
+        }
+
+        await using var read = _database.CreateContext();
+        var result = await Service(read).SeasonCodecsAsync(CancellationToken.None);
+
+        Assert.Equal([1, 2], result.Items.Select(i => i.SeasonNumber));
+        Assert.Equal([B("h265", 2, [3, 4]), B("av1", 1, [1]), B("AV1", 1, [2])], result.Items[0].Buckets, BucketComparer.Instance);
+        Assert.Equal([B("é", 2, [2, 3]), B("É", 1, [1])], result.Items[1].Buckets, BucketComparer.Instance);
+        Assert.Equal(1, result.FilesWithoutMediaInfo);
+    }
+
+    [Fact]
+    public async Task Release_groups_differing_by_case_or_surrounding_spaces_are_one_group_shown_in_its_most_common_spelling()
+    {
+        await using (var db = _database.CreateContext())
+        {
+            var show = await SeriesAsync(db, "Groups Show");
+            AddFile(db, show, 1, [1], "x265", "É");
+            AddFile(db, show, 1, [2], "x265", "\té");
+            AddFile(db, show, 1, [3], "x265", "é\u00a0");
+            AddFile(db, show, 1, [4], "x265", " \t");
+            AddFile(db, show, 2, [1], "x265", "é");
+            AddFile(db, show, 2, [2], "x265", " É ");
+            AddFile(db, show, 2, [3], "x265", "NTb");
+            AddFile(db, show, 2, [4], "x265", "é\t");
+            AddFile(db, show, 2, [5], "x265", "");
+            await db.SaveChangesAsync();
+        }
+
+        await using var read = _database.CreateContext();
+        var result = await Service(read).SeasonGroupsAsync(CancellationToken.None);
+
+        var season = Assert.Single(result.Items);
+        Assert.Equal(2, season.SeasonNumber);
+        Assert.Equal([B("é", 3, [1, 2, 4]), B("NTb", 1, [3]), B(null, 1, [5])], season.Buckets, BucketComparer.Instance);
+    }
+
+    [Fact]
+    public async Task A_series_using_another_order_is_checked_by_its_seasons_and_numbers_without_the_episodes_that_order_lacks()
+    {
+        await using (var db = _database.CreateContext())
+        {
+            var show = await SeriesAsync(db, "Order Show");
+            show.Series.Ordering = EpisodeOrder.TmdbDefault;
+            AddFile(db, show, 1, [1, 2, 3], "x264", "A");
+            AddFile(db, show, 1, [4], "x265", "B");
+            AddFile(db, show, 1, [5], "x265", "B");
+            AddFile(db, show, 0, [1], "x265", "B");
+            AddFile(db, show, 0, [2], "AV1", "C");
+            AddFile(db, show, 1, [6], null, "C");
+            AddFile(db, show, 1, [], null, "C");
+            foreach (var episode in db.Episodes.Local)
+            {
+                (episode.OrderSeasonNumber, episode.OrderEpisodeNumber) = (episode.SeasonNumber, episode.EpisodeNumber) switch
+                {
+                    (1, 1) => (3, 1),
+                    (1, 2) => (2, 9),
+                    (1, 3) => (2, 8),
+                    (1, 4) => (3, 2),
+                    (1, 5) => (2, (int?)null),
+                    (0, 1) => (2, 1),
+                    (0, 2) => (0, 1),
+                    _ => ((int?)null, (int?)null),
+                };
+            }
+
+            await db.SaveChangesAsync();
+        }
+
+        await using var read = _database.CreateContext();
+        var codecs = await Service(read).SeasonCodecsAsync(CancellationToken.None);
+        var groups = await Service(read).SeasonGroupsAsync(CancellationToken.None);
+        var series = await Service(read).SeriesCodecsAsync(CancellationToken.None);
+
+        var season = Assert.Single(codecs.Items);
+        Assert.True(season.Series.OrderSeasons);
+        Assert.Equal(2, season.SeasonNumber);
+        Assert.Equal([B("h264", 1, [8, 9]), B("h265", 1, [1])], season.Buckets, BucketComparer.Instance);
+        Assert.Equal(0, codecs.FilesWithoutMediaInfo);
+        Assert.Equal([B("A", 1, [8, 9]), B("B", 1, [1])], Assert.Single(groups.Items).Buckets, BucketComparer.Instance);
+        Assert.Equal([2, 3], Assert.Single(series.Items).Seasons.Select(s => s.SeasonNumber));
+    }
+
+    [Fact]
+    public async Task A_file_without_episodes_still_counts_in_its_season()
+    {
+        await using (var db = _database.CreateContext())
+        {
+            var show = await SeriesAsync(db, "Orphan Show");
+            AddFile(db, show, 1, [1], "x264", "A");
+            AddFile(db, show, 1, [], "x265", "B");
+            AddFile(db, show, 1, [], null, null);
+            await db.SaveChangesAsync();
+        }
+
+        await using var read = _database.CreateContext();
+        var result = await Service(read).SeasonCodecsAsync(CancellationToken.None);
+
+        Assert.Equal([B("h264", 1, [1]), B("h265", 1, [])], Assert.Single(result.Items).Buckets, BucketComparer.Instance);
+        Assert.Equal(1, result.FilesWithoutMediaInfo);
+    }
+
+    [Theory]
+    [InlineData("season codecs")]
+    [InlineData("season groups")]
+    [InlineData("series codecs")]
+    public async Task A_file_replaced_while_a_check_reads_neither_waits_for_it_nor_shows_without_its_episode(string check)
+    {
+        await using (var db = _database.CreateContext())
+        {
+            var show = await SeriesAsync(db, "Busy Show");
+            AddFile(db, show, 1, [1], "x264", "A");
+            AddFile(db, show, 1, [2], "x265", "B");
+            AddFile(db, show, 2, [1], "x265", "B");
+            await db.SaveChangesAsync();
+        }
+
+        var replace = new BeforeSecondQuery(async () =>
+        {
+            await using var db = _database.CreateContext();
+            var target = await db.EpisodeTargets.Include(t => t.EpisodeFile).SingleAsync(t => t.Episode.SeasonNumber == 1 && t.Episode.EpisodeNumber == 1);
+            var old = target.EpisodeFile!;
+            target.EpisodeFile = new EpisodeFile { VersionId = old.VersionId, RelativePath = "new.mkv", SeasonNumber = 1, QualityId = old.QualityId, ReleaseGroup = "C", MediaInfo = new MediaInfo { VideoCodec = "AV1" } };
+            db.EpisodeFiles.Remove(old);
+            await db.SaveChangesAsync();
+        });
+        string connection;
+        await using (var db = _database.CreateContext())
+        {
+            connection = db.Database.GetConnectionString()!;
+        }
+
+        await using var read = new BigarrDbContext(new DbContextOptionsBuilder<BigarrDbContext>().UseSqlite(connection).AddInterceptors(replace).Options);
+        Task<List<MediaCheckBucket>> FirstSeasonAsync() => FirstSeasonOfAsync(Service(read), check);
+
+        var during = await FirstSeasonAsync();
+        Assert.True(replace.Done);
+        var after = await FirstSeasonAsync();
+
+        var (first, second, replaced) = check == "season groups" ? ("A", "B", "C") : ("h264", "h265", "AV1");
+        Assert.Equal([B(first, 1, [1]), B(second, 1, [2])], during, BucketComparer.Instance);
+        Assert.Equal(new[] { B(replaced, 1, [1]), B(second, 1, [2]) }.OrderBy(b => b.Value, StringComparer.OrdinalIgnoreCase), after, BucketComparer.Instance);
+    }
+
+    private static async Task<List<MediaCheckBucket>> FirstSeasonOfAsync(MediaChecksService service, string check) => check switch
+    {
+        "season codecs" => Assert.Single((await service.SeasonCodecsAsync(CancellationToken.None)).Items).Buckets,
+        "season groups" => Assert.Single((await service.SeasonGroupsAsync(CancellationToken.None)).Items).Buckets,
+        _ => Assert.Single((await service.SeriesCodecsAsync(CancellationToken.None)).Items).Seasons[0].Codecs,
+    };
+
+    [Fact]
     public async Task A_season_missing_an_episode_between_two_it_has_is_listed_but_not_one_missing_at_the_start_or_the_end()
     {
         await using (var db = _database.CreateContext())
@@ -188,13 +361,14 @@ public sealed class MediaChecksServiceTests : IDisposable
         var file = new EpisodeFile
         {
             Version = version,
-            RelativePath = $"Season {seasonNumber}/{series.Title}.S{seasonNumber:00}E{episodes[0]:00}.mkv",
+            RelativePath = $"Season {seasonNumber}/{series.Title}.S{seasonNumber:00}{(episodes.Length == 0 ? $".{_nextTvdb++}" : $"E{episodes[0]:00}")}.mkv",
             SeasonNumber = seasonNumber,
             Size = 1,
             QualityId = TestData.BlurayQualityId,
             ReleaseGroup = group,
             MediaInfo = codec is null ? null : new MediaInfo { VideoCodec = codec },
         };
+        db.EpisodeFiles.Add(file);
         foreach (var number in episodes)
         {
             var episode = new Episode { Series = series, Season = season, TvdbId = _nextTvdb++, SeasonNumber = seasonNumber, EpisodeNumber = number, Title = $"E{number}" };
@@ -228,6 +402,25 @@ public sealed class MediaChecksServiceTests : IDisposable
 
     /// <summary>A bucket to compare with: the comparer checks the ids only by their count, one per episode.</summary>
     private static MediaCheckBucket B(string? value, int files, int[] episodes) => new(value, files, [.. episodes], []);
+
+    /// <summary>Runs a write once, between the first query of a check and its second.</summary>
+    private sealed class BeforeSecondQuery(Func<Task> write) : DbCommandInterceptor
+    {
+        private int _queries;
+
+        public bool Done { get; private set; }
+
+        public override async ValueTask<InterceptionResult<DbDataReader>> ReaderExecutingAsync(DbCommand command, CommandEventData eventData, InterceptionResult<DbDataReader> result, CancellationToken cancellationToken = default)
+        {
+            if (++_queries == 2)
+            {
+                await write();
+                Done = true;
+            }
+
+            return result;
+        }
+    }
 
     private sealed class BucketComparer : IEqualityComparer<MediaCheckBucket>
     {

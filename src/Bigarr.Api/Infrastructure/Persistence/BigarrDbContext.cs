@@ -203,6 +203,7 @@ public sealed class BigarrDbContext : DbContext
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         modelBuilder.ApplyConfigurationsFromAssembly(typeof(BigarrDbContext).Assembly);
+        modelBuilder.HasDbFunction(() => JsonFunctions.JsonExtract(default, string.Empty)).HasName("json_extract").IsBuiltIn();
     }
 
     protected override void ConfigureConventions(ModelConfigurationBuilder configurationBuilder)
