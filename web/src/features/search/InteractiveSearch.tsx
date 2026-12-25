@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { useMutation, useQueryClient } from '@tanstack/react-query'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { cn } from 'cn'
 import { CopyPlusIcon, PencilLineIcon } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
@@ -13,6 +13,7 @@ import { OneShotGrabDialog } from '@/features/search/OneShotGrabDialog'
 import { GrabOverrideDialog } from '@/features/search/GrabOverrideDialog'
 import type { GrabOverride } from '@/features/search/grabOverride'
 import { grabObjections } from '@/features/search/grabRules'
+import { filmResults, verdictsQuery } from '@/features/search/filmVerdicts'
 import { FitCell } from '@/features/search/ReasonsDisplay'
 import { InteractiveSearchIcon } from '@/features/search/SearchButtons'
 import { ShowQueriesToggle, SearchQueriesPanel, useShowQueries } from '@/features/search/SearchQueriesPanel'
@@ -54,7 +55,7 @@ function fitsAny(release: Release) {
 function cachedSearch(queryClient: ReturnType<typeof useQueryClient>, movieId: number): SubmittedSearch | null {
   const latest = queryClient
     .getQueryCache()
-    .findAll({ queryKey: ['search', movieId] })
+    .findAll({ queryKey: filmResults(movieId).keyPrefix })
     .filter((q) => q.state.data !== undefined)
     .sort((a, b) => b.state.dataUpdatedAt - a.state.dataUpdatedAt)[0]
   if (!latest) return null
@@ -73,11 +74,13 @@ export function InteractiveSearch({ movie, runRequest = 0 }: { movie: Movie; /**
   const [showQueries, setShowQueries] = useShowQueries()
   // Text '' is the film's own search (ids and titles), anything else the user's text.
   const searchRun = useSearchRun({
-    keyPrefix: ['search', movie.id],
+    ...filmResults(movie.id),
     fetch: (submitted) => search.movie(movie.id, { query: submitted?.text || undefined, includeQueries: showQueries, indexerIds: submitted?.ids }),
     initial: () => cachedSearch(queryClient, movie.id),
   })
   const { submitted, text, setText, query, isSubmitted, run } = searchRun
+  // The rows as last judged: grabs, imports and edits refresh this one, never the search above.
+  const verdicts = useQuery(verdictsQuery(movie.id, query.data))
   const [sort, onSort] = useReleaseSort<SortKey>()
   const [oneShot, setOneShot] = useState<{ release: Release; profileId: number } | null>(null)
   const [pending, setPending] = useState<PendingGrab | null>(null)
@@ -114,7 +117,7 @@ export function InteractiveSearch({ movie, runRequest = 0 }: { movie: Movie; /**
       await queryClient.invalidateQueries({ queryKey: ['movies'] })
       await queryClient.invalidateQueries({ queryKey: ['queue'] })
       await queryClient.invalidateQueries({ queryKey: ['history'] })
-      await query.refetch()
+      await verdicts.refetch()
       setFlash(releaseKey(release))
     },
     onError: (e) => toastError(e, t('search.grabFailed')),
@@ -135,7 +138,8 @@ export function InteractiveSearch({ movie, runRequest = 0 }: { movie: Movie; /**
   }
 
   const data = query.data
-  const releases = data ? sortReleases(data.releases, sort, commonComparators) : []
+  const judged = verdicts.data ?? data?.releases ?? []
+  const releases = sortReleases(judged, sort, commonComparators)
   const fitsOf = (release: Release) => versionFits(release.versions, release.matchesMovie ? [] : release.rejections.map((r) => t('search.notThisFilm', { reason: r.reason })), t('search.reasons.release'))
 
   return (
@@ -158,7 +162,7 @@ export function InteractiveSearch({ movie, runRequest = 0 }: { movie: Movie; /**
 
       {query.isFetching && !data && <SearchSkeleton />}
 
-      <ErrorAlert error={query.error} fallback={t('search.failed')} />
+      <ErrorAlert error={query.error ?? verdicts.error} fallback={t('search.failed')} />
 
       {data && (
         <>
@@ -179,7 +183,7 @@ export function InteractiveSearch({ movie, runRequest = 0 }: { movie: Movie; /**
             </p>
           )}
 
-          <SearchSummary releases={data.releases} indexersQueried={data.indexersQueried} versions={movie.versions} matches={(r) => r.matchesMovie} />
+          <SearchSummary releases={judged} indexersQueried={data.indexersQueried} versions={movie.versions} matches={(r) => r.matchesMovie} />
 
           <IndexerErrors errors={data.indexerErrors} />
 

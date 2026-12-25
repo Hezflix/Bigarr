@@ -48,7 +48,10 @@ public sealed record ReleaseResponse(
     /// </summary>
     int? SuggestedVersionId = null,
     /// <summary>What the film's versions already did with this release (grabbed, imported, on disk, picked in shadow mode); at most one per version.</summary>
-    List<ReleasePickResponse>? Picks = null);
+    List<ReleasePickResponse>? Picks = null,
+    /// <summary>The ids the indexer attached to the release. Only here to be sent back with the row: without them it could be judged another film.</summary>
+    int? TmdbId = null,
+    string? ImdbId = null);
 
 /// <summary>Where a release stands for one version of the film.</summary>
 public enum ReleasePickKind
@@ -86,3 +89,34 @@ public sealed record SearchResponse(
     string? Query = null,
     /// <summary>What each indexer was asked (<c>includeQueries=true</c> only), URLs redacted.</summary>
     List<IndexerQueryReport>? Queries = null);
+
+/// <summary>Rows of an earlier interactive search, sent back to be judged as things stand now.</summary>
+public sealed record SearchJudgeRequest(int MovieId, List<SearchJudgeRow>? Rows);
+
+/// <summary>What judging a release needs, as the search returned it. No download or magnet link: nothing is fetched.</summary>
+public sealed record SearchJudgeRow(
+    string Guid,
+    int IndexerId,
+    string Title,
+    long Size,
+    int? Seeders,
+    DateTimeOffset PublishDate,
+    IndexerFlags Flags,
+    string? InfoHash,
+    DownloadProtocol Protocol,
+    int? TmdbId,
+    string? ImdbId);
+
+/// <param name="Rows">Best first, as a search ranks them.</param>
+public sealed record SearchJudgeResponse(int MovieId, List<JudgedRowResponse> Rows);
+
+/// <summary>The part of a <see cref="ReleaseResponse"/> that changes without the release changing.</summary>
+/// <param name="Row">The row's position in the request.</param>
+public sealed record JudgedRowResponse(
+    int Row,
+    List<string> CustomFormats,
+    bool MatchesMovie,
+    List<RejectionResponse> Rejections,
+    List<VersionDecisionResponse> Versions,
+    int? SuggestedVersionId,
+    List<ReleasePickResponse> Picks);

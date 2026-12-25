@@ -618,7 +618,9 @@ export type VersionDecision = Schemas['VersionDecisionResponse']
 
 export type Release = Schemas['ReleaseResponse']
 
-type SearchResult = Schemas['SearchResponse']
+export type SearchJudgement = Schemas['SearchJudgeResponse']
+
+export type SearchResult = Schemas['SearchResponse']
 
 /** One request sent to an indexer during an interactive search ("Show queries"), its URL redacted by the server. */
 export type IndexerQueryRequest = Schemas['IndexerRequestResponse']
@@ -642,6 +644,24 @@ export const search = {
     for (const id of options.indexerIds ?? []) params.append('indexerIds', String(id))
     return api<SearchResult>(`/api/v1/search?${params}`)
   },
+  /** The releases of an earlier film search judged again, best first; asks no indexer. The links stay here: judging needs none. */
+  judge: (movieId: number, releases: Release[]) =>
+    post<SearchJudgement>('/api/v1/search/judge', {
+      movieId,
+      rows: releases.map(({ guid, indexerId, title, size, seeders, publishDate, flags, infoHash, protocol, tmdbId, imdbId }) => ({
+        guid,
+        indexerId,
+        title,
+        size,
+        seeders,
+        publishDate,
+        flags,
+        infoHash,
+        protocol,
+        tmdbId,
+        imdbId,
+      })),
+    } satisfies Schemas['SearchJudgeRequest']),
   /** Interactive search for a series: an episode, a season (packs and singles together) or the whole series. */
   series: (seriesId: number, scope: { episodeId?: number; season?: number; orderSeason?: boolean }, options: SearchOptions = {}) => {
     const params = new URLSearchParams()

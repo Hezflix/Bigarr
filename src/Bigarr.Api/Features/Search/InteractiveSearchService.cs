@@ -61,23 +61,8 @@ public sealed class InteractiveSearchService(BigarrDbContext db, TargetContextFa
         logger.LogInformation("Interactive search for {Movie}{Query}: {Releases} release(s) from {Indexers} indexer(s) in {Elapsed} ms",
             movie.Title, query is null ? string.Empty : $" by text '{query}'", results.Sum(r => r.Releases.Count), indexers.Count, stopwatch.ElapsedMilliseconds);
 
-        var targets = await contexts.BuildForGrabAsync(movie, versions, ct);
-        var calculator = await scorer.CalculatorAsync(ct);
-        var picks = await ReleasePicks.LoadAsync(db, movie, ct);
-        var minimumSeeders = indexers.ToDictionary(i => i.Id, i => i.MinimumSeeders);
-
-        // Ranking: quality, then custom format score, then indexer priority, then seeders.
-        var releases = results
-            .SelectMany(r => r.Releases)
-            .Select(release => Evaluate(release, movie, targets, minimumSeeders.GetValueOrDefault(release.IndexerId), calculator) with { Picks = picks.For(release.IndexerId, release.Guid, release.InfoHash, release.Title) })
-            .OrderByDescending(r => r.MatchesMovie)
-            .ThenByDescending(r => r.Versions.Any(v => v.Approved))
-            .ThenByDescending(r => ReleaseRanking.WeightOf(r.QualityId))
-            .ThenByDescending(r => r.Versions.Count == 0 ? 0 : r.Versions.Max(v => v.CustomFormatScore))
-            .ThenByDescending(r => r.RevisionVersion)
-            .ThenBy(r => r.IndexerPriority)
-            .ThenByDescending(r => r.Seeders ?? 0)
-            .ToList();
+        var ranked = await RankAsync(movie, versions, results.SelectMany(r => r.Releases), indexers.ToDictionary(i => i.Id, i => i.MinimumSeeders), ct);
+        var releases = ranked.Select(r => r.Release).ToList();
 
         var errors = results.Where(r => r.Error is not null)
             .Select(r => new IndexerErrorResponse(r.Indexer.Id, r.Indexer.Name, r.Error!.Kind, r.Error.Message))
@@ -88,6 +73,68 @@ public sealed class InteractiveSearchService(BigarrDbContext db, TargetContextFa
             : SearchQueryReports.Build(trace, indexers, releases.Select(r => (r.IndexerId, r.Versions.Count > 0, r.MatchesMovie && r.Versions.Count > 0, r.MatchesMovie && r.Versions.Any(v => v.Approved))));
 
         return Result<SearchResponse>.Ok(new SearchResponse(movie.Id, time.GetUtcNow().UtcDateTime, indexers.Count, releases, errors, query, queries));
+    }
+
+    /// <summary>
+    /// Judges the rows of an earlier search again (after a grab, an import, an edit) without asking any indexer. An indexer
+    /// switched off since still gives its minimum seeders and priority; one deleted since has no minimum left.
+    /// </summary>
+    public async Task<Result<SearchJudgeResponse>> JudgeAsync(int movieId, IReadOnlyList<SearchJudgeRow> rows, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(rows);
+        var movie = await contexts.MoviesWithVersions().FirstOrDefaultAsync(m => m.Id == movieId, ct);
+        if (movie is null)
+        {
+            return Failure.NotFound("Movie");
+        }
+
+        var versions = movie.Versions.OrderByDescending(v => v.IsDefault).ThenBy(v => v.Id).ToList();
+        var indexers = await db.Indexers.AsNoTracking().ToDictionaryAsync(i => i.Id, ct);
+        var releases = rows.Select(row =>
+        {
+            var indexer = indexers.GetValueOrDefault(row.IndexerId);
+            return new ReleaseInfo
+            {
+                Guid = row.Guid,
+                Title = row.Title,
+                IndexerId = row.IndexerId,
+                IndexerName = indexer?.Name ?? string.Empty,
+                IndexerPriority = indexer?.Priority ?? Indexer.MaxPriority,
+                Protocol = row.Protocol,
+                Size = row.Size,
+                InfoHash = row.InfoHash,
+                Seeders = row.Seeders,
+                PublishDate = row.PublishDate,
+                TmdbId = row.TmdbId,
+                ImdbId = row.ImdbId,
+                Flags = row.Flags,
+            };
+        });
+
+        var ranked = await RankAsync(movie, versions, releases, indexers.ToDictionary(i => i.Key, i => i.Value.MinimumSeeders), ct);
+        return Result<SearchJudgeResponse>.Ok(new SearchJudgeResponse(movie.Id, ranked
+            .Select(r => new JudgedRowResponse(r.Row, r.Release.CustomFormats, r.Release.MatchesMovie, r.Release.Rejections, r.Release.Versions, r.Release.SuggestedVersionId, r.Release.Picks ?? []))
+            .ToList()));
+    }
+
+    /// <summary>Every release judged by every version, best first, with its position in <paramref name="found"/>.</summary>
+    private async Task<List<(int Row, ReleaseResponse Release)>> RankAsync(Movie movie, List<MovieVersion> versions, IEnumerable<ReleaseInfo> found, Dictionary<int, int> minimumSeeders, CancellationToken ct)
+    {
+        var targets = await contexts.BuildForGrabAsync(movie, versions, ct);
+        var calculator = await scorer.CalculatorAsync(ct);
+        var picks = await ReleasePicks.LoadAsync(db, movie, ct);
+
+        // Ranking: quality, then custom format score, then indexer priority, then seeders.
+        return found
+            .Select((release, row) => (Row: row, Release: Evaluate(release, movie, targets, minimumSeeders.GetValueOrDefault(release.IndexerId), calculator) with { Picks = picks.For(release.IndexerId, release.Guid, release.InfoHash, release.Title) }))
+            .OrderByDescending(r => r.Release.MatchesMovie)
+            .ThenByDescending(r => r.Release.Versions.Any(v => v.Approved))
+            .ThenByDescending(r => ReleaseRanking.WeightOf(r.Release.QualityId))
+            .ThenByDescending(r => r.Release.Versions.Count == 0 ? 0 : r.Release.Versions.Max(v => v.CustomFormatScore))
+            .ThenByDescending(r => r.Release.RevisionVersion)
+            .ThenBy(r => r.Release.IndexerPriority)
+            .ThenByDescending(r => r.Release.Seeders ?? 0)
+            .ToList();
     }
 
     /// <summary>What the indexers are asked: title, year, ids and every alternative title the metadata knows.</summary>
@@ -160,6 +207,8 @@ public sealed class InteractiveSearchService(BigarrDbContext db, TargetContextFa
             mismatch is null,
             mismatch is null ? [] : [new RejectionResponse(mismatch, false)],
             versions,
-            suggested);
+            suggested,
+            TmdbId: release.TmdbId,
+            ImdbId: release.ImdbId);
     }
 }
