@@ -39,6 +39,35 @@ public sealed class FileFormatMatchesTests
         Assert.Equal(2, matches.Count);
     }
 
+    /// <summary>The file matches the first format only. Its formats are matched when the profile's scores can fall on both sides of the cutoff.</summary>
+    [Theory]
+    [InlineData(new int[0], 0, true, false)]
+    [InlineData(new int[0], 1, false, false)]
+    [InlineData(new[] { 0, 0 }, 0, true, false)]
+    [InlineData(new[] { 10, 20 }, 0, true, false)] // only positive scores: 0 is the lowest
+    [InlineData(new[] { 10, -20 }, -20, true, false)] // exactly the lowest
+    [InlineData(new[] { -20, 10 }, -19, false, true)] // just above the lowest
+    [InlineData(new[] { -10, 20 }, 0, false, true)]
+    [InlineData(new[] { 10, -20 }, 10, true, true)] // exactly the highest, reached
+    [InlineData(new[] { 10, 20 }, 30, false, true)] // exactly the highest, not reached
+    [InlineData(new[] { 10, 20 }, 31, false, false)] // above the highest
+    public void Formats_are_matched_only_when_a_score_can_change_the_cutoff_verdict(int[] scores, int cutoff, bool met, bool matched)
+    {
+        var profile = new QualityProfile
+        {
+            Name = "HD",
+            PreferredLanguage = "en",
+            Items = [new QualityProfileItem { QualityIds = [Bluray.Id], Allowed = true }],
+            Cutoff = Bluray.Id,
+            CutoffFormatScore = cutoff,
+            FormatScores = scores.Select((score, i) => new ProfileFormatScore { CustomFormatId = i + 1, Score = score }).ToList(),
+        };
+        var matches = new FileFormatMatches();
+
+        Assert.Equal(met, matches.CutoffMet(profile, 1, Input("Heat.1995.1080p.BluRay.x264-FLUX", "FLUX", 1995), Bluray, () => (Calculator, "formats")));
+        Assert.Equal(matched ? 1 : 0, matches.Count);
+    }
+
     [Fact]
     public void Retain_forgets_the_files_not_listed()
     {

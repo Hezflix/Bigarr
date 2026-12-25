@@ -115,7 +115,7 @@ public sealed class WantedService(BigarrDbContext db, CustomFormatScorer scorer,
         var definitions = await db.QualityDefinitions.AsNoTracking().ToDictionaryAsync(q => q.Id, ct);
         var formats = rows.Any(r => r.File is not null) ? new Formats(await scorer.CalculatorAsync(ct), await scorer.SignatureAsync(ct)) : null;
         var list = new WantedList([], profiles, definitions, formats, matches);
-        var ranges = profiles.Values.ToDictionary(p => p.Id, ScoreRange);
+        var ranges = profiles.Values.ToDictionary(p => p.Id, ProfileRanking.ScoreRange);
         var today = DateOnly.FromDateTime(time.GetUtcNow().UtcDateTime);
 
         // In memory, with the comparer the list always sorted with (SQLite's would order accents and spaces differently);
@@ -207,10 +207,6 @@ public sealed class WantedService(BigarrDbContext db, CustomFormatScorer scorer,
                 SearchBackoff.NextAllowed(row.LastSearchAt, row.SearchAttempts, settings));
         }).ToList();
     }
-
-    /// <summary>The lowest and highest score a file can get from the profile: every negative format matched, or every positive one.</summary>
-    private static (int Lowest, int Highest) ScoreRange(QualityProfile profile) =>
-        (profile.FormatScores.Where(s => s.Score < 0).Sum(s => s.Score), profile.FormatScores.Where(s => s.Score > 0).Sum(s => s.Score));
 
     private sealed record VersionRow(
         int VersionId,

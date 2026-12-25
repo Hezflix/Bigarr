@@ -37,21 +37,28 @@ public sealed class FileFormatMatches
     }
 
     /// <summary>
-    /// The library's cutoff verdict for a film file (<see cref="CustomFormatScorer.Assess"/>). A profile that scores no
-    /// custom format gives every file 0, and a file below the cutoff quality misses it whatever its score, so the file's
-    /// formats are only matched (or remembered) when a score can change the answer; <paramref name="formats"/> is read then only.
+    /// The library's cutoff verdict for a film file (<see cref="CustomFormatScorer.Assess"/>). A file below the
+    /// cutoff quality misses it whatever its score, and some score cutoffs are met, or missed, by every score the profile
+    /// can give (<see cref="ProfileRanking.ScoreRange"/>), so the file's formats are only matched (or remembered) when a
+    /// score can change the answer; <paramref name="formats"/> is read then only.
     /// </summary>
     public bool CutoffMet(QualityProfile profile, int fileId, FileFormatInput input, QualityDefinition? quality, Func<(CustomFormatCalculator Calculator, string Signature)> formats)
     {
         ArgumentNullException.ThrowIfNull(profile);
         ArgumentNullException.ThrowIfNull(formats);
 
-        if (profile.FormatScores.All(s => s.Score == 0))
+        if (!ProfileRanking.CutoffMet(profile, input.QualityId))
         {
-            return ProfileRanking.CutoffMet(profile, input.QualityId) && profile.CutoffFormatScore <= 0;
+            return false;
         }
 
-        if (!ProfileRanking.CutoffMet(profile, input.QualityId))
+        var (lowest, highest) = ProfileRanking.ScoreRange(profile);
+        if (profile.CutoffFormatScore <= lowest)
+        {
+            return true;
+        }
+
+        if (profile.CutoffFormatScore > highest)
         {
             return false;
         }

@@ -36,6 +36,13 @@ public static class ProfileRanking
         return ids.Count == 0 ? 0 : profile.FormatScores.Where(s => ids.Contains(s.CustomFormatId)).Sum(s => s.Score);
     }
 
+    /// <summary>The lowest and highest score a file can get from the profile: every negative format matched, or every positive one.</summary>
+    public static (int Lowest, int Highest) ScoreRange(QualityProfile profile)
+    {
+        ArgumentNullException.ThrowIfNull(profile);
+        return (profile.FormatScores.Where(s => s.Score < 0).Sum(s => s.Score), profile.FormatScores.Where(s => s.Score > 0).Sum(s => s.Score));
+    }
+
     public static bool CutoffMet(QualityProfile profile, int qualityId)
     {
         var rank = RankOf(profile, qualityId);
