@@ -1,7 +1,9 @@
+using System.Data;
 using Bigarr.Api.Infrastructure.Persistence;
 using Bigarr.Domain.Movies;
 using Bigarr.Domain.Tv;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Storage;
 
 namespace Bigarr.Api.Features.MediaChecks;
 
@@ -18,6 +20,8 @@ public sealed class MediaChecksService(BigarrDbContext db, TimeProvider time)
 
     public const int DefaultYears = 10;
 
+    private static readonly string VideoCodecPath = JsonFunctions.PathOf(nameof(MediaInfo.VideoCodec));
+
     /// <summary>The codec family the comparison uses: x264 and h264 are the same codec, so are x265 and h265.</summary>
     public static string? CodecFamily(string? codec) => codec?.ToLowerInvariant() switch
     {
@@ -30,6 +34,7 @@ public sealed class MediaChecksService(BigarrDbContext db, TimeProvider time)
     /// <summary>Seasons whose episodes are not all in the same codec family.</summary>
     public async Task<SeasonCodecMixListResponse> SeasonCodecsAsync(CancellationToken ct)
     {
+        await using var snapshot = await SnapshotAsync(ct);
         var files = await FilesAsync(ct);
         var mixed = files
             .Where(f => f.Codec is not null)
@@ -49,6 +54,7 @@ public sealed class MediaChecksService(BigarrDbContext db, TimeProvider time)
     /// <summary>Seasons whose episodes come from more than one known release group.</summary>
     public async Task<SeasonGroupMixListResponse> SeasonGroupsAsync(CancellationToken ct)
     {
+        await using var snapshot = await SnapshotAsync(ct);
         var files = await FilesAsync(ct);
         var mixed = files
             .GroupBy(f => (f.VersionId, f.SeasonNumber))
@@ -67,6 +73,7 @@ public sealed class MediaChecksService(BigarrDbContext db, TimeProvider time)
     /// <summary>Series versions whose seasons are not mainly in the same codec family, say one season in HEVC and the next in H.264.</summary>
     public async Task<SeriesCodecMixListResponse> SeriesCodecsAsync(CancellationToken ct)
     {
+        await using var snapshot = await SnapshotAsync(ct);
         var files = await FilesAsync(ct);
         var mixed = files
             .Where(f => f.Codec is not null)
@@ -194,6 +201,13 @@ public sealed class MediaChecksService(BigarrDbContext db, TimeProvider time)
             .OrderByDescending(b => b.Files).ThenBy(b => b.Value is null).ThenBy(b => b.Value, StringComparer.OrdinalIgnoreCase)
             .ToList();
 
+    /// <summary>
+    /// One state of the library for every query of a check: a file replaced meanwhile would show without its episodes.
+    /// This level is how Microsoft.Data.Sqlite opens a transaction that only reads (<c>BEGIN DEFERRED</c>), and it
+    /// never shows uncommitted data here; the default level would take the write lock.
+    /// </summary>
+    private Task<IDbContextTransaction> SnapshotAsync(CancellationToken ct) => db.Database.BeginTransactionAsync(IsolationLevel.ReadUncommitted, ct);
+
     /// <summary>The codec most of a season's files are in: the value of the first of its <see cref="Buckets"/>.</summary>
     private static string? MainCodec(IEnumerable<FileRow> season) =>
         season.GroupBy(f => f.Codec, StringComparer.Ordinal).OrderByDescending(g => g.Count()).ThenBy(g => g.Key, StringComparer.OrdinalIgnoreCase).First().Key;
@@ -201,20 +215,25 @@ public sealed class MediaChecksService(BigarrDbContext db, TimeProvider time)
     /// <summary>
     /// Every episode file outside the specials with its codec family, by the season on screen: that of the series' other
     /// order when it uses one ("Align season" works on it), where a file of an episode the order lacks is left out.
-    /// The episodes are read apart (<see cref="EpisodesAsync"/>), for the seasons a check lists only. In SQL because
-    /// that reads the codec alone: mapped, the whole media info of every file would be parsed. By id, which decides
-    /// between codecs that differ only in case.
+    /// The episodes are read apart (<see cref="EpisodesAsync"/>), for the seasons a check lists only. SQLite takes the
+    /// codec out of the media info, which would otherwise be parsed whole for every file. By id, which decides between
+    /// codecs that differ only in case.
     /// </summary>
     private async Task<List<FileRow>> FilesAsync(CancellationToken ct)
     {
-        var rows = await db.Database.SqlQuery<FileColumns>($"""
-            SELECT f."Id", f."VersionId", f."SeasonNumber", s."Ordering", json_extract(f."MediaInfo", '$.videoCodec') AS "VideoCodec", f."ReleaseGroup"
-            FROM "EpisodeFiles" AS f
-            INNER JOIN "SeriesVersions" AS v ON v."Id" = f."VersionId"
-            INNER JOIN "Series" AS s ON s."Id" = v."SeriesId"
-            WHERE f."SeasonNumber" > 0 OR s."Ordering" <> {(int)EpisodeOrder.Tvdb}
-            ORDER BY f."Id"
-            """).ToListAsync(ct);
+        var rows = await db.EpisodeFiles.AsNoTracking()
+            .Where(f => f.SeasonNumber > 0 || f.Version.Series.Ordering != EpisodeOrder.Tvdb)
+            .OrderBy(f => f.Id)
+            .Select(f => new
+            {
+                f.Id,
+                f.VersionId,
+                f.SeasonNumber,
+                f.Version.Series.Ordering,
+                VideoCodec = JsonFunctions.JsonExtract((string?)(object?)f.MediaInfo, VideoCodecPath),
+                f.ReleaseGroup,
+            })
+            .ToListAsync(ct);
 
         var orderSeasons = rows.Exists(r => r.Ordering != EpisodeOrder.Tvdb) ? await OrderSeasonsAsync(ct) : [];
         return rows
@@ -272,9 +291,6 @@ public sealed class MediaChecksService(BigarrDbContext db, TimeProvider time)
             r => r.Id,
             r => new MediaCheckSeries(r.SeriesId, r.Title, r.Year, r.Images.FirstOrDefault(i => i.Type == ImageType.Poster)?.RemoteUrl, r.Id, r.Name, orderNumbers && r.Ordering != EpisodeOrder.Tvdb) { SortTitle = r.SortTitle });
     }
-
-    /// <summary>A line of the SQL of <see cref="FilesAsync"/>.</summary>
-    private sealed record FileColumns(int Id, int VersionId, int SeasonNumber, EpisodeOrder Ordering, string? VideoCodec, string? ReleaseGroup);
 
     private sealed record FileRow(int Id, int VersionId, int SeasonNumber, bool OtherOrder, string? Codec, string? ReleaseGroup);
 

@@ -1,3 +1,4 @@
+using System.Data.Common;
 using Bigarr.Api.Features.MediaChecks;
 using Bigarr.Api.Infrastructure.Persistence;
 using Bigarr.Api.Tests.Metadata;
@@ -6,6 +7,8 @@ using Bigarr.Domain.Library;
 using Bigarr.Domain.Movies;
 using Bigarr.Domain.Quality;
 using Bigarr.Domain.Tv;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Diagnostics;
 
 namespace Bigarr.Api.Tests.MediaChecks;
 
@@ -221,6 +224,55 @@ public sealed class MediaChecksServiceTests : IDisposable
         Assert.Equal(1, result.FilesWithoutMediaInfo);
     }
 
+    [Theory]
+    [InlineData("season codecs")]
+    [InlineData("season groups")]
+    [InlineData("series codecs")]
+    public async Task A_file_replaced_while_a_check_reads_neither_waits_for_it_nor_shows_without_its_episode(string check)
+    {
+        await using (var db = _database.CreateContext())
+        {
+            var show = await SeriesAsync(db, "Busy Show");
+            AddFile(db, show, 1, [1], "x264", "A");
+            AddFile(db, show, 1, [2], "x265", "B");
+            AddFile(db, show, 2, [1], "x265", "B");
+            await db.SaveChangesAsync();
+        }
+
+        var replace = new BeforeSecondQuery(async () =>
+        {
+            await using var db = _database.CreateContext();
+            var target = await db.EpisodeTargets.Include(t => t.EpisodeFile).SingleAsync(t => t.Episode.SeasonNumber == 1 && t.Episode.EpisodeNumber == 1);
+            var old = target.EpisodeFile!;
+            target.EpisodeFile = new EpisodeFile { VersionId = old.VersionId, RelativePath = "new.mkv", SeasonNumber = 1, QualityId = old.QualityId, ReleaseGroup = "C", MediaInfo = new MediaInfo { VideoCodec = "AV1" } };
+            db.EpisodeFiles.Remove(old);
+            await db.SaveChangesAsync();
+        });
+        string connection;
+        await using (var db = _database.CreateContext())
+        {
+            connection = db.Database.GetConnectionString()!;
+        }
+
+        await using var read = new BigarrDbContext(new DbContextOptionsBuilder<BigarrDbContext>().UseSqlite(connection).AddInterceptors(replace).Options);
+        Task<List<MediaCheckBucket>> FirstSeasonAsync() => FirstSeasonOfAsync(Service(read), check);
+
+        var during = await FirstSeasonAsync();
+        Assert.True(replace.Done);
+        var after = await FirstSeasonAsync();
+
+        var (first, second, replaced) = check == "season groups" ? ("A", "B", "C") : ("h264", "h265", "AV1");
+        Assert.Equal([B(first, 1, [1]), B(second, 1, [2])], during, BucketComparer.Instance);
+        Assert.Equal(new[] { B(replaced, 1, [1]), B(second, 1, [2]) }.OrderBy(b => b.Value, StringComparer.OrdinalIgnoreCase), after, BucketComparer.Instance);
+    }
+
+    private static async Task<List<MediaCheckBucket>> FirstSeasonOfAsync(MediaChecksService service, string check) => check switch
+    {
+        "season codecs" => Assert.Single((await service.SeasonCodecsAsync(CancellationToken.None)).Items).Buckets,
+        "season groups" => Assert.Single((await service.SeasonGroupsAsync(CancellationToken.None)).Items).Buckets,
+        _ => Assert.Single((await service.SeriesCodecsAsync(CancellationToken.None)).Items).Seasons[0].Codecs,
+    };
+
     [Fact]
     public async Task A_season_missing_an_episode_between_two_it_has_is_listed_but_not_one_missing_at_the_start_or_the_end()
     {
@@ -350,6 +402,25 @@ public sealed class MediaChecksServiceTests : IDisposable
 
     /// <summary>A bucket to compare with: the comparer checks the ids only by their count, one per episode.</summary>
     private static MediaCheckBucket B(string? value, int files, int[] episodes) => new(value, files, [.. episodes], []);
+
+    /// <summary>Runs a write once, between the first query of a check and its second.</summary>
+    private sealed class BeforeSecondQuery(Func<Task> write) : DbCommandInterceptor
+    {
+        private int _queries;
+
+        public bool Done { get; private set; }
+
+        public override async ValueTask<InterceptionResult<DbDataReader>> ReaderExecutingAsync(DbCommand command, CommandEventData eventData, InterceptionResult<DbDataReader> result, CancellationToken cancellationToken = default)
+        {
+            if (++_queries == 2)
+            {
+                await write();
+                Done = true;
+            }
+
+            return result;
+        }
+    }
 
     private sealed class BucketComparer : IEqualityComparer<MediaCheckBucket>
     {
