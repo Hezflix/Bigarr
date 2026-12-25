@@ -70,6 +70,18 @@ public sealed class DiscoverEndpointsTests
     }
 
     [Fact]
+    public async Task The_tile_rows_are_asked_for_together_within_the_cap_on_tmdb_calls()
+    {
+        await using var env = await Env.StartAsync();
+        env.Tmdb.Delay = TimeSpan.FromMilliseconds(100);
+
+        var home = await env.Admin.GetFromJsonAsync<DiscoverHomeResponse>("/api/v1/discover", Json);
+
+        Assert.Equal(DiscoverSlider.Defaults, home!.Sliders.Select(s => s.Kind));
+        Assert.InRange(env.Tmdb.Peak, DiscoverService.Networks.Length + 1, DiscoverService.MaxTileCalls); // more than the longest row alone
+    }
+
+    [Fact]
     public async Task A_series_title_page_has_the_availability_of_each_season_per_version()
     {
         await using var env = await Env.StartAsync();
@@ -368,6 +380,12 @@ public sealed class DiscoverEndpointsTests
     private sealed class RecordedTmdb(Dictionary<string, string> routes) : HttpMessageHandler
     {
         private readonly List<Uri> _requests = [];
+        private int _open;
+
+        public TimeSpan Delay { get; set; }
+
+        /// <summary>The most requests open at the same time.</summary>
+        public int Peak { get; private set; }
 
         public IReadOnlyList<Uri> Requests
         {
@@ -380,18 +398,25 @@ public sealed class DiscoverEndpointsTests
             }
         }
 
-        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
             lock (_requests)
             {
                 _requests.Add(request.RequestUri!);
+                Peak = Math.Max(Peak, ++_open);
+            }
+
+            await Task.Delay(Delay, cancellationToken);
+            lock (_requests)
+            {
+                _open--;
             }
 
             var found = routes.TryGetValue(request.RequestUri!.AbsolutePath, out var body);
-            return Task.FromResult(new HttpResponseMessage(found ? HttpStatusCode.OK : HttpStatusCode.NotFound)
+            return new HttpResponseMessage(found ? HttpStatusCode.OK : HttpStatusCode.NotFound)
             {
                 Content = new StringContent(found ? body! : """{ "success": false, "status_code": 34 }""", System.Text.Encoding.UTF8, "application/json"),
-            });
+            };
         }
     }
 }

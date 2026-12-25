@@ -41,12 +41,18 @@ public sealed partial class DiscoverService(TmdbDiscoverClient tmdb, LibraryAvai
         new(2, "ABC"),
     ];
 
+    /// <summary>The most TMDB calls the tile rows of one request have open together: as many as TMDB has film genres.</summary>
+    public const int MaxTileCalls = 19;
+
+    private readonly SemaphoreSlim _tileCalls = new(MaxTileCalls);
+
     public bool Configured => tmdb.Configured;
 
+    /// <summary>The tiles of a row. The rows are asked for together, so nothing here may use the request's DbContext.</summary>
     public async Task<List<DiscoverTile>> TilesAsync(DiscoverSliderKind kind, CancellationToken ct) => kind switch
     {
-        DiscoverSliderKind.MovieGenres => await GenreTilesAsync(await tmdb.MovieGenresAsync(ct), (genre, c) => tmdb.DiscoverMoviesAsync(genre, null, null, 1, c), ct),
-        DiscoverSliderKind.SeriesGenres => await GenreTilesAsync(await tmdb.SeriesGenresAsync(ct), (genre, c) => tmdb.DiscoverSeriesAsync(genre, null, null, 1, c), ct),
+        DiscoverSliderKind.MovieGenres => await GenreTilesAsync(await TileCallAsync(() => tmdb.MovieGenresAsync(ct), ct), (genre, c) => tmdb.DiscoverMoviesAsync(genre, null, null, 1, c), ct),
+        DiscoverSliderKind.SeriesGenres => await GenreTilesAsync(await TileCallAsync(() => tmdb.SeriesGenresAsync(ct), ct), (genre, c) => tmdb.DiscoverSeriesAsync(genre, null, null, 1, c), ct),
         DiscoverSliderKind.Studios => await LogoTilesAsync(Studios, tmdb.CompanyAsync, ct),
         DiscoverSliderKind.Networks => await LogoTilesAsync(Networks, tmdb.NetworkAsync, ct),
         _ => [],
@@ -283,13 +289,26 @@ public sealed partial class DiscoverService(TmdbDiscoverClient tmdb, LibraryAvai
         })];
     }
 
+    private async Task<T> TileCallAsync<T>(Func<Task<T>> fetch, CancellationToken ct)
+    {
+        await _tileCalls.WaitAsync(ct);
+        try
+        {
+            return await fetch();
+        }
+        finally
+        {
+            _tileCalls.Release();
+        }
+    }
+
     /// <summary>A picture is decoration: a failed or timed-out answer leaves the tile plain, not the row empty.</summary>
-    private static async Task<T?> DecorationAsync<T>(Func<Task<T?>> fetch, CancellationToken ct)
+    private async Task<T?> DecorationAsync<T>(Func<Task<T?>> fetch, CancellationToken ct)
         where T : class
     {
         try
         {
-            return await fetch();
+            return await TileCallAsync(fetch, ct);
         }
         catch (Exception e) when (e is HttpRequestException || (e is OperationCanceledException && !ct.IsCancellationRequested))
         {
