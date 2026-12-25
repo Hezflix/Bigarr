@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'bun:test'
+import { replaceEqualDeep } from '@tanstack/react-query'
 import type { Queue, QueueItem } from '../src/api/client'
-import { downloadLabel, downloadsByEpisode, seriesInQueue } from '../src/features/series/episodeDownloads'
+import { downloadLabel, downloadsByEpisode, downloadsCovering, seriesInQueue } from '../src/features/series/episodeDownloads'
 
 const item = (patch: Partial<QueueItem> & { episodeIds?: number[] }): QueueItem => {
   const { episodeIds = [], ...rest } = patch
@@ -42,6 +43,24 @@ describe('downloadsByEpisode', () => {
 
   test('nothing before the queue loads', () => {
     expect(downloadsByEpisode(undefined, 1, 10).size).toBe(0)
+  })
+})
+
+describe('downloadsCovering', () => {
+  const season = [{ id: 1 }, { id: 2 }]
+
+  test("keeps the version's downloads that cover one of the episodes", () => {
+    const covering = item({ episodeIds: [2, 3] })
+    const all = queue(covering, item({ episodeIds: [4] }), item({ versionId: 11, episodeIds: [1] }), item({ seriesId: 2, episodeIds: [1] }))
+    expect(downloadsCovering(all, 1, 10, season)).toEqual([covering])
+  })
+
+  test('the progress of another season leaves the selection the same object, its own does not', () => {
+    const at = (own: number, other: number) =>
+      downloadsCovering(queue(item({ episodeIds: [1], progress: own }), item({ episodeIds: [9], progress: other })), 1, 10, season)
+    const before = at(0.1, 0.1)
+    expect(replaceEqualDeep(before, at(0.1, 0.5))).toBe(before)
+    expect(replaceEqualDeep(before, at(0.2, 0.5))).not.toBe(before)
   })
 })
 

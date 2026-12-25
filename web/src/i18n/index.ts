@@ -34,6 +34,19 @@ export function formatTime(value: string | number | Date): string {
   return timeFormat.format(new Date(value))
 }
 
+const numberFormats = new Map<string, Intl.NumberFormat>()
+
+/** A number format in the UI language, built once per language: building one costs far more than using it. */
+function numberFormat(digits: number, style: 'decimal' | 'percent' = 'decimal'): Intl.NumberFormat {
+  const key = `${i18n.language} ${style} ${digits}`
+  let format = numberFormats.get(key)
+  if (!format) {
+    format = new Intl.NumberFormat(i18n.language, { style, maximumFractionDigits: digits })
+    numberFormats.set(key, format)
+  }
+  return format
+}
+
 const byteUnits = ['B', 'KB', 'MB', 'GB', 'TB']
 
 function scaleBytes(bytes: number) {
@@ -49,13 +62,13 @@ function scaleBytes(bytes: number) {
 export function formatBytes(bytes: number | null | undefined): string {
   if (bytes === null || bytes === undefined) return '—'
   const { value, unit, decimals } = scaleBytes(bytes)
-  return `${new Intl.NumberFormat(i18n.language, { maximumFractionDigits: decimals }).format(value)} ${unit}`
+  return `${numberFormat(decimals).format(value)} ${unit}`
 }
 
 /** A shorter size for tight places: whole units from 10 up, one decimal below ("39 GB", "4.1 GB", "1.2 TB"). */
 export function formatBytesShort(bytes: number): string {
   const { value, unit } = scaleBytes(bytes)
-  return `${new Intl.NumberFormat(i18n.language, { maximumFractionDigits: value >= 10 ? 0 : 1 }).format(value)} ${unit}`
+  return `${numberFormat(value >= 10 ? 0 : 1).format(value)} ${unit}`
 }
 
 /**
@@ -63,7 +76,7 @@ export function formatBytesShort(bytes: number): string {
  * share too small to show and "0%" for none. `total` 0 has no share to say.
  */
 export function formatShare(part: number, total: number): string {
-  const percent = (digits: number) => new Intl.NumberFormat(i18n.language, { style: 'percent', maximumFractionDigits: digits })
+  const percent = (digits: number) => numberFormat(digits, 'percent')
   if (total <= 0 || part <= 0) return percent(0).format(0)
   const share = (part / total) * 100
   if (share >= 1) return percent(0).format(share / 100)
@@ -76,7 +89,7 @@ export function formatShare(part: number, total: number): string {
  * A non-zero part left at 0 shows "<1%"; a zero part "0%". All zero gives "0%" each.
  */
 export function formatShares(parts: readonly number[]): string[] {
-  const percent = new Intl.NumberFormat(i18n.language, { style: 'percent', maximumFractionDigits: 0 })
+  const percent = numberFormat(0, 'percent')
   const total = parts.reduce((sum, part) => sum + Math.max(part, 0), 0)
   if (total <= 0) return parts.map(() => percent.format(0))
   const exact = parts.map((part) => (Math.max(part, 0) / total) * 100)
