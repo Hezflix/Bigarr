@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Text.Json;
 using System.Threading.Channels;
 using Bigarr.Api.Infrastructure.Events;
@@ -10,16 +11,22 @@ namespace Bigarr.Api.Infrastructure.MediaServers;
 
 /// <summary>
 /// Tells every enabled media server about a changed folder (one more consumer of the outbox, like the
-/// webhooks and the compat hub). A server that does not answer is retried a few times with growing delays; the
-/// outcome is written on the server row so the health check and the settings page can show it.
+/// webhooks and the compat hub). Changes of one folder within <see cref="Window"/> make one refresh.
+/// A server that does not answer is retried a few times with growing delays; the outcome is written on the server row so the health check and the settings page can show it.
 /// </summary>
 public sealed class MediaServerRefresher(EventStream stream, IServiceScopeFactory scopeFactory, MediaServerClients clients, TimeProvider time, ILogger<MediaServerRefresher> logger) : BackgroundService
 {
     public static readonly TimeSpan[] RetryDelays = [TimeSpan.FromSeconds(30), TimeSpan.FromMinutes(2), TimeSpan.FromMinutes(10), TimeSpan.FromMinutes(30)];
 
+    /// <summary>How long the first change of a folder waits for others (a season lands one episode at a time). Later ones do not extend it.</summary>
+    public static readonly TimeSpan Window = TimeSpan.FromSeconds(5);
+
     private static readonly Dictionary<string, Type> Types = DomainEventCatalog.Entries.ToDictionary(e => e.Type, e => e.Clr, StringComparer.Ordinal);
 
     private readonly Channel<RefreshWork> _work = Channel.CreateUnbounded<RefreshWork>();
+
+    /// <summary>First attempts still in their window: the same change again is already covered.</summary>
+    private readonly ConcurrentDictionary<RefreshWork, bool> _pending = new();
 
     public sealed record RefreshWork(int ServerId, string Path, MediaChange Change, int Attempt, MediaKind Kind = MediaKind.Movies);
 
@@ -120,7 +127,11 @@ public sealed class MediaServerRefresher(EventStream stream, IServiceScopeFactor
                 {
                     foreach (var change in changes)
                     {
-                        _work.Writer.TryWrite(new RefreshWork(serverId, change.Folder, change.Change, 0, change.Kind));
+                        var work = new RefreshWork(serverId, change.Folder, change.Change, 0, change.Kind);
+                        if (_pending.TryAdd(work, true))
+                        {
+                            _ = QueueAfterWindowAsync(work, ct);
+                        }
                     }
                 }
             }
@@ -132,6 +143,22 @@ public sealed class MediaServerRefresher(EventStream stream, IServiceScopeFactor
             {
                 logger.LogWarning(ex, "Could not queue media server refreshes for {Type} event {Id}", serverEvent.Type, serverEvent.Id);
             }
+        }
+    }
+
+    private async Task QueueAfterWindowAsync(RefreshWork work, CancellationToken ct)
+    {
+        try
+        {
+            await Task.Delay(Window, time, ct);
+
+            // Removed before it is queued: a file landing during the scan asks for another one.
+            _pending.TryRemove(work, out _);
+            _work.Writer.TryWrite(work);
+        }
+        catch (OperationCanceledException)
+        {
+            // shutting down
         }
     }
 

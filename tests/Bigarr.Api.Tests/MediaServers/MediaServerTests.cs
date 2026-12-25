@@ -17,7 +17,7 @@ using Microsoft.Extensions.DependencyInjection;
 namespace Bigarr.Api.Tests.MediaServers;
 
 /// <summary>Media servers: an imported file makes Plex and Jellyfin scan its folder, under their own paths; a server that fails shows in health.</summary>
-public sealed class MediaServerTests(BigarrApiFactory factory) : IClassFixture<BigarrApiFactory>
+public sealed class MediaServerTests(ShortRefreshWindowFactory factory) : IClassFixture<ShortRefreshWindowFactory>
 {
     [Fact]
     public async Task Plex_and_jellyfin_scan_the_imported_folder_under_their_own_paths_and_a_failing_server_is_reported()
