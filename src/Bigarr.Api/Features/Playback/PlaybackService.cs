@@ -172,7 +172,7 @@ public sealed class PlaybackService(BigarrDbContext db, PlaybackMonitor monitor,
         page = Math.Max(1, page);
         pageSize = Math.Clamp(pageSize, 1, MaxPageSize);
 
-        var query = Filter(db.Plays.AsNoTracking(), db.PlayStreams.AsNoTracking(), filter);
+        var query = Filter(db.Plays.AsNoTracking(), db.PlayStreams.AsNoTracking(), db.MediaServerItems.AsNoTracking(), filter);
         var total = await query.CountAsync(ct);
         var rows = await Order(query, sort, ascending)
             .Skip((page - 1) * pageSize).Take(pageSize)
@@ -210,10 +210,11 @@ public sealed class PlaybackService(BigarrDbContext db, PlaybackMonitor monitor,
         return new PlaysPageResponse(page, pageSize, total, records);
     }
 
-    public static IQueryable<Play> Filter(IQueryable<Play> query, IQueryable<PlayStream> streams, PlayFilter filter)
+    public static IQueryable<Play> Filter(IQueryable<Play> query, IQueryable<PlayStream> streams, IQueryable<MediaServerItem> items, PlayFilter filter)
     {
         ArgumentNullException.ThrowIfNull(query);
         ArgumentNullException.ThrowIfNull(streams);
+        ArgumentNullException.ThrowIfNull(items);
         ArgumentNullException.ThrowIfNull(filter);
 
         if (filter.UserId is { } user)
@@ -263,18 +264,23 @@ public sealed class PlaybackService(BigarrDbContext db, PlaybackMonitor monitor,
 
         if (filter.Episode is { } e)
         {
-            query = query.Where(p => p.Item.Kind == MediaItemKind.Episode
-                && ((e.TvdbId != null && p.Item.TvdbId == e.TvdbId)
-                    || (p.Item.SeasonNumber == e.SeasonNumber && p.Item.EpisodeNumber == e.EpisodeNumber
-                        && ((e.ShowTvdbId != null && p.Item.ShowTvdbId == e.ShowTvdbId)
-                            || (e.ShowTmdbId != null && p.Item.ShowTmdbId == e.ShowTmdbId)
-                            || (e.ShowImdbId != null && p.Item.ShowImdbId == e.ShowImdbId)))));
+            var episodes = items.Where(i => i.Kind == MediaItemKind.Episode
+                && ((e.TvdbId != null && i.TvdbId == e.TvdbId)
+                    || (i.SeasonNumber == e.SeasonNumber && i.EpisodeNumber == e.EpisodeNumber
+                        && ((e.ShowTvdbId != null && i.ShowTvdbId == e.ShowTvdbId)
+                            || (e.ShowTmdbId != null && i.ShowTmdbId == e.ShowTmdbId)
+                            || (e.ShowImdbId != null && i.ShowImdbId == e.ShowImdbId)))));
+            query = OfItems(query, episodes, filter);
         }
 
         // Film plays linked to no Bigarr film: an import that could not match them, or a film Bigarr does not manage.
         if (filter.Unmatched)
         {
-            query = query.Where(p => p.Item.Kind == MediaItemKind.Movie && p.MovieId == null && p.Item.MovieId == null);
+            var unlinked = items.Where(i => i.Kind == MediaItemKind.Movie && i.MovieId == null);
+            // Both say "MovieId is null". Written plainly, SQLite would leave the items for the index on Plays.MovieId,
+            // where null is every episode play.
+            query = OfItems(query, unlinked, filter);
+            query = ItemsFirst(filter) ? query.Where(p => (p.MovieId ?? 0) == 0) : query.Where(p => p.MovieId == null);
         }
 
         if (!string.IsNullOrWhiteSpace(filter.Search))
@@ -286,6 +292,19 @@ public sealed class PlaybackService(BigarrDbContext db, PlaybackMonitor monitor,
 
         return query;
     }
+
+    /// <summary>
+    /// Whether to read the matching items, then their plays by index: a join walks every play to keep a few. Only when
+    /// nothing else narrows the plays: a user or a date reads fewer plays than there are items, and SQLite crosses this
+    /// list with the decision's (100 s measured on 40,000 film plays).
+    /// </summary>
+    private static bool ItemsFirst(PlayFilter filter) =>
+        filter is { UserId: null, MovieId: null, VersionId: null, Version: null, From: null, To: null, Decision: null };
+
+    private static IQueryable<Play> OfItems(IQueryable<Play> query, IQueryable<MediaServerItem> items, PlayFilter filter) =>
+        ItemsFirst(filter)
+            ? query.Where(p => items.Select(i => i.Id).Contains(p.ItemId))
+            : query.Join(items, p => p.ItemId, i => i.Id, (p, _) => p);
 
     /// <summary>What finds the plays of a library episode on the media servers; null when there is no such episode.</summary>
     public async Task<EpisodeMatch?> EpisodeMatchAsync(int episodeId, CancellationToken ct) =>
