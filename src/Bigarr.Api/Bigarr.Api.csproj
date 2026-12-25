@@ -2,6 +2,7 @@
 
   <PropertyGroup>
     <Version>0.1.0</Version>
+    <EnableRequestDelegateGenerator>true</EnableRequestDelegateGenerator>
     <UserSecretsId>bigarr-api</UserSecretsId>
     <!-- The OpenAPI document is written at build time; web/ turns it into the TypeScript types (bun run gen:api). -->
     <OpenApiDocumentsDirectory>$(MSBuildProjectDirectory)/../../web/openapi</OpenApiDocumentsDirectory>
