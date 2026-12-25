@@ -5,7 +5,7 @@ format, the build, lint, generated API types, migrations, branch name, pull requ
 
 ```bash
 (cd web && bun install --frozen-lockfile && bun run lint && bun run build && bun run test)
-dotnet format --verify-no-changes && dotnet build -c Release
+scripts/format.sh && dotnet build -c Release  # formats the C# files you changed; CI checks them all
 (cd web && bun run gen:api) && git diff --exit-code -- web/src/api/generated
 dotnet test -c Release --no-build
 ```
