@@ -56,14 +56,9 @@ public static class DiscoverEndpoints
         }
 
         var sliders = await db.DiscoverSliders.AsNoTracking().Where(s => s.Enabled).OrderBy(s => s.Position).ThenBy(s => s.Id).ToListAsync(ct);
-        var rows = new List<DiscoverSliderResponse>();
-        foreach (var slider in sliders)
-        {
-            var tiles = DiscoverSlider.ShowsTiles(slider.Kind) ? await discover.TilesAsync(slider.Kind, ct) : null;
-            rows.Add(new DiscoverSliderResponse(slider.Id, slider.Kind, slider.Title, slider.Value, tiles));
-        }
-
-        return TypedResults.Ok(new DiscoverHomeResponse(true, fourK, rows));
+        var rows = await Task.WhenAll(sliders.Select(async slider => new DiscoverSliderResponse(
+            slider.Id, slider.Kind, slider.Title, slider.Value, DiscoverSlider.ShowsTiles(slider.Kind) ? await discover.TilesAsync(slider.Kind, ct) : null)));
+        return TypedResults.Ok(new DiscoverHomeResponse(true, fourK, [.. rows]));
     }
 
     private static async Task<Results<Ok<DiscoverPage>, NotFound, ProblemHttpResult>> SliderAsync(
