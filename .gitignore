@@ -30,3 +30,6 @@ config/
 
 # Design documents stay local
 docs/
+
+# The local app of scripts/app.ts
+.app/
