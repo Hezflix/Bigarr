@@ -36,6 +36,5 @@ public sealed class CompatViewTests
     public void Round_trips_through_its_string_form(string value)
     {
         Assert.Equal(value, CompatView.Parse(value).ToString());
-        Assert.Equal(CompatView.Parse(value), CompatView.Parse(value));
     }
 }

@@ -98,16 +98,15 @@ public sealed class RadarrWebhookTests
         Assert.Equal(Canonical(JsonNode.Parse(Sample(sample))), Canonical(JsonNode.Parse(body)));
     }
 
-    [Theory]
-    [MemberData(nameof(MappedEvents))]
-    public void The_Bigarr_format_carries_every_value_Radarr_sends(string sample, DomainEvent domainEvent, int? versionId)
+    [Fact]
+    public void The_Bigarr_format_carries_every_value_Radarr_sends()
     {
-        _ = versionId;
-        if (sample == "test")
-        {
-            return; // Radarr's test describes a fake film, not the event
-        }
+        // Radarr's test describes a fake film, not the event.
+        Assert.All(MappedEvents.Where(row => (string)row[0]! != "test"), row => CarriesEveryValue((string)row[0]!, (DomainEvent)row[1]!));
+    }
 
+    private static void CarriesEveryValue(string sample, DomainEvent domainEvent)
+    {
         var bigarr = Leaves(JsonNode.Parse(WebhookClient.Body(domainEvent.Type, 1, EventJson.Serialize(domainEvent), domainEvent.OccurredAt, AppUrl)), null);
         var missing = Leaves(JsonNode.Parse(Sample(sample)), null).Except(bigarr).ToList();
 

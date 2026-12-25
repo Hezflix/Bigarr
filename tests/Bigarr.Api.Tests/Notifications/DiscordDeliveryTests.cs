@@ -143,10 +143,9 @@ public sealed class DiscordDeliveryTests
         Assert.Equal("Discord: You are being rate limited.", limited.LastError);
         Assert.Equal(TimeSpan.FromSeconds(30), limited.NextAttemptAt - limited.LastAttemptAt);
 
-        // The other delivery to the same endpoint was not even tried: it waits as long.
-        var held = await DeliveryAsync(client, endpoint.Id, second, _ => true, "the second delivery");
+        // The other delivery to the same endpoint was not even tried: it waits as long. Saved after the first, so waited for.
+        var held = await DeliveryAsync(client, endpoint.Id, second, d => d.NextAttemptAt == limited.NextAttemptAt, "the second delivery to be held back");
         Assert.Null(held.LastAttemptAt);
-        Assert.Equal(limited.NextAttemptAt, held.NextAttemptAt);
         await Task.Delay(TimeSpan.FromSeconds(2.5));
         Assert.Single(discord.Requests);
 
