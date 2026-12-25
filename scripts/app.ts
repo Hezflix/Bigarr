@@ -20,7 +20,7 @@ import path from 'node:path'
 const root = path.dirname(import.meta.dirname)
 const home = path.join(root, '.app')
 const stateFile = path.join(home, 'state.json')
-const dll = path.join(root, 'src/Bigarr.Api/bin/Debug/net10.0/Bigarr.Api.dll')
+const dll = path.join(root, 'src/Bigarr.Api/bin/Release/net10.0/Bigarr.Api.dll')
 const user = { username: 'admin', password: 'bigarr-dev' }
 type State = { url: string; api?: number; tmdb?: number }
 
@@ -126,7 +126,7 @@ async function start() {
   if (!fs.existsSync(path.join(root, 'web/node_modules'))) step('Installing the front end packages…', process.execPath, ['install', '--frozen-lockfile'], path.join(root, 'web'))
   const site = path.join(root, 'src/Bigarr.Api/wwwroot')
   if (newest(path.join(root, 'web/src')) > newest(site)) step('Building the front end…', process.execPath, ['run', 'build'], path.join(root, 'web'))
-  if (newest(path.join(root, 'src')) > (fs.existsSync(dll) ? fs.statSync(dll).mtimeMs : 0)) step('Building the API…', 'dotnet', ['build', 'src/Bigarr.Api', '-c', 'Debug', '-v', 'q', '--nologo'])
+  if (newest(path.join(root, 'src')) > (fs.existsSync(dll) ? fs.statSync(dll).mtimeMs : 0)) step('Building the API…', 'dotnet', ['build', 'src/Bigarr.Api', '-c', 'Release', '-v', 'q', '--nologo'])
 
   const url = before?.url ?? `http://127.0.0.1:${await freePort()}`
   const save = (state: State) => fs.writeFileSync(stateFile, JSON.stringify(state))
