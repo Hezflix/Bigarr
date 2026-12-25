@@ -28,6 +28,7 @@ namespace Bigarr.Api.Tests.Compat;
 /// </summary>
 public sealed class SonarrCompatTests(SeriesApiFactory factory) : IClassFixture<SeriesApiFactory>, IDisposable
 {
+    private const int BreakingBad = 81189;
     private const int DemonSlayer = 348545;
     private const int Firefly = 78874;
     private const string Api = SonarrCompat.RoutePrefix;
@@ -395,9 +396,9 @@ public sealed class SonarrCompatTests(SeriesApiFactory factory) : IClassFixture<
         var session = await SessionAsync(factory);
         var root = await SeriesRootAsync(session);
         var (hdProfile, _) = await SeriesProfilesAsync(session);
-        await DeleteShowAsync(session, DemonSlayer);
+        await DeleteShowAsync(session, BreakingBad);
         var (seerr, _) = await KeyClientAsync(factory, session, "seerr-airing", "default");
-        var added = await seerr.PostAsJsonAsync($"{Api}/series", SeerrAdd(DemonSlayer, "Demon Slayer", hdProfile, root.Path, requested: [1]));
+        var added = await seerr.PostAsJsonAsync($"{Api}/series", SeerrAdd(BreakingBad, "Breaking Bad", hdProfile, root.Path, requested: [1]));
         Assert.Equal(HttpStatusCode.Created, added.StatusCode);
         var versionId = (await added.ReadJsonAsync()).GetProperty("id").GetInt32();
         var now = SeriesEndpointsTests.Now.UtcDateTime;
@@ -415,6 +416,7 @@ public sealed class SonarrCompatTests(SeriesApiFactory factory) : IClassFixture<
         Assert.Equal(now, season.GetProperty("nextAiring").GetDateTime());
         Assert.Equal(now, season.GetProperty("previousAiring").GetDateTime());
         Assert.Equal(1, season.GetProperty("episodeCount").GetInt32());
+        await DeleteShowAsync(session, BreakingBad); // another test of this class adds the same show
 
         async Task AirAsync(params (DateTime At, bool Monitored)[] first)
         {
@@ -433,7 +435,7 @@ public sealed class SonarrCompatTests(SeriesApiFactory factory) : IClassFixture<
         }
 
         async Task<JsonElement> SeasonAsync() =>
-            Assert.Single((await (await seerr.GetAsync($"{Api}/series?tvdbId={DemonSlayer}")).ReadJsonAsync()).EnumerateArray())
+            Assert.Single((await (await seerr.GetAsync($"{Api}/series?tvdbId={BreakingBad}")).ReadJsonAsync()).EnumerateArray())
                 .GetProperty("seasons").EnumerateArray().Single(s => s.GetProperty("seasonNumber").GetInt32() == 1).GetProperty("statistics");
     }
 
