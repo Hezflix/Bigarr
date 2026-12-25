@@ -21,9 +21,7 @@ public sealed class SqliteTestDatabase : IDisposable
         }.ToString();
 
         _options = new DbContextOptionsBuilder<BigarrDbContext>().UseSqlite(connectionString).Options;
-
-        using var db = CreateContext();
-        db.Database.Migrate();
+        MigratedDatabase.WriteTo(_path);
     }
 
     public BigarrDbContext CreateContext() => new(_options);

@@ -303,6 +303,8 @@ public sealed class DiscordDeliveryTests
     {
         public LogCapture Logs { get; } = new();
 
+        protected override bool ShareEfCoreCaches => false;
+
         protected override void ConfigureWebHost(IWebHostBuilder builder)
         {
             base.ConfigureWebHost(builder);
