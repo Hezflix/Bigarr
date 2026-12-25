@@ -163,6 +163,15 @@ public sealed class SeriesWantedService(BigarrDbContext db, CustomFormatScorer s
             ProfileRanking.FormatScore(profile, matches.Match(file, definitions.GetValueOrDefault(file.QualityId), formats.Item1!, formats.Item2!));
         var list = new WantedList([], profiles, definitions, Score);
         var align = await AlignmentAsync(rows, now, ct);
+        if (formats.Item1 is { } calculator)
+        {
+            // The files whose score decides below, matched together: one by one, the first view after a restart takes many
+            // seconds on a large library. Only a head start: the loop judges alone and matches whatever is missing here.
+            var files = rows.Where(r => r.File is not null).Select(r => (File: r.File!, Rank: (r.QualityProfileId, r.File!.QualityId))).ToList();
+            var deciding = files.Select(f => f.Rank).Distinct().Where(k => profiles[k.QualityProfileId] is var p
+                && p.CutoffFormatScore > p.FormatScores.Sum(s => Math.Min(s.Score, 0)) && ProfileRanking.CutoffMet(p, k.QualityId)).ToHashSet();
+            matches.MatchAhead(files.Where(f => deciding.Contains(f.Rank)).Select(f => f.File), definitions, calculator, formats.Item2, ct);
+        }
 
         foreach (var row in rows.OrderByDescending(r => r.AirDateUtc).ThenBy(r => r.SeriesId).ThenBy(r => r.SeasonNumber).ThenBy(r => r.EpisodeNumber).ThenBy(r => r.VersionId))
         {
@@ -319,7 +328,12 @@ public sealed record EpisodeFileRow(
 /// </summary>
 public sealed class EpisodeFileFormatMatches
 {
+    /// <summary>Fewer files than this take some tens of milliseconds: not worth a second thread.</summary>
+    private const int WorthSharing = 100;
+
     private readonly ConcurrentDictionary<int, (EpisodeFileRow Input, string Signature, int[] Ids)> _entries = new();
+
+    public int Count => _entries.Count;
 
     public IReadOnlyList<int> Match(EpisodeFileRow file, QualityDefinition? quality, CustomFormatCalculator calculator, string signature)
     {
@@ -335,6 +349,26 @@ public sealed class EpisodeFileFormatMatches
             .Select(m => m.Id).ToArray();
         _entries[file.Id] = (file, signature, ids);
         return ids;
+    }
+
+    /// <summary>
+    /// Matches the files not remembered yet on several threads, at most half the cores so that other requests keep being
+    /// answered. Matching only reads its arguments and the parser's compiled patterns. A remembered file whose inputs
+    /// changed is left to <see cref="Match"/>, so that a view with nothing to match stays quick.
+    /// </summary>
+    public void MatchAhead(
+        IEnumerable<EpisodeFileRow> files, IReadOnlyDictionary<int, QualityDefinition> qualities, CustomFormatCalculator calculator, string signature, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(files);
+        ArgumentNullException.ThrowIfNull(qualities);
+        var missing = files.Where(f => !_entries.TryGetValue(f.Id, out var entry) || entry.Signature != signature).DistinctBy(f => f.Id).ToList();
+        if (missing.Count < WorthSharing)
+        {
+            return;
+        }
+
+        var threads = new ParallelOptions { MaxDegreeOfParallelism = Math.Clamp(Environment.ProcessorCount / 2, 1, 4), CancellationToken = ct };
+        Parallel.ForEach(missing, threads, f => Match(f, qualities.GetValueOrDefault(f.QualityId), calculator, signature));
     }
 
     public void Retain(IReadOnlySet<int> fileIds)
