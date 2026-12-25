@@ -150,6 +150,31 @@ public sealed class RequestLifecycleTests
     }
 
     [Fact]
+    public async Task The_approved_filter_pages_newest_first_with_the_total_and_each_state()
+    {
+        await using var env = await StartAsync();
+        var user = await env.UserAsync("demo-friend", Defaults);
+        var older = await AskOkAsync(user, RequestMediaType.Movie, 603);
+        var newer = await AskOkAsync(user, RequestMediaType.Movie, 604);
+        await env.ApproveAsync(env.Admin, older.Id);
+        await env.ApproveAsync(env.Admin, newer.Id);
+        await AskOkAsync(user, RequestMediaType.Series, 1396, seasons: [1]); // pending: neither listed nor counted
+        await env.DbAsync(async db =>
+        {
+            db.MediaFiles.Add(TestData.NewFile(await db.MovieVersions.SingleAsync(v => v.Movie.TmdbId == 603), "The.Matrix.1999.1080p.mkv"));
+            return await db.SaveChangesAsync();
+        });
+
+        var first = (await env.Admin.GetFromJsonAsync<MediaRequestPage>("/api/v1/requests?filter=approved&pageSize=1", Json))!;
+        var second = (await env.Admin.GetFromJsonAsync<MediaRequestPage>("/api/v1/requests?filter=approved&pageSize=1&page=2", Json))!;
+        Assert.Equal((2, 2), (first.TotalRecords, second.TotalRecords));
+        var top = Assert.Single(first.Records);
+        Assert.Equal((newer.Id, RequestState.Processing), (top.Id, top.State));
+        var next = Assert.Single(second.Records);
+        Assert.Equal((older.Id, RequestState.Available), (next.Id, next.State));
+    }
+
+    [Fact]
     public async Task Permissions_decide_what_a_user_may_ask_for_and_4K_lands_in_the_4K_version()
     {
         await using var env = await StartAsync();
