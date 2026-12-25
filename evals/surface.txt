@@ -1,0 +1,7 @@
+AGENTS.md
+CLAUDE.md
+.claude
+.github/scripts/check-pull-request.sh
+.github/pull_request_template.md
+scripts
+.gitignore
