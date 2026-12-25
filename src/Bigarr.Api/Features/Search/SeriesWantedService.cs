@@ -177,7 +177,7 @@ public sealed class SeriesWantedService(BigarrDbContext db, CustomFormatScorer s
             if (ProfileRanking.CutoffMet(profile, row.File.QualityId))
             {
                 // At the cutoff quality the score decides, unless no score this profile gives can fall short of it.
-                var lowest = profile.FormatScores.Where(s => s.Score < 0).Sum(s => s.Score);
+                var (lowest, _) = ProfileRanking.ScoreRange(profile);
                 var finished = profile.CutoffFormatScore <= lowest || (score = Score(row.File, profile)) >= profile.CutoffFormatScore;
                 if (finished)
                 {
