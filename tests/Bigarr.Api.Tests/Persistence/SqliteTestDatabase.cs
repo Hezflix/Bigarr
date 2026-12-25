@@ -29,8 +29,7 @@ public sealed class SqliteTestDatabase : IDisposable
 
     public BigarrDbContext CreateContext() => new(_options);
 
-    public BigarrDbContext CreateContext(IInterceptor[] interceptors) =>
-        new(new DbContextOptionsBuilder<BigarrDbContext>(_options).AddInterceptors(interceptors).Options);
+    public BigarrDbContext CreateContext(IInterceptor interceptor) => new(new DbContextOptionsBuilder<BigarrDbContext>(_options).AddInterceptors(interceptor).Options);
 
     /// <summary>The install's Plex client identifier, generated in and read from this database like the app does.</summary>
     public Bigarr.Api.Infrastructure.MediaServers.PlexClientIdentity PlexClientIdentity() =>

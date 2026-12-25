@@ -394,7 +394,7 @@ public sealed class SeriesTargetsTests : IDisposable
 
     private async Task<Dictionary<int, SeriesTargets>> LoadAsync(int[] seriesIds, bool shadow = false, EpisodeFileFormatMatches? matches = null, IInterceptor? gate = null)
     {
-        using var db = _database.CreateContext(gate is null ? [] : [gate]);
+        using var db = gate is null ? _database.CreateContext() : _database.CreateContext(gate);
         var factory = new SeriesTargetsFactory(
             db, new CustomFormatScorer(db, NullLogger<CustomFormatScorer>.Instance), matches ?? _matches, Options.Create(new ShadowOptions { Enabled = shadow }), new FixedTimeProvider(Now));
         return await factory.LoadAsync(seriesIds, Now, CancellationToken.None);
