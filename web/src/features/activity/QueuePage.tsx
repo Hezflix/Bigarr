@@ -35,6 +35,7 @@ import { ManualImportDialog } from '@/features/import/ManualImportDialog'
 import { SeriesManualImportDialog } from '@/features/import/SeriesManualImportDialog'
 import { formatBytes, formatDateTime } from '@/i18n'
 import { toastError } from '@/lib/toastError'
+import { whileVisible } from '@/hooks/whileVisible'
 import { formatEta, queueStatusStyles } from './queueDisplay'
 
 const severityStyles: Record<StatusMessage['severity'], string> = {
@@ -45,7 +46,8 @@ const severityStyles: Record<StatusMessage['severity'], string> = {
 
 /**
  * Keeps the queue in sync over the SSE stream (the server pushes a snapshot after every poll); while the stream is
- * down the query falls back to polling. Returns whether the stream is currently open.
+ * down the query falls back to polling. A hidden tab closes its stream; reopened, it starts with a fresh snapshot.
+ * Returns whether the stream is currently open.
  */
 function useQueueStream(): boolean {
   const queryClient = useQueryClient()
@@ -53,34 +55,43 @@ function useQueueStream(): boolean {
   const liveRef = useRef(false)
 
   useEffect(() => {
-    let source: EventSource | null = null
-    let retry: ReturnType<typeof setTimeout> | null = null
-    let closed = false
+    const drop = () => {
+      liveRef.current = false
+      setLive(false)
+    }
 
-    const connect = () => {
-      source = new EventSource(queueApi.eventsUrl)
-      source.addEventListener('queue', (event) => {
-        const snapshot = JSON.parse((event as MessageEvent<string>).data) as Queue
-        queryClient.setQueryData(['queue'], snapshot)
-        if (!liveRef.current) {
-          liveRef.current = true
-          setLive(true)
+    const open = () => {
+      let source: EventSource | null = null
+      let retry: ReturnType<typeof setTimeout> | null = null
+      let closed = false
+
+      const connect = () => {
+        source = new EventSource(queueApi.eventsUrl)
+        source.addEventListener('queue', (event) => {
+          const snapshot = JSON.parse((event as MessageEvent<string>).data) as Queue
+          queryClient.setQueryData(['queue'], snapshot)
+          if (!liveRef.current) {
+            liveRef.current = true
+            setLive(true)
+          }
+        })
+        source.onerror = () => {
+          source?.close()
+          drop()
+          if (!closed) retry = setTimeout(connect, 5_000)
         }
-      })
-      source.onerror = () => {
+      }
+
+      connect()
+      return () => {
+        closed = true
+        if (retry) clearTimeout(retry)
         source?.close()
-        liveRef.current = false
-        setLive(false)
-        if (!closed) retry = setTimeout(connect, 5_000)
+        drop()
       }
     }
 
-    connect()
-    return () => {
-      closed = true
-      if (retry) clearTimeout(retry)
-      source?.close()
-    }
+    return whileVisible({ open })
   }, [queryClient])
 
   return live

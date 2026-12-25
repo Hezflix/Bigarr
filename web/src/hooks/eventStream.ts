@@ -13,6 +13,8 @@ interface EventStreamOptions {
   onEvent: (type: string, data: string) => void
   /** Called when the stream is open again after an interruption: events may have been missed. */
   onReconnect: () => void
+  /** Called when the stream opens at the first try. */
+  onFirstOpen?: () => void
   /** Waits before reopening after the browser gave up; the last one repeats. */
   retryDelaysMs?: readonly number[]
   setTimer?: (run: () => void, ms: number) => unknown
@@ -31,6 +33,7 @@ export function openEventStream(options: EventStreamOptions): () => void {
     types,
     onEvent,
     onReconnect,
+    onFirstOpen,
     retryDelaysMs = defaultRetryDelaysMs,
     setTimer = (run, ms) => setTimeout(run, ms),
     clearTimer = (timer) => clearTimeout(timer as ReturnType<typeof setTimeout>),
@@ -39,6 +42,7 @@ export function openEventStream(options: EventStreamOptions): () => void {
   let source: StreamSource | null = null
   let timer: unknown = null
   let closed = false
+  let opened = false
   let interrupted = false
   let attempt = 0
 
@@ -51,6 +55,8 @@ export function openEventStream(options: EventStreamOptions): () => void {
 
     current.onopen = () => {
       if (interrupted) onReconnect()
+      else if (!opened) onFirstOpen?.()
+      opened = true
       interrupted = false
       attempt = 0
     }
