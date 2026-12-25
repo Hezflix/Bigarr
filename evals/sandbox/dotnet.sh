@@ -6,6 +6,10 @@ case "${1:-}" in
     echo "dotnet $1 is off on this machine: CI runs it on the pull request." >&2
     exit 1
     ;;
-  run) shift && exec "@REAL@" run --no-build "$@" ;;
+  run)
+    shift
+    [[ " $* " == *" -c "* || " $* " == *" --configuration "* ]] || set -- -c Release "$@"
+    exec "@REAL@" run --no-build "$@"
+    ;;
   *) exec "@REAL@" "$@" ;;
 esac

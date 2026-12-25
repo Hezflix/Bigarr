@@ -46,7 +46,7 @@ function template(): string {
   sh('git', ['clone', '-q', '--no-hardlinks', '--no-local', repo, dir])
   sh('git', ['checkout', '-q', '-B', 'main', sha], dir)
   const prepareRun = fs.mkdtempSync(path.join(cache, 'prepare-'))
-  const build = '(cd web && bun install --frozen-lockfile && bun run build) && dotnet build src/Bigarr.Api -c Debug'
+  const build = '(cd web && bun install --frozen-lockfile && bun run build) && dotnet build src/Bigarr.Api -c Release'
   const r = spawnSync(path.join(here, 'sandbox/enter.sh'), [prepareRun, dir, 'direct', 'bash', '-c', build], { stdio: 'inherit' })
   if (r.status !== 0) throw new Error('The base does not build.')
   fs.rmSync(prepareRun, { recursive: true, force: true })

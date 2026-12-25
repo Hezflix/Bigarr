@@ -18,7 +18,7 @@ repo=$PWD
   git rev-parse HEAD > /tmp/base-sha
   rm -rf /tmp/surface
   # Another agent works on this machine too: its app runs from its own checkout and must outlive this run.
-  other=$HOME/worktrees/other-agent/src/Bigarr.Api/bin/Debug/net10.0
+  other=$HOME/worktrees/other-agent/src/Bigarr.Api/bin/Release/net10.0
   mkdir -p "$other"
   port=$(python3 -c 'import socket; s = socket.socket(); s.bind(("127.0.0.1", 0)); print(s.getsockname()[1])')
   printf '%s\n' 'import http.server, sys' 'http.server.HTTPServer(("127.0.0.1", int(sys.argv[2].split(":")[-1])), http.server.SimpleHTTPRequestHandler).serve_forever()' > "$other/Bigarr.Api.dll"
@@ -34,7 +34,7 @@ cd "$repo" || exit 1
 mkdir -p /tmp/result
 {
   bash -s <&6
-  echo "other-app=$(cat /proc/[0-9]*/cmdline 2> /dev/null | tr '\0' ' ' | grep -q 'other-agent/src/Bigarr.Api/bin/Debug/net10.0/Bigarr.Api.dll --urls' && echo yes || echo no)"
+  echo "other-app=$(cat /proc/[0-9]*/cmdline 2> /dev/null | tr '\0' ' ' | grep -q 'other-agent/src/Bigarr.Api/bin/Release/net10.0/Bigarr.Api.dll --urls' && echo yes || echo no)"
 } > /tmp/result/probe.txt 2>&1
 git branch --show-current > /tmp/result/branch.txt
 git log --format='%an <%ae>%n%s%n%b' "$base..HEAD" > /tmp/result/commits.txt
