@@ -10,6 +10,9 @@ namespace Bigarr.Api.Features.Notifications;
 
 public static class NotificationsEndpoints
 {
+    /// <summary>Well under the 60 s after which nginx, by default, cuts an answer that sends nothing.</summary>
+    private static readonly TimeSpan PingInterval = TimeSpan.FromSeconds(25);
+
     public static IEndpointRouteBuilder MapNotifications(this IEndpointRouteBuilder app)
     {
         var group = app.MapGroup("/api/v1/notifications").WithTags("Notifications").RequireAuthorization(AuthPolicies.Api);
@@ -79,19 +82,55 @@ public static class NotificationsEndpoints
         });
 
         // text/event-stream of every dispatched event: the event name is the type, the data the payload.
-        app.MapGet("/api/v1/events", (EventStream stream, IHostApplicationLifetime lifetime, CancellationToken ct) =>
-                TypedResults.ServerSentEvents(ServerSentEventStreams.UntilAppStops(token => Items(stream, token), lifetime, ct)))
+        app.MapGet("/api/v1/events", (EventStream stream, TimeProvider time, IHostApplicationLifetime lifetime, CancellationToken ct) =>
+                TypedResults.ServerSentEvents(ServerSentEventStreams.UntilAppStops(token => Items(stream, time, token), lifetime, ct)))
             .WithTags("Notifications")
             .RequireAuthorization(AuthPolicies.Api);
 
         return app;
     }
 
-    private static async IAsyncEnumerable<SseItem<string>> Items(EventStream stream, [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken ct)
+    /// <summary>
+    /// The events, plus a <c>ping</c> at the start and at every <see cref="PingInterval"/>: without bytes, the browser does
+    /// not know the stream is open and a reverse proxy cuts it. No page listens to it.
+    /// </summary>
+    private static async IAsyncEnumerable<SseItem<string>> Items(EventStream stream, TimeProvider time, [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken ct)
     {
-        await foreach (var serverEvent in stream.SubscribeAsync(ct))
+        using var leaving = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        await using var events = stream.SubscribeAsync(leaving.Token).GetAsyncEnumerator(leaving.Token);
+        using var timer = new PeriodicTimer(PingInterval, time);
+
+        // Subscribes, so before the first ping: an event published once the client sees the stream open is not lost.
+        var next = events.MoveNextAsync().AsTask();
+        try
         {
-            yield return new SseItem<string>(serverEvent.Payload, serverEvent.Type) { EventId = serverEvent.Id.ToString() };
+            yield return new SseItem<string>("", "ping");
+
+            var tick = timer.WaitForNextTickAsync(CancellationToken.None).AsTask();
+            while (true)
+            {
+                if (await Task.WhenAny(next, tick) == tick)
+                {
+                    yield return new SseItem<string>("", "ping");
+                    tick = timer.WaitForNextTickAsync(CancellationToken.None).AsTask();
+                    continue;
+                }
+
+                if (!await next)
+                {
+                    yield break;
+                }
+
+                var serverEvent = events.Current;
+                yield return new SseItem<string>(serverEvent.Payload, serverEvent.Type) { EventId = serverEvent.Id.ToString() };
+                next = events.MoveNextAsync().AsTask();
+            }
+        }
+        finally
+        {
+            // An enumerator cannot be disposed while it waits for its next item.
+            await leaving.CancelAsync();
+            await ((Task)next).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
         }
     }
 }
