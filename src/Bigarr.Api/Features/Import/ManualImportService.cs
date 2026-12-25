@@ -65,13 +65,11 @@ public sealed class ManualImportService(BigarrDbContext db, ImportService import
         }
 
         var config = await settings.GetAsync(ct);
-        var movies = await contexts.MoviesWithVersions().ToListAsync(ct);
-        var library = LibraryIndex.Build(movies);
-        var forcedMovie = movieId is null ? null : movies.FirstOrDefault(m => m.Id == movieId);
-        var grabbedMovie = grabbedFor is null ? null : movies.FirstOrDefault(m => m.Id == grabbedFor.MovieId);
+        var known = await FilmAsync(grabbedFor?.MovieId, ct) ?? await FilmAsync(movieId, ct);
+        // A folder holds a few films: match on the bare films, then load versions, profiles and files of the matched ones.
+        var library = known is null ? LibraryIndex.Build(await db.Movies.AsNoTracking().OrderBy(m => m.Id).ToListAsync(ct)) : null;
         var definitions = await db.QualityDefinitions.AsNoTracking().ToDictionaryAsync(q => q.Id, ct);
         var calculator = await scorer.CalculatorAsync(ct);
-        var contextCache = new Dictionary<int, List<TargetContext>>();
         var extraExtensions = config.ImportExtraFiles ? ExtraFiles.ParseExtensions(config.ExtraFileExtensions) : null;
         var listingRoot = File.Exists(path) ? Path.GetDirectoryName(path)! : path;
 
@@ -82,8 +80,7 @@ public sealed class ManualImportService(BigarrDbContext db, ImportService import
                 .OrderByDescending(f => f.Length)
                 .ToList();
 
-        var rows = new List<ManualImportFileResponse>();
-        foreach (var file in files)
+        var matches = files.Select(file =>
         {
             var parsedRelease = releaseTitle is null ? null : ReleaseMatcher.TryParse(releaseTitle);
             var parsedFile = ImportService.TryParsePath(file.FullName);
@@ -91,13 +88,12 @@ public sealed class ManualImportService(BigarrDbContext db, ImportService import
             var parsed = parsedRelease ?? parsedFile;
             parsed = parsed is null ? null : ImportService.Regrouped(grab, parsed);
             var quality = ImportService.Overridden(grab, ImportService.QualityOf(parsedRelease, parsedFile));
-            var qualityName = definitions.GetValueOrDefault(quality.Quality.Id)?.Name ?? quality.Quality.Name;
+            var release = new ReleaseInfo { Guid = file.FullName, Title = releaseTitle ?? file.Name, IndexerName = "manual import", Size = file.Length };
 
-            Movie? movie = grabbedMovie ?? forcedMovie;
+            var movie = known;
             string? matchReason = null;
-            if (movie is null)
+            if (library is not null)
             {
-                var release = new ReleaseInfo { Guid = file.FullName, Title = releaseTitle ?? file.Name, IndexerName = "manual import", Size = file.Length };
                 (movie, matchReason) = ReleaseMatcher.FindMovie(parsed, release, library);
                 if (movie is null && parsedFile is not null && !ReferenceEquals(parsed, parsedFile))
                 {
@@ -105,22 +101,30 @@ public sealed class ManualImportService(BigarrDbContext db, ImportService import
                 }
             }
 
+            return (File: file, Release: release, Parsed: parsed, Quality: quality, Movie: movie, Reason: matchReason);
+        }).ToList();
+
+        var matchedIds = matches.Where(m => m.Movie is not null).Select(m => m.Movie!.Id).Distinct().ToList();
+        var movies = known is not null ? [known] : await contexts.MoviesWithVersions().Where(m => matchedIds.Contains(m.Id)).ToListAsync(ct);
+        var moviesById = movies.ToDictionary(m => m.Id);
+        var targetsByMovie = await contexts.BuildAsync(movies, ct);
+
+        var rows = new List<ManualImportFileResponse>();
+        foreach (var (file, release, parsed, quality, matched, reason) in matches)
+        {
+            var qualityName = definitions.GetValueOrDefault(quality.Quality.Id)?.Name ?? quality.Quality.Name;
+            var movie = matched is null ? null : moviesById.GetValueOrDefault(matched.Id);
+            var matchReason = matched is not null && movie is null ? $"{matched.Title} was removed from the library during the listing" : reason;
+
             var options = new List<ImportVersionOption>();
             int? suggested = grabbedFor?.Id;
             if (movie is not null)
             {
-                if (!contextCache.TryGetValue(movie.Id, out var targets))
-                {
-                    targets = await contexts.BuildAsync(movie, movie.Versions.ToList(), ct);
-                    contextCache[movie.Id] = targets;
-                }
-
                 var judged = parsed ?? new ParsedMovieInfo();
                 judged.Quality ??= quality;
-                var release = new ReleaseInfo { Guid = file.FullName, Title = releaseTitle ?? file.Name, IndexerName = "manual import", Size = file.Length };
                 var formats = calculator.Match(CustomFormatScorer.ReleaseInput(judged, release, movie.Year, movie.OriginalLanguage));
                 var candidate = new ReleaseCandidate(release, judged, 0) { CustomFormatIds = formats.Select(f => f.Id).ToList() };
-                var decisions = targets.Select(t => ImportService.Evaluator.Evaluate(candidate, t)).ToList();
+                var decisions = targetsByMovie[movie.Id].Select(t => ImportService.Evaluator.Evaluate(candidate, t)).ToList();
                 options = decisions.Select(d =>
                 {
                     var version = (MovieVersion)d.Target.Target;
@@ -155,6 +159,10 @@ public sealed class ManualImportService(BigarrDbContext db, ImportService import
 
         return Result<ManualImportResponse>.Ok(new ManualImportResponse(path, grab?.Id, releaseTitle, config.TransferMode, rows));
     }
+
+    /// <summary>One film with its versions, profiles and files; null without an id or when it is not in the library.</summary>
+    private async Task<Movie?> FilmAsync(int? id, CancellationToken ct) =>
+        id is null ? null : await contexts.MoviesWithVersions().FirstOrDefaultAsync(m => m.Id == id, ct);
 
     public async Task<Result<List<ManualImportResultResponse>>> ImportAsync(ManualImportRequest request, CancellationToken ct)
     {
