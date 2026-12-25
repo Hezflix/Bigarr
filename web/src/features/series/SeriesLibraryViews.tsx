@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react'
+import { useCallback, type ReactNode } from 'react'
 import { Link } from '@tanstack/react-router'
 import { cn } from 'cn'
 import { useTranslation } from 'react-i18next'
@@ -83,17 +83,15 @@ function useSeriesSortLabel() {
   }
 }
 
+/** "12 of 13 episodes": rendered once a chip's tooltip opens. */
+function EpisodeCount({ version }: { version: SeriesRowVersion }) {
+  const { t } = useTranslation()
+  return t('seriesLibrary.episodes', { files: version.statistics.episodeFileCount, count: version.statistics.episodeCount })
+}
+
 /** A version chip with the series wording and the version's episode count on hover. */
 function SeriesVersionChip({ version, className }: { version: SeriesRowVersion; className?: string }) {
-  const { t } = useTranslation()
-  return (
-    <VersionChip
-      version={version}
-      legend="seriesLibrary"
-      detail={t('seriesLibrary.episodes', { files: version.statistics.episodeFileCount, count: version.statistics.episodeCount })}
-      className={className}
-    />
-  )
+  return <VersionChip version={version} legend="seriesLibrary" detail={<EpisodeCount version={version} />} className={className} />
 }
 
 // ---- controls --------------------------------------------------------------
@@ -210,6 +208,10 @@ type GridProps = Selection & {
 }
 
 export function SeriesPosterGrid({ items, posterSize, density, fields, sizeSplit, emphasis, ...selection }: GridProps) {
+  const renderInfo = useCallback(
+    (s: SeriesRow) => (fields.length > 0 ? <SeriesCardInfo series={s} density={density} posterSize={posterSize} fields={fields} sizeSplit={sizeSplit} emphasis={emphasis} /> : null),
+    [density, posterSize, fields, sizeSplit, emphasis],
+  )
   return (
     <LibraryPosterGrid
       items={items}
@@ -217,7 +219,7 @@ export function SeriesPosterGrid({ items, posterSize, density, fields, sizeSplit
       density={density}
       // The episode bar takes about two lines.
       lines={fields.length + (fields.includes('episodes') ? 1 : 0)}
-      renderInfo={(s) => (fields.length > 0 ? <SeriesCardInfo series={s} density={density} posterSize={posterSize} fields={fields} sizeSplit={sizeSplit} emphasis={emphasis} /> : null)}
+      renderInfo={renderInfo}
       link={seriesLink}
       testId="series"
       {...selection}

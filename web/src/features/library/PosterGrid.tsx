@@ -1,4 +1,4 @@
-import { useEffect, useRef, type ReactNode } from 'react'
+import { memo, useCallback, useEffect, useRef, type ReactNode } from 'react'
 import { Link } from '@tanstack/react-router'
 import { useWindowVirtualizer } from '@tanstack/react-virtual'
 import { cn } from 'cn'
@@ -27,7 +27,7 @@ type GridProps<T extends LibraryItem> = Selection & {
   density: Density
   /** Lines of text under the poster, for the first estimate of a row's height (rows are measured once rendered). */
   lines: number
-  /** The text under the poster; nothing renders under it when null. */
+  /** The text under the poster; nothing renders under it when null. Stable while the display options are: a new function renders every card again. */
   renderInfo: (item: T) => ReactNode
   link: ItemLink<T>
   /** `movie` → cards `movie-card` with `data-movie-id`. */
@@ -35,7 +35,7 @@ type GridProps<T extends LibraryItem> = Selection & {
 }
 
 /** Rows of posters, only the rows near the viewport mounted: 5000 films scroll like 50. Films and series alike. */
-export function LibraryPosterGrid<T extends LibraryItem>({ items, posterSize, density, lines, renderInfo, link, testId, ...selection }: GridProps<T>) {
+export function LibraryPosterGrid<T extends LibraryItem>({ items, posterSize, density, lines, renderInfo, link, testId, selecting, selected, onToggle }: GridProps<T>) {
   const containerRef = useRef<HTMLDivElement>(null)
   const width = useElementWidth(containerRef)
   const offset = useDocumentOffset(containerRef)
@@ -57,7 +57,7 @@ export function LibraryPosterGrid<T extends LibraryItem>({ items, posterSize, de
   useEffect(() => virtualizer.measure(), [virtualizer, columns, lines, density])
 
   return (
-    <div ref={containerRef} data-testid="library-grid">
+    <div ref={containerRef} className="group/grid" data-scrolling={virtualizer.isScrolling || undefined} data-testid="library-grid">
       <div className="relative w-full" style={{ height: virtualizer.getTotalSize() }}>
         {virtualizer.getVirtualItems().map((row) => (
           <div
@@ -73,7 +73,16 @@ export function LibraryPosterGrid<T extends LibraryItem>({ items, posterSize, de
             }}
           >
             {items.slice(row.index * columns, (row.index + 1) * columns).map((item) => (
-              <LibraryCard key={item.id} item={item} info={renderInfo(item)} link={link} testId={testId} {...selection} />
+              <LibraryCard
+                key={item.id}
+                item={item}
+                renderInfo={renderInfo}
+                link={link}
+                testId={testId}
+                selecting={selecting}
+                selected={selected.has(item.id)}
+                onToggle={onToggle}
+              />
             ))}
           </div>
         ))}
@@ -93,16 +102,22 @@ type Props = Selection & {
   emphasis: string | null
 }
 
+const movieLink: ItemLink<MovieSummary> = (movie, props) => <Link to="/movies/$movieId" params={{ movieId: String(movie.id) }} {...props} />
+
 /** The film library's posters. */
 export function PosterGrid({ movies, posterSize, density, fields, sizeSplit, emphasis, ...selection }: Props) {
+  const renderInfo = useCallback(
+    (movie: MovieSummary) => (fields.length > 0 ? <CardInfo movie={movie} density={density} posterSize={posterSize} fields={fields} sizeSplit={sizeSplit} emphasis={emphasis} /> : null),
+    [density, posterSize, fields, sizeSplit, emphasis],
+  )
   return (
     <LibraryPosterGrid
       items={movies}
       posterSize={posterSize}
       density={density}
       lines={fields.length}
-      renderInfo={(movie) => (fields.length > 0 ? <CardInfo movie={movie} density={density} posterSize={posterSize} fields={fields} sizeSplit={sizeSplit} emphasis={emphasis} /> : null)}
-      link={(movie, props) => <Link to="/movies/$movieId" params={{ movieId: String(movie.id) }} {...props} />}
+      renderInfo={renderInfo}
+      link={movieLink}
       testId="movie"
       {...selection}
     />
@@ -112,8 +127,16 @@ export function PosterGrid({ movies, posterSize, density, fields, sizeSplit, emp
 /** Laid over the whole card: a link to the item, or the selection toggle in selection mode. */
 const cardControl = 'absolute inset-0 rounded-xl focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring'
 
-function LibraryCard<T extends LibraryItem>({ item, info, link: renderLink, testId, selecting, selected, onToggle }: Selection & { item: T; info: ReactNode; link: ItemLink<T>; testId: string }) {
-  const isSelected = selected.has(item.id)
+type LibraryCardProps<T> = Pick<Selection, 'selecting' | 'onToggle'> & {
+  item: T
+  selected: boolean
+  renderInfo: (item: T) => ReactNode
+  link: ItemLink<T>
+  testId: string
+}
+
+/** Rendered again only when one of its own props changes: scrolling renders the grid at every new row, not the cards already there. */
+export const LibraryCard = memo(function LibraryCard<T extends LibraryItem>({ item, renderInfo, link: renderLink, testId, selecting, selected, onToggle }: LibraryCardProps<T>) {
   const link = useRef<HTMLAnchorElement>(null)
   // Only the control over the card changes with selection mode. Wrapping the card in a <button> instead of an <a>
   // would remount it, and every poster <img> with it: each one repainted, visibly, at every toggle.
@@ -122,21 +145,22 @@ function LibraryCard<T extends LibraryItem>({ item, info, link: renderLink, test
       {/* Only the version chips rise above the control, for their tooltips: a click on one acts as a click on the card. */}
       <Card
         className={cn(
-          'relative h-full gap-0 overflow-hidden p-0 transition-colors group-hover:border-ring/40 group-hover:bg-accent/40',
-          isSelected && 'border-primary ring-2 ring-primary/60',
+          // Cards slide under a resting pointer during a scroll: they light up at once then, a transition on each would repaint every frame.
+          'relative h-full gap-0 overflow-hidden p-0 transition-colors group-hover:border-ring/40 group-hover:bg-accent/40 group-data-scrolling/grid:transition-none',
+          selected && 'border-primary ring-2 ring-primary/60',
         )}
         onClick={(event) => (selecting ? onToggle(item.id, event.shiftKey) : link.current?.click())}
       >
         <Poster url={item.posterUrl} title={item.title} size="grid" className="rounded-none" />
         {selecting && (
-          <SelectionMark checked={isSelected} className={cn('absolute top-2 left-2 size-5', !isSelected && 'bg-background/90')} />
+          <SelectionMark checked={selected} className={cn('absolute top-2 left-2 size-5', !selected && 'bg-background/90')} />
         )}
-        {info}
+        {renderInfo(item)}
       </Card>
       {selecting ? (
         <button
           type="button"
-          aria-pressed={isSelected}
+          aria-pressed={selected}
           aria-label={item.title}
           title={item.title}
           onClick={(event) => onToggle(item.id, event.shiftKey)}
@@ -147,7 +171,7 @@ function LibraryCard<T extends LibraryItem>({ item, info, link: renderLink, test
       )}
     </div>
   )
-}
+}) as <T extends LibraryItem>(props: LibraryCardProps<T>) => ReactNode
 
 type CardProps = { movie: MovieSummary; density: Density; posterSize: PosterSize; fields: CardField[]; sizeSplit: boolean; emphasis: string | null }
 
