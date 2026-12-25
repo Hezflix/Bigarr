@@ -68,6 +68,7 @@ import { SeriesManualImportDialog } from '@/features/import/SeriesManualImportDi
 import { HeldReleasesSection } from '@/features/activity/HeldPage'
 import { AssignUnmatchedDialog, DeleteFilesOption, EpisodeFileActions, RenameSeriesDialog } from './SeriesFiles'
 import { OrderUndoBanner, ReassignFileDialog, SeriesOrderDialog, orderLabel } from './SeriesOrderDialog'
+import { forgetDeleted } from '@/features/library/forgetDeleted'
 import { useRecordRecent } from '@/features/palette/recent'
 import { usePaletteActions } from '@/features/palette/actions'
 import { readMediaInfo, versionActions } from '@/features/palette/pageActions'
@@ -131,10 +132,12 @@ export function SeriesDetailPage() {
     onError: (error) => toastError(error, t('common.unexpectedError')),
   })
   const remove = useMutation({
+    mutationKey: ['deleteSeries', id],
     mutationFn: () => seriesApi.remove(id, deleteFiles),
-    onSuccess: () => {
+    onSuccess: async () => {
+      await forgetDeleted(queryClient, 'series', [id])
       void queryClient.invalidateQueries({ queryKey: ['series'] })
-      void navigate({ to: '/series' })
+      await navigate({ to: '/series' })
     },
   })
 
@@ -333,7 +336,10 @@ export function SeriesDetailPage() {
         title={t('seriesDetail.deleteTitle')}
         description={t('seriesDetail.confirmDelete', { title: s.title })}
         confirmLabel={t('seriesDetail.delete')}
-        onConfirm={() => remove.mutate()}
+        onConfirm={() => {
+          // The second click of a double click can come before the button is disabled.
+          if (queryClient.isMutating({ mutationKey: ['deleteSeries', id] }) === 0) remove.mutate()
+        }}
         disabled={remove.isPending}
         destructive
       >
@@ -687,17 +693,21 @@ function AddVersionDialog({ series: s, open, onOpenChange, onDone }: { series: S
 function DeleteVersionDialog({ series: s, version, open, onOpenChange, onDone }: { series: Series; version: SeriesVersion; open: boolean; onOpenChange: (open: boolean) => void; onDone: () => void }) {
   const { t } = useTranslation()
   const navigate = useNavigate()
+  const queryClient = useQueryClient()
   const others = s.versions.filter((v) => v.id !== version.id && v.mode === 'managed')
   const [successor, setSuccessor] = useState<number | null>(null)
   const [deleteFiles, setDeleteFiles] = useState(false)
   const promoteTo = successor ?? others[0]?.id
   const last = s.versions.length === 1
   const remove = useMutation({
+    mutationKey: ['deleteSeriesVersion', version.id],
     mutationFn: () => last ? seriesApi.remove(s.id, deleteFiles) : seriesApi.deleteVersion(s.id, version.id, version.isDefault ? promoteTo : undefined, deleteFiles),
-    onSuccess: () => {
+    onSuccess: async () => {
       onOpenChange(false)
-      if (last) void navigate({ to: '/series' })
-      else onDone()
+      if (!last) return onDone()
+      await forgetDeleted(queryClient, 'series', [s.id])
+      void queryClient.invalidateQueries({ queryKey: ['series'] })
+      await navigate({ to: '/series' })
     },
   })
   return (
@@ -707,7 +717,9 @@ function DeleteVersionDialog({ series: s, version, open, onOpenChange, onDone }:
       title={t('seriesDetail.deleteVersion')}
       description={last ? t('seriesDetail.lastVersion') : t('seriesDetail.confirmDeleteVersion', { version: version.name })}
       confirmLabel={t('seriesDetail.deleteVersion')}
-      onConfirm={() => remove.mutate()}
+      onConfirm={() => {
+        if (queryClient.isMutating({ mutationKey: ['deleteSeriesVersion', version.id] }) === 0) remove.mutate()
+      }}
       disabled={remove.isPending}
       destructive
     >

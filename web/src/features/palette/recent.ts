@@ -18,6 +18,11 @@ export function pushRecent(list: readonly RecentItem[], item: RecentItem, limit 
   return [item, ...list.filter((other) => recentKey(other) !== key)].slice(0, limit)
 }
 
+/** `list` without the films or series that left the library. */
+export function withoutRecent(list: readonly RecentItem[], kind: LibraryKind, ids: ReadonlySet<number>): RecentItem[] {
+  return list.filter((item) => item.kind !== kind || !ids.has(item.id))
+}
+
 /** Whatever storage holds, kept only where it still has the shape of a recent item. */
 export function parseRecent(raw: string | null): RecentItem[] {
   if (!raw) return []
@@ -69,6 +74,12 @@ export function recordRecent(item: RecentItem) {
   // Same order and same content: nothing to tell the readers.
   if (JSON.stringify(next) === JSON.stringify(list)) return
   write(next)
+}
+
+export function forgetRecent(kind: LibraryKind, ids: ReadonlySet<number>) {
+  const list = read()
+  const next = withoutRecent(list, kind, ids)
+  if (next.length < list.length) write(next)
 }
 
 function subscribe(listener: () => void) {
