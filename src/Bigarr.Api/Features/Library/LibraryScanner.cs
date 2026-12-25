@@ -137,6 +137,7 @@ public sealed partial class LibraryScanner(BigarrDbContext db, IMetadataProvider
 
         var movie = await db.Movies
             .Include(m => m.Versions).ThenInclude(v => v.File)
+            .AsSplitQuery()
             .FirstOrDefaultAsync(m => m.TmdbId == found.TmdbId, ct);
 
         if (movie is null)

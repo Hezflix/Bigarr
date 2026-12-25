@@ -61,6 +61,7 @@ public sealed class SeriesFilmPlanner(BigarrDbContext db, IOptions<ShadowOptions
         if (movie is not null)
         {
             var loaded = await db.Movies.AsNoTracking().Include(m => m.Versions).ThenInclude(v => v.File).Include(m => m.Versions).ThenInclude(v => v.RootFolder)
+                .AsSplitQuery()
                 .FirstAsync(m => m.Id == movie.Id, ct);
             if (SeriesFilmLinker.SourceOf(loaded) is not null)
             {
@@ -71,7 +72,7 @@ public sealed class SeriesFilmPlanner(BigarrDbContext db, IOptions<ShadowOptions
         var episode = await db.Episodes.AsNoTracking().FirstAsync(e => e.Id == episodeId, ct);
         var versions = await db.SeriesVersions.AsNoTracking().Include(v => v.RootFolder).Where(v => v.SeriesId == episode.SeriesId).ToListAsync(ct);
         var targets = await db.EpisodeTargets.AsNoTrackingWithIdentityResolution().Include(t => t.EpisodeFile!).ThenInclude(f => f.Episodes)
-            .Where(t => t.EpisodeId == episodeId).ToListAsync(ct);
+            .Where(t => t.EpisodeId == episodeId).AsSplitQuery().ToListAsync(ct);
         return Adoptable(versions, targets, episodeId, (t, v) => t.Monitored || v.Monitored) is not null;
     }
 
@@ -123,6 +124,7 @@ public sealed class SeriesFilmPlanner(BigarrDbContext db, IOptions<ShadowOptions
         var versions = await db.SeriesVersions.AsNoTracking().Include(v => v.RootFolder).Where(v => seriesIds.Contains(v.SeriesId)).ToListAsync(ct);
         var targets = await db.EpisodeTargets.AsNoTrackingWithIdentityResolution().Include(t => t.EpisodeFile!).ThenInclude(f => f.Episodes).Include(t => t.EpisodeFile!).ThenInclude(f => f.Quality)
             .Where(t => episodeIds.Contains(t.EpisodeId))
+            .AsSplitQuery()
             .ToListAsync(ct);
         var seasonsOf = await db.Episodes.AsNoTracking().Where(e => seriesIds.Contains(e.SeriesId) && e.SeasonNumber > 0)
             .Select(e => new Episode { Id = e.Id, SeriesId = e.SeriesId, Title = e.Title, SeasonNumber = e.SeasonNumber, EpisodeNumber = e.EpisodeNumber, AirDate = e.AirDate })

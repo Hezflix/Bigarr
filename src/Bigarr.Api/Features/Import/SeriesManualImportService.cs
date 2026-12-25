@@ -534,7 +534,7 @@ public sealed class SeriesManualImportService(
 
         if (request.Rename)
         {
-            var loaded = await db.EpisodeFiles.Include(f => f.Quality).Include(f => f.Extras).Include(f => f.Episodes).ThenInclude(t => t.Episode).FirstAsync(f => f.Id == file.Id, ct);
+            var loaded = await db.EpisodeFiles.Include(f => f.Quality).Include(f => f.Extras).Include(f => f.Episodes).ThenInclude(t => t.Episode).AsSplitQuery().FirstAsync(f => f.Id == file.Id, ct);
             var target = await renamer.TargetPathAsync(config, version.Series, version, loaded, ct);
             var moved = renamer.Move(version.Series, version, loaded, target, now);
             renamer.PublishRenamed();
