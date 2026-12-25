@@ -283,15 +283,23 @@ public sealed class BulkEditService(BigarrDbContext db, MovieService movies, Out
         return new DeletePlan(new BulkMovieResult(movie.Id, movie.Title, BulkOutcome.VersionsDeleted, [version.Name], null, files, successor?.Name), version.Id, successor?.Id);
     }
 
-    /// <summary>One JSON parameter for the ids, as in <see cref="UpdateAsync"/>.</summary>
-    private async Task<Dictionary<int, PlanMovie>> LoadPlanRowsAsync(List<int> ids, CancellationToken ct) =>
-        await db.Movies.AsNoTracking()
+    /// <summary>
+    /// One JSON parameter for the ids, as in <see cref="UpdateAsync"/>. The versions have their own query, which finds them
+    /// by film: joined to the films, SQLite reads every version of the library first.
+    /// </summary>
+    private async Task<Dictionary<int, PlanMovie>> LoadPlanRowsAsync(List<int> ids, CancellationToken ct)
+    {
+        var versions = (await db.MovieVersions.AsNoTracking()
+                .Where(v => EF.Parameter(ids).Contains(v.MovieId))
+                .Select(v => new { v.MovieId, Row = new PlanVersion(v.Id, v.Name, v.Mode, v.IsDefault, v.File != null) })
+                .ToListAsync(ct))
+            .ToLookup(v => v.MovieId, v => v.Row);
+        var films = await db.Movies.AsNoTracking()
             .Where(m => EF.Parameter(ids).Contains(m.Id))
-            .Select(m => new PlanMovie(
-                m.Id,
-                m.Title,
-                m.Versions.OrderByDescending(v => v.IsDefault).ThenBy(v => v.Id).Select(v => new PlanVersion(v.Id, v.Name, v.Mode, v.IsDefault, v.File != null)).ToList()))
-            .ToDictionaryAsync(m => m.Id, ct);
+            .Select(m => new { m.Id, m.Title })
+            .ToListAsync(ct);
+        return films.ToDictionary(m => m.Id, m => new PlanMovie(m.Id, m.Title, versions[m.Id].OrderByDescending(v => v.IsDefault).ThenBy(v => v.Id).ToList()));
+    }
 
     private static Failure? Validate(List<int>? movieIds, string? versions, out VersionSelector selector)
     {
