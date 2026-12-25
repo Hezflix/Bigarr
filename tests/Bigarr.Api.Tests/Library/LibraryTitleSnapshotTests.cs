@@ -1,4 +1,3 @@
-using System.Data.Common;
 using System.Net.Http.Json;
 using System.Text.Json;
 using Bigarr.Api.Features.Library;
@@ -6,10 +5,8 @@ using Bigarr.Api.Infrastructure.Persistence;
 using Bigarr.Api.Tests.Auth;
 using Bigarr.Domain.Library;
 using Bigarr.Domain.Movies;
-using Microsoft.AspNetCore.Hosting;
-using Microsoft.AspNetCore.TestHost;
+using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.Extensions.DependencyInjection;
 using TvSeries = Bigarr.Domain.Tv.Series;
 
@@ -23,11 +20,8 @@ public sealed class LibraryTitleSnapshotTests : IDisposable
         Converters = { new System.Text.Json.Serialization.JsonStringEnumConverter(JsonNamingPolicy.CamelCase) },
     };
 
-    private readonly TitleReads _reads = new();
-    private readonly GatedFactory _factory;
+    private readonly BigarrApiFactory _factory = new();
     private HttpClient? _client;
-
-    public LibraryTitleSnapshotTests() => _factory = new GatedFactory(_reads);
 
     public void Dispose() => _factory.Dispose();
 
@@ -35,6 +29,8 @@ public sealed class LibraryTitleSnapshotTests : IDisposable
     public async Task Titles_are_read_once_however_many_searches_follow()
     {
         await WriteAsync(db => AddAsync(db, Film(1, "Alpha"), Show(1, "Alphabet")));
+        await ClientAsync(); // Signing in writes too.
+        var (movies, series) = await TitlesAsync();
 
         for (var i = 0; i < 3; i++)
         {
@@ -42,7 +38,9 @@ public sealed class LibraryTitleSnapshotTests : IDisposable
         }
 
         Assert.Equal(["Alphabet"], await SearchAsync("alpha&kind=series"));
-        Assert.Equal((1, 1), (_reads.Movies, _reads.Series));
+        var after = await TitlesAsync();
+        Assert.Same(movies, after.Movies);
+        Assert.Same(series, after.Series);
     }
 
     [Fact]
@@ -80,6 +78,12 @@ public sealed class LibraryTitleSnapshotTests : IDisposable
         await WriteAsync(db => db.Database.ExecuteSqlRawAsync("update series set title = 'Deltaplane'"));
         Assert.Equal(["Delta", "Deltaplane"], await SearchAsync("delta"));
 
+        // SQL that writes and returns rows.
+        await WriteAsync(async db => Assert.Single(await db.Movies.FromSql($"update Movies set Title = 'Echo' returning *").AsNoTracking().ToListAsync()));
+        Assert.Equal(["Echo"], await SearchAsync("echo"));
+        await WriteAsync(async db => Assert.Single(await db.Database.SqlQuery<int>($"update Movies set Title = 'Delta' returning Id").ToListAsync()));
+        Assert.Equal(["Delta", "Deltaplane"], await SearchAsync("delta"));
+
         await WriteAsync(db => db.Series.ExecuteDeleteAsync());
         Assert.Equal(["Delta"], await SearchAsync("delta"));
         await WriteAsync(async db =>
@@ -90,11 +94,36 @@ public sealed class LibraryTitleSnapshotTests : IDisposable
         Assert.Empty(await SearchAsync("delta"));
     }
 
+    /// <summary>To SQLite, a connection the application knows nothing of is what another process editing the file is.</summary>
     [Fact]
-    public async Task Other_writes_and_the_other_kind_keep_the_titles_in_memory()
+    public async Task A_write_from_outside_the_application_shows_in_the_next_search()
     {
         await WriteAsync(db => AddAsync(db, Film(1, "Alpha"), Show(1, "Alphabet")));
-        await SearchAsync("alpha");
+        Assert.Equal(["Alpha", "Alphabet"], await SearchAsync("alpha"));
+
+        await using var outside = new SqliteConnection($"Data Source={Path.Combine(_factory.ConfigDirectory, "bigarr.db")};Pooling=False");
+        await outside.OpenAsync();
+        for (var i = 0; i < 5; i++)
+        {
+            await ExecuteAsync(outside, $"UPDATE Movies SET Title = 'Outside {i}'");
+            Assert.Equal([$"Outside {i}"], await SearchAsync("outside"));
+        }
+
+        await ExecuteAsync(outside, "DELETE FROM Series");
+        Assert.Empty(await SearchAsync("alphabet"));
+
+        // Not committed: not seen.
+        await ExecuteAsync(outside, "BEGIN IMMEDIATE; UPDATE Movies SET Title = 'Undone'");
+        Assert.Empty(await SearchAsync("undone"));
+        await ExecuteAsync(outside, "ROLLBACK");
+        Assert.Equal(["Outside 4"], await SearchAsync("outside"));
+    }
+
+    [Fact]
+    public async Task Writes_of_something_else_fold_nothing_again()
+    {
+        await WriteAsync(db => AddAsync(db, Film(1, "Alpha"), Show(1, "Alphabet")));
+        var before = await TitlesAsync();
 
         await WriteAsync(async db =>
         {
@@ -105,14 +134,11 @@ public sealed class LibraryTitleSnapshotTests : IDisposable
             film.Images = [new MediaImage(ImageType.Poster, "https://images.example/new.jpg")];
             db.MovieExclusions.Add(new MovieExclusion { TmdbId = 7, Title = "Movies and Series" });
             await db.SaveChangesAsync();
-            await db.Series.ExecuteUpdateAsync(s => s.SetProperty(x => x.RefreshRefusedDetail, "refused"));
         });
-        Assert.Equal(["Alpha", "Alphabet"], await SearchAsync("alpha"));
-        Assert.Equal((1, 1), (_reads.Movies, _reads.Series));
 
-        await WriteAsync(db => AddAsync(db, Film(2, "Alphaville")));
-        Assert.Equal(["Alpha", "Alphabet", "Alphaville"], await SearchAsync("alpha"));
-        Assert.Equal((2, 1), (_reads.Movies, _reads.Series));
+        var after = await TitlesAsync();
+        Assert.Same(Assert.Single(before.Movies), Assert.Single(after.Movies));
+        Assert.Same(Assert.Single(before.Series), Assert.Single(after.Series));
     }
 
     [Fact]
@@ -127,14 +153,13 @@ public sealed class LibraryTitleSnapshotTests : IDisposable
             await AddAsync(db, Film(2, "Alphaville"));
             await db.Movies.Where(m => m.TmdbId == 1).ExecuteUpdateAsync(s => s.SetProperty(m => m.Title, "Alphonse"));
 
-            // Written, not committed: another search still sees the library as it was, from memory.
+            // Written, not committed: another search still sees the library as it was.
             Assert.Equal(["Alpha"], await SearchAsync("alph"));
-            Assert.Equal(1, _reads.Movies);
 
             await transaction.CommitAsync();
         });
         Assert.Equal(["Alphaville", "Alphonse"], await SearchAsync("alph"));
-        Assert.Equal(2, _reads.Movies);
+        var (movies, _) = await TitlesAsync();
 
         await WriteAsync(async db =>
         {
@@ -144,64 +169,81 @@ public sealed class LibraryTitleSnapshotTests : IDisposable
                 await rolledBack.RollbackAsync();
             }
 
-            // Left without a commit, as an exception does; the same context then commits something else.
+            // Left without a commit, as an exception does.
             await using (await db.Database.BeginTransactionAsync())
             {
                 await db.Movies.ExecuteDeleteAsync();
             }
-
-            await using var other = await db.Database.BeginTransactionAsync();
-            await db.MovieExclusions.ExecuteDeleteAsync();
-            await other.CommitAsync();
         });
         Assert.Equal(["Alphaville", "Alphonse"], await SearchAsync("alph"));
-        Assert.Equal(2, _reads.Movies);
+        Assert.Same(movies, (await TitlesAsync()).Movies);
     }
 
     [Fact]
     public async Task A_write_during_the_read_makes_the_next_search_read_again()
     {
         await WriteAsync(db => AddAsync(db, Film(1, "Alpha")));
-        await ClientAsync();
+        var gate = new GatedScopes(_factory.Services.GetRequiredService<IServiceScopeFactory>());
+        using var snapshot = new LibraryTitleSnapshot(gate);
+        Assert.Equal(["Alpha"], await MoviesAsync(snapshot));
+        await WriteAsync(db => db.Movies.ExecuteUpdateAsync(s => s.SetProperty(m => m.Title, "Bravo")));
 
-        _reads.Hold();
-        var during = SearchAsync("alpha&kind=movie");
-        await _reads.Held;
+        gate.Hold();
+        var during = MoviesAsync(snapshot);
+        await gate.Held;
+        await WriteAsync(db => AddAsync(db, Film(2, "Charlie")));
+        var after = await snapshot.GetAsync(LibraryItemKind.Movie, CancellationToken.None);
+        Assert.Equal(["Bravo", "Charlie"], after.Select(t => t.Title));
 
-        // The held read has started on the database as it is now; this commit is not in it.
-        await WriteAsync(db => AddAsync(db, Film(2, "Alphaville")));
-        var after = SearchAsync("alpha&kind=movie");
-        Assert.Equal(["Alpha", "Alphaville"], await after);
+        // The late read does not replace the newer one.
+        gate.Release();
+        Assert.Contains("Bravo", await during);
+        Assert.Same(after, await snapshot.GetAsync(LibraryItemKind.Movie, CancellationToken.None));
+    }
 
-        _reads.Release();
-        Assert.Equal(["Alpha"], await during);
+    [Fact]
+    public async Task Every_commit_is_seen_while_others_search()
+    {
+        var snapshot = _factory.Services.GetRequiredService<LibraryTitleSnapshot>();
+        using var stop = new CancellationTokenSource();
+        var searches = Enumerable.Range(0, 3).Select(_ => Task.Run(async () =>
+        {
+            while (!stop.IsCancellationRequested)
+            {
+                await snapshot.GetAsync(LibraryItemKind.Movie, CancellationToken.None);
+            }
+        })).ToList();
 
-        // The late read did not replace the newer one.
-        Assert.Equal(["Alpha", "Alphaville"], await SearchAsync("alpha&kind=movie"));
-        Assert.Equal(2, _reads.Movies);
+        for (var i = 1; i <= 60; i++)
+        {
+            await WriteAsync(db => AddAsync(db, Film(i, $"Film {i}")));
+            Assert.Equal(i, (await snapshot.GetAsync(LibraryItemKind.Movie, CancellationToken.None)).Length);
+        }
+
+        await stop.CancelAsync();
+        await Task.WhenAll(searches);
     }
 
     [Fact]
     public async Task Searches_share_the_first_read_and_one_given_up_does_not_stop_it()
     {
         await WriteAsync(db => AddAsync(db, Film(1, "Alpha")));
-        var snapshot = _factory.Services.GetRequiredService<LibraryTitleSnapshot>();
+        var gate = new GatedScopes(_factory.Services.GetRequiredService<IServiceScopeFactory>());
+        using var snapshot = new LibraryTitleSnapshot(gate);
+        await snapshot.GetAsync(LibraryItemKind.Series, CancellationToken.None);
 
-        _reads.Hold();
+        gate.Hold();
         using var cancel = new CancellationTokenSource();
         var givenUp = snapshot.GetAsync(LibraryItemKind.Movie, cancel.Token);
         var others = Enumerable.Range(0, 5).Select(_ => snapshot.GetAsync(LibraryItemKind.Movie, CancellationToken.None)).ToList();
-        await _reads.Held;
+        await gate.Held;
         await cancel.CancelAsync();
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => givenUp);
 
-        _reads.Release();
-        foreach (var titles in await Task.WhenAll(others))
-        {
-            Assert.Equal("Alpha", Assert.Single(titles).Title);
-        }
-
-        Assert.Equal(1, _reads.Movies);
+        gate.Release();
+        var titles = await Task.WhenAll(others);
+        Assert.Equal("Alpha", Assert.Single(titles[0]).Title);
+        Assert.All(titles, t => Assert.Same(titles[0], t));
     }
 
     [Fact]
@@ -226,12 +268,27 @@ public sealed class LibraryTitleSnapshotTests : IDisposable
     }
 
     [Fact]
+    public async Task A_large_library_keeps_each_title_with_its_film()
+    {
+        await WriteAsync(db => AddAsync(db, [.. Enumerable.Range(1, 1200).Select(i => Film(i, $"Film {i}"))]));
+        var (before, _) = await TitlesAsync();
+        await WriteAsync(db => db.Movies.Where(m => m.TmdbId == 600).ExecuteUpdateAsync(s => s.SetProperty(m => m.Title, "Alpha")));
+        var (after, _) = await TitlesAsync();
+
+        Assert.Equal(Enumerable.Range(1, 1200).Select(i => $"Film {i}"), before.OrderBy(t => t.Id).Select(t => t.Title));
+        Assert.Equal(["Alpha"], after.Except(before).Select(t => t.Title));
+        Assert.Equal(["Alpha"], await SearchAsync("alpha"));
+    }
+
+    [Fact]
     public async Task A_read_that_failed_is_tried_again()
     {
         await WriteAsync(db => AddAsync(db, Film(1, "Alpha")));
-        var snapshot = _factory.Services.GetRequiredService<LibraryTitleSnapshot>();
+        var gate = new GatedScopes(_factory.Services.GetRequiredService<IServiceScopeFactory>());
+        using var snapshot = new LibraryTitleSnapshot(gate);
+        await snapshot.GetAsync(LibraryItemKind.Series, CancellationToken.None);
 
-        _reads.FailNext();
+        gate.FailNext();
         await Assert.ThrowsAsync<InvalidOperationException>(() => snapshot.GetAsync(LibraryItemKind.Movie, CancellationToken.None));
 
         Assert.Single(await snapshot.GetAsync(LibraryItemKind.Movie, CancellationToken.None));
@@ -251,37 +308,6 @@ public sealed class LibraryTitleSnapshotTests : IDisposable
         var there = await other.Services.GetRequiredService<LibraryTitleSnapshot>().GetAsync(LibraryItemKind.Movie, CancellationToken.None);
 
         Assert.Equal(("Alpha", "Bravo"), (Assert.Single(here).Title, Assert.Single(there).Title));
-    }
-
-    [Theory]
-    [InlineData("INSERT INTO \"Movies\" (\"TmdbId\") VALUES (@p0) RETURNING \"Id\";", true, false)]
-    [InlineData("UPDATE \"Movies\" SET \"Overview\" = @p0, \"Year\" = @p1 WHERE \"Id\" = @p2 RETURNING 1;", true, false)]
-    [InlineData("UPDATE \"Series\" AS \"s\" SET \"AlternativeTitles\" = @p", false, true)]
-    [InlineData("delete from series where id = 1", false, true)]
-    [InlineData("UPDATE Movies SET Overview = NULL; DELETE FROM Series", true, true)]
-    [InlineData("UPDATE \"Movies\" SET \"SortTitle\" = @p0, \"Overview\" = @p1 WHERE \"Id\" = @p2 RETURNING 1;", false, false)]
-    [InlineData("INSERT INTO \"MovieVersions\" (\"MovieId\") VALUES (@p0)", false, false)]
-    [InlineData("DELETE FROM \"SeriesVersions\" WHERE \"SeriesId\" = @p0", false, false)]
-    [InlineData("UPDATE \"MediaServerItems\" SET \"Title\" = @p0 WHERE \"Id\" = @p1", false, false)]
-    public void Statements_that_may_write_titles_are_told_apart(string sql, bool movies, bool series) =>
-        Assert.Equal((movies, series), LibraryTitleChanges.TitlesWritten(sql));
-
-    /// <summary>The statements are read by name: a table or column renamed in the model must be renamed there too.</summary>
-    [Theory]
-    [InlineData(typeof(Movie), true, false)]
-    [InlineData(typeof(TvSeries), false, true)]
-    public void The_model_still_uses_the_names_looked_for(Type entity, bool movies, bool series)
-    {
-        using var scope = _factory.Services.CreateScope();
-        var model = scope.ServiceProvider.GetRequiredService<BigarrDbContext>().Model.FindEntityType(entity)!;
-
-        foreach (var property in new[] { nameof(Movie.Title), nameof(Movie.OriginalTitle), nameof(Movie.Year), nameof(Movie.AlternativeTitles) })
-        {
-            Assert.Equal((movies, series), LibraryTitleChanges.TitlesWritten($"UPDATE \"{model.GetTableName()}\" SET \"{model.FindProperty(property)!.GetColumnName()}\" = @p0"));
-        }
-
-        // Nor may a parent row take films or series with it in the database, out of sight.
-        Assert.DoesNotContain(model.GetForeignKeys(), k => k.DeleteBehavior is DeleteBehavior.Cascade or DeleteBehavior.SetNull);
     }
 
     private static Movie Film(int tmdbId, string title) => new() { TmdbId = tmdbId, Title = title, SortTitle = title };
@@ -331,46 +357,40 @@ public sealed class LibraryTitleSnapshotTests : IDisposable
         return [.. (await client.GetFromJsonAsync<LibrarySearchResponse>("/api/v1/library/search?term=" + term, Json))!.Items.Select(i => i.Title)];
     }
 
-    private sealed class GatedFactory(IInterceptor reads) : BigarrApiFactory(null, null)
+    private async Task<(FoldedTitles[] Movies, FoldedTitles[] Series)> TitlesAsync()
     {
-        protected override void ConfigureWebHost(IWebHostBuilder builder)
-        {
-            base.ConfigureWebHost(builder);
-            builder.ConfigureTestServices(services => services.ConfigureDbContext<BigarrDbContext>(options => options.AddInterceptors(reads)));
-        }
+        var snapshot = _factory.Services.GetRequiredService<LibraryTitleSnapshot>();
+        return (await snapshot.GetAsync(LibraryItemKind.Movie, CancellationToken.None), await snapshot.GetAsync(LibraryItemKind.Series, CancellationToken.None));
     }
 
-    /// <summary>Counts the reads of every title, and can hold or fail the next one.</summary>
-    private sealed class TitleReads : DbCommandInterceptor
+    private static async Task<List<string>> MoviesAsync(LibraryTitleSnapshot snapshot) =>
+        [.. (await snapshot.GetAsync(LibraryItemKind.Movie, CancellationToken.None)).Select(t => t.Title)];
+
+    private static async Task ExecuteAsync(SqliteConnection connection, string sql)
     {
-        private TaskCompletionSource _held = new(TaskCreationOptions.RunContinuationsAsynchronously);
-        private TaskCompletionSource _release = new(TaskCreationOptions.RunContinuationsAsynchronously);
-        private int _movies;
-        private int _series;
+        await using var command = connection.CreateCommand();
+        command.CommandText = sql;
+        await command.ExecuteNonQueryAsync();
+    }
+
+    /// <summary>Holds or fails the next read of a snapshot, which opens a scope as it starts.</summary>
+    private sealed class GatedScopes(IServiceScopeFactory inner) : IServiceScopeFactory
+    {
+        private readonly TaskCompletionSource _held = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        private readonly ManualResetEventSlim _release = new();
         private int _hold;
         private int _fail;
-
-        public int Movies => Volatile.Read(ref _movies);
-
-        public int Series => Volatile.Read(ref _series);
 
         public Task Held => _held.Task.WaitAsync(TimeSpan.FromSeconds(30));
 
         public void Hold() => Volatile.Write(ref _hold, 1);
 
-        public void Release() => _release.TrySetResult();
+        public void Release() => _release.Set();
 
         public void FailNext() => Volatile.Write(ref _fail, 1);
 
-        public override async ValueTask<DbDataReader> ReaderExecutedAsync(DbCommand command, CommandExecutedEventData eventData, DbDataReader result, CancellationToken cancellationToken = default)
+        public IServiceScope CreateScope()
         {
-            var sql = command.CommandText;
-            if (!sql.Contains("\"AlternativeTitles\"", StringComparison.Ordinal) || sql.Contains("WHERE", StringComparison.Ordinal) || sql.Contains("LIMIT", StringComparison.Ordinal) || !sql.StartsWith("SELECT", StringComparison.Ordinal))
-            {
-                return result;
-            }
-
-            Interlocked.Increment(ref sql.Contains("FROM \"Movies\"", StringComparison.Ordinal) ? ref _movies : ref _series);
             if (Interlocked.Exchange(ref _fail, 0) == 1)
             {
                 throw new InvalidOperationException("The read failed.");
@@ -379,10 +399,10 @@ public sealed class LibraryTitleSnapshotTests : IDisposable
             if (Interlocked.Exchange(ref _hold, 0) == 1)
             {
                 _held.TrySetResult();
-                await _release.Task.WaitAsync(TimeSpan.FromSeconds(30), cancellationToken);
+                Assert.True(_release.Wait(TimeSpan.FromSeconds(30)));
             }
 
-            return result;
+            return inner.CreateScope();
         }
     }
 }

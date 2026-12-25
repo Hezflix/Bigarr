@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Numerics;
+using System.Runtime.CompilerServices;
 using System.Text;
 using Bigarr.Api.Infrastructure.Auth;
 using Bigarr.Api.Infrastructure.Persistence;
@@ -543,6 +544,7 @@ public sealed class LibraryTitleQuery
     }
 
     /// <summary>The letters a word holds, one bit each (the others share the last bits).</summary>
+    [MethodImpl(MethodImplOptions.AggressiveOptimization)] // The first search folds every title: too soon for the runtime to have optimised it.
     internal static uint Mask(ReadOnlySpan<char> text)
     {
         var mask = 0u;
@@ -558,6 +560,7 @@ public sealed class LibraryTitleQuery
     private static readonly HashSet<string> Elisions = new(StringComparer.Ordinal) { "l", "d", "j", "m", "n", "s", "t", "c", "qu", "jusqu", "lorsqu", "puisqu", "dell", "all", "nell", "sull", "un" };
 
     /// <summary>Lower case, no accents, letters and digits only, single spaces.</summary>
+    [MethodImpl(MethodImplOptions.AggressiveOptimization)] // The first search folds every title: too soon for the runtime to have optimised it.
     public static string Normalize(string text)
     {
         var builder = new StringBuilder(text.Length);
