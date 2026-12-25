@@ -1,3 +1,5 @@
+using System.Diagnostics;
+using System.Text.Json;
 using System.Text.RegularExpressions;
 using Bigarr.Api.Features.Search;
 using Bigarr.Api.Infrastructure;
@@ -753,11 +755,64 @@ public sealed partial class MovieService(BigarrDbContext db, IMetadataProvider m
         movie.LastMetadataRefreshAt = time.GetUtcNow().UtcDateTime;
     }
 
+    /// <summary>
+    /// Whole films in one transaction, their files kept: every film goes, or none. Returns how long other writes had to wait
+    /// for it. Null when a film is not as planned any more (gone, or not down to the one version asked for), or gained or
+    /// lost a version or a file since it was loaded: nothing was saved, and the caller deletes them one by one. Other writes
+    /// wait for this transaction, so all it does is check and delete, in two statements: the database drops or clears what
+    /// refers to the films, as it does when one is deleted.
+    /// </summary>
+    public async Task<TimeSpan?> TryDeleteMoviesKeepingFilesAsync(IReadOnlyList<(int MovieId, int? OnlyVersionId)> planned, bool addImportExclusion, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(planned);
+        var ids = planned.Select(p => p.MovieId).ToList();
+        var found = await WithGraph().Where(m => ids.Contains(m.Id)).ToDictionaryAsync(m => m.Id, ct);
+        if (planned.Any(p => !found.TryGetValue(p.MovieId, out var movie) || (p.OnlyVersionId is { } only && !movie.Versions.Select(v => v.Id).SequenceEqual([only]))))
+        {
+            return null;
+        }
+
+        var movies = ids.Select(id => found[id]).ToList();
+        if (addImportExclusion)
+        {
+            var tmdbIds = movies.Select(m => m.TmdbId).ToList();
+            var excluded = await db.MovieExclusions.Where(e => tmdbIds.Contains(e.TmdbId)).Select(e => e.TmdbId).ToListAsync(ct);
+            db.MovieExclusions.AddRange(movies.Where(m => !excluded.Contains(m.TmdbId)).Select(ExclusionOf));
+        }
+
+        foreach (var movie in movies)
+        {
+            outbox.Publish(new MovieDeleted(MovieRef.From(movie), false, movie.Versions.Select(VersionRef.From).ToList()));
+        }
+
+        var loaded = movies.SelectMany(m => m.Versions).Select(v => (v.Id, v.File?.Id)).ToHashSet();
+        await using var transaction = await db.Database.BeginTransactionAsync(ct);
+        var locked = Stopwatch.GetTimestamp();
+        var current = await db.MovieVersions.Where(v => ids.Contains(v.MovieId)).Select(v => new { v.Id, FileId = v.File == null ? (int?)null : v.File.Id }).ToListAsync(ct);
+        if (!loaded.SetEquals(current.Select(v => (v.Id, v.FileId))))
+        {
+            return null;
+        }
+
+        // The versions' base rows first: they are the parents of the version rows, so deleting the films would leave them behind.
+        await db.Database.ExecuteSqlAsync($"DELETE FROM AcquisitionTargets WHERE Id IN (SELECT value FROM json_each({JsonSerializer.Serialize(current.Select(v => v.Id))}))", ct);
+        if (await db.Movies.Where(m => ids.Contains(m.Id)).ExecuteDeleteAsync(ct) != ids.Count)
+        {
+            return null;
+        }
+
+        await db.SaveChangesAsync(ct);
+        await transaction.CommitAsync(ct);
+        return Stopwatch.GetElapsedTime(locked);
+    }
+
+    private static MovieExclusion ExclusionOf(Movie movie) => new() { TmdbId = movie.TmdbId, Title = movie.Title, Year = movie.Year };
+
     private async Task RemoveMovieAsync(Movie movie, bool addImportExclusion, CancellationToken ct)
     {
         if (addImportExclusion && !await db.MovieExclusions.AnyAsync(e => e.TmdbId == movie.TmdbId, ct))
         {
-            db.MovieExclusions.Add(new MovieExclusion { TmdbId = movie.TmdbId, Title = movie.Title, Year = movie.Year });
+            db.MovieExclusions.Add(ExclusionOf(movie));
         }
 
         db.Movies.Remove(movie);

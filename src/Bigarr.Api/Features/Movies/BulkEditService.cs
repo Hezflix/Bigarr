@@ -7,6 +7,7 @@ using Bigarr.Domain.Library;
 using Bigarr.Domain.Movies;
 using Bigarr.Domain.Quality;
 using Bigarr.Domain.Tags;
+using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 
 namespace Bigarr.Api.Features.Movies;
@@ -17,6 +18,9 @@ namespace Bigarr.Api.Features.Movies;
 /// </summary>
 public sealed class BulkEditService(BigarrDbContext db, MovieService movies, OutboxWriter outbox, SearchQueue searches, ILogger<BulkEditService> logger)
 {
+    /// <summary>Films deleted in one save when their files stay. Few on purpose: other writes wait for the whole save, and more films gain little.</summary>
+    public const int FilmsPerSave = 5;
+
     /// <summary>One save for the whole request: every version changes, or none.</summary>
     public async Task<Result<BulkResponse>> UpdateAsync(BulkUpdateRequest request, CancellationToken ct)
     {
@@ -191,7 +195,8 @@ public sealed class BulkEditService(BigarrDbContext db, MovieService movies, Out
 
     /// <summary>
     /// Deletes film by film through <see cref="MovieService"/>, since files move to the recycle bin as it goes: a film
-    /// that fails is reported and the others carry on. A dry run returns the same plan and touches nothing.
+    /// that fails is reported and the others carry on. When the files stay, whole films go a few at a time, one by one again
+    /// if that fails. A dry run returns the same plan and touches nothing.
     /// </summary>
     public async Task<Result<BulkDeleteResponse>> DeleteAsync(BulkDeleteRequest request, CancellationToken ct)
     {
@@ -214,29 +219,93 @@ public sealed class BulkEditService(BigarrDbContext db, MovieService movies, Out
         }
 
         var results = new List<BulkMovieResult>();
-        foreach (var plan in plans)
+        foreach (var group in SaveGroups(plans, request.DeleteFiles))
         {
-            var result = plan.Result;
-            if (result.Outcome is BulkOutcome.MovieDeleted or BulkOutcome.VersionsDeleted)
+            if (group.Count > 1 && await DeleteTogetherAsync(group, request.AddImportExclusion, ct))
             {
-                var done = plan.VersionId is { } versionId
-                    ? (await movies.DeleteVersionAsync(result.MovieId, versionId, request.DeleteFiles, plan.Promote, request.AddImportExclusion, ct)).Failure
-                    : (await movies.DeleteMovieAsync(result.MovieId, request.DeleteFiles, request.AddImportExclusion, ct)).Failure;
-                if (done is not null)
-                {
-                    logger.LogWarning("Bulk delete of {Movie} failed: {Title} {Detail}", result.Title, done.Title, done.Detail);
-                    result = result with { Outcome = BulkOutcome.Failed, Detail = done.Detail ?? done.Title, Files = 0, Promoted = null };
-                }
-
-                // A failed film may leave rows behind (journal lines written before the folder refused to move): none
-                // of them may ride along with the next film's save.
-                db.ChangeTracker.Clear();
+                results.AddRange(group.Select(p => p.Result));
+                continue;
             }
 
-            results.Add(result);
+            foreach (var plan in group)
+            {
+                var result = plan.Result;
+                if (result.Outcome is BulkOutcome.MovieDeleted or BulkOutcome.VersionsDeleted)
+                {
+                    var done = plan.VersionId is { } versionId
+                        ? (await movies.DeleteVersionAsync(result.MovieId, versionId, request.DeleteFiles, plan.Promote, request.AddImportExclusion, ct)).Failure
+                        : (await movies.DeleteMovieAsync(result.MovieId, request.DeleteFiles, request.AddImportExclusion, ct)).Failure;
+                    if (done is not null)
+                    {
+                        logger.LogWarning("Bulk delete of {Movie} failed: {Title} {Detail}", result.Title, done.Title, done.Detail);
+                        result = result with { Outcome = BulkOutcome.Failed, Detail = done.Detail ?? done.Title, Files = 0, Promoted = null };
+                    }
+
+                    // A failed film may leave rows behind (journal lines written before the folder refused to move): none
+                    // of them may ride along with the next film's save.
+                    db.ChangeTracker.Clear();
+                }
+
+                results.Add(result);
+            }
         }
 
         return Result<BulkDeleteResponse>.Ok(new BulkDeleteResponse(false, recycleBin, results));
+    }
+
+    /// <summary>
+    /// The plans in their order, whole films that follow each other in groups of <see cref="FilmsPerSave"/>. With
+    /// <paramref name="deleteFiles"/> every film stays alone: its folders cannot come back if another film's rows fail to save.
+    /// </summary>
+    private static List<List<DeletePlan>> SaveGroups(List<DeletePlan> plans, bool deleteFiles)
+    {
+        var groups = new List<List<DeletePlan>>();
+        var open = false;
+        foreach (var plan in plans)
+        {
+            var groupable = !deleteFiles && plan.Result.Outcome == BulkOutcome.MovieDeleted;
+            if (groupable && open && groups[^1].Count < FilmsPerSave)
+            {
+                groups[^1].Add(plan);
+            }
+            else
+            {
+                groups.Add([plan]);
+            }
+
+            open = groupable;
+        }
+
+        return groups;
+    }
+
+    /// <summary>Another job held the write lock past the limit: the next film would only wait as long again.</summary>
+    private static bool IsLocked(Exception ex) => (ex as SqliteException ?? ex.InnerException as SqliteException)?.SqliteErrorCode is 5 or 6;
+
+    /// <summary>False when the group could not go as one: nothing of it was saved, so its films can still go one by one.</summary>
+    private async Task<bool> DeleteTogetherAsync(List<DeletePlan> group, bool addImportExclusion, CancellationToken ct)
+    {
+        try
+        {
+            if (await movies.TryDeleteMoviesKeepingFilesAsync(group.Select(p => (p.Result.MovieId, p.VersionId)).ToList(), addImportExclusion, ct) is not { } locked)
+            {
+                return false;
+            }
+
+            // Twice as long for the writes that waited meanwhile: a waiting connection only looks again now and then, so without
+            // a pause it could miss the lock again and again. On a slow disk the pause grows with the wait.
+            await Task.Delay(locked * 2, ct);
+            return true;
+        }
+        catch (Exception ex) when (ex is DbUpdateException or SqliteException && !IsLocked(ex) && !ct.IsCancellationRequested)
+        {
+            logger.LogWarning(ex, "Bulk delete: {Count} films could not go in one save, deleting them one by one", group.Count);
+            return false;
+        }
+        finally
+        {
+            db.ChangeTracker.Clear();
+        }
     }
 
     /// <summary>
