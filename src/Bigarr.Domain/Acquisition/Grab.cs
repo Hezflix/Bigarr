@@ -64,7 +64,10 @@ public sealed class Grab
     /// </summary>
     public bool Interactive { get; set; }
 
-    /// <summary>Last poll where the client still listed this download. Drives the <see cref="GrabState.Removed"/> transition.</summary>
+    /// <summary>
+    /// Set once, when a completed download Bigarr never grabbed is adopted; nothing reads it. The poll does not refresh
+    /// it, or every poll would write to the database: the polls that miss a download are counted in memory.
+    /// </summary>
     public DateTime? LastSeenAt { get; set; }
 
     public GrabState State { get; private set; } = GrabState.Grabbed;

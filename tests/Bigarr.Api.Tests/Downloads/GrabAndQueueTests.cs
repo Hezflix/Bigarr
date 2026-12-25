@@ -9,12 +9,14 @@ using Bigarr.Api.Features.Library;
 using Bigarr.Api.Features.Movies;
 using Bigarr.Api.Features.Quality;
 using Bigarr.Api.Features.Search;
+using Bigarr.Api.Infrastructure.Persistence;
 using Bigarr.Api.Tests.Auth;
 using Bigarr.Domain.Acquisition;
 using Bigarr.Domain.Downloads;
 using Bigarr.Domain.History;
 using Bigarr.Domain.Indexers;
 using Bigarr.Domain.Movies;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace Bigarr.Api.Tests.Downloads;
 
@@ -146,6 +148,44 @@ public sealed class GrabAndQueueTests(BigarrApiFactory factory) : IClassFixture<
         Assert.NotNull(pushed.LastPollAt);
     }
 
+    [Fact]
+    public async Task A_poll_that_finds_nothing_new_saves_nothing()
+    {
+        // Its own app: the grab stays active at the end, which the other tests of the class would see.
+        using var app = new BigarrApiFactory();
+        var client = await ClientAsync(app);
+        var (profileId, rootId) = await SetupAsync(client);
+        var movie = await AddMovieAsync(client, 603, profileId, rootId);
+        await AddMockIndexerAsync(client, "Mock idle");
+        await AddMockClientAsync(client, "Mock qbt idle");
+        var search = (await client.GetFromJsonAsync<SearchResponse>($"/api/v1/search?movieId={movie.Id}", Json))!;
+        var best = search.Releases.First(r => r.Versions.Any(v => v.Approved));
+        var grabbed = await client.PostAsJsonAsync("/api/v1/grab", GrabFor(best, movie.Versions.Single().Id), Json);
+        Assert.Equal(HttpStatusCode.Created, grabbed.StatusCode);
+        var grab = (await grabbed.Content.ReadFromJsonAsync<GrabResponse>(Json))!;
+
+        // The first poll moves the grab to downloading; the next ones have nothing to record.
+        Assert.Equal(1, await SavesOfAPollAsync(DownloadItemStatus.Downloading));
+        Assert.Equal(0, await SavesOfAPollAsync(DownloadItemStatus.Downloading));
+        Assert.Equal(0, await SavesOfAPollAsync(DownloadItemStatus.Downloading));
+
+        // Nor does a stalled download, whose countdown lives in memory.
+        Assert.Equal(HttpStatusCode.NoContent, (await client.PostAsync($"/api/v1/downloadclients/mock/{grab.DownloadId}/stall", null)).StatusCode);
+        Assert.Equal(0, await SavesOfAPollAsync(DownloadItemStatus.Stalled));
+        Assert.Equal(0, await SavesOfAPollAsync(DownloadItemStatus.Stalled));
+
+        async Task<int> SavesOfAPollAsync(DownloadItemStatus status)
+        {
+            await using var scope = app.Services.CreateAsyncScope();
+            var saves = 0;
+            scope.ServiceProvider.GetRequiredService<BigarrDbContext>().SavingChanges += (_, _) => saves++;
+            var queue = await scope.ServiceProvider.GetRequiredService<QueuePoller>().PollAsync(CancellationToken.None);
+            var row = Assert.Single(queue.Items);
+            Assert.Equal((GrabState.Downloading, status), (row.State, row.Status));
+            return saves;
+        }
+    }
+
     private static async Task<(string Type, string Data)> ReadEventAsync(StreamReader reader, CancellationToken ct)
     {
         string type = "message";
@@ -185,9 +225,9 @@ public sealed class GrabAndQueueTests(BigarrApiFactory factory) : IClassFixture<
         return (await response.Content.ReadFromJsonAsync<QueueResponse>(Json))!;
     }
 
-    private async Task<HttpClient> ClientAsync()
+    private async Task<HttpClient> ClientAsync(BigarrApiFactory? app = null)
     {
-        var client = factory.CreateClientWithCookies();
+        var client = (app ?? factory).CreateClientWithCookies();
         var login = await client.PostAsJsonAsync("/api/v1/auth/login", new { username = BigarrApiFactory.AdminUsername, password = BigarrApiFactory.AdminPassword });
         Assert.Equal(HttpStatusCode.NoContent, login.StatusCode);
         return client;
