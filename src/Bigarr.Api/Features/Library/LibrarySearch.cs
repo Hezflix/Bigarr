@@ -25,7 +25,7 @@ public sealed record LibrarySearchResponse(List<LibrarySearchResult> Items);
 /// <summary>
 /// Films and series of the library by title, alternative titles and year, for the command palette. The library page
 /// filters its own full list; the palette must not pull that list (versions, files, formats) on every keystroke, so it
-/// reads only titles and ranks them here.
+/// ranks the titles <see cref="LibraryTitleSnapshot"/> keeps in memory.
 /// </summary>
 public static class LibrarySearchEndpoints
 {
@@ -42,6 +42,7 @@ public static class LibrarySearchEndpoints
     /// <param name="prefer">"movie" or "series": the kind that goes first when a film and a series match equally well.</param>
     private static async Task<Ok<LibrarySearchResponse>> SearchAsync(
         BigarrDbContext db,
+        LibraryTitleSnapshot snapshot,
         CancellationToken ct,
         string? term = null,
         int limit = DefaultLimit,
@@ -57,27 +58,14 @@ public static class LibrarySearchEndpoints
         limit = Math.Clamp(limit, 1, MaxLimit);
         var only = ParseKind(kind);
 
-        // Alternative titles are a JSON column: read whole, picked apart here. Images are another one, and only the few
-        // rows that rank need their poster: they are read afterwards.
-        var rows = new List<LibraryTitleRow>();
-        if (only is null or LibraryItemKind.Movie)
-        {
-            rows.AddRange((await db.Movies.AsNoTracking()
-                    .Select(m => new { m.Id, m.Title, m.OriginalTitle, m.Year, m.AlternativeTitles })
-                    .ToListAsync(ct))
-                .Select(m => new LibraryTitleRow(LibraryItemKind.Movie, m.Id, m.Title, m.Year, OtherTitles(m.OriginalTitle, m.AlternativeTitles))));
-        }
+        // Both are asked for before either is awaited: after a start they are read side by side.
+        var movies = only is null or LibraryItemKind.Movie ? snapshot.GetAsync(LibraryItemKind.Movie, ct) : null;
+        var series = only is null or LibraryItemKind.Series ? snapshot.GetAsync(LibraryItemKind.Series, ct) : null;
+        FoldedTitles[] titles = [.. movies is null ? [] : await movies, .. series is null ? [] : await series];
 
-        if (only is null or LibraryItemKind.Series)
-        {
-            rows.AddRange((await db.Series.AsNoTracking()
-                    .Select(s => new { s.Id, s.Title, s.OriginalTitle, s.Year, s.AlternativeTitles })
-                    .ToListAsync(ct))
-                .Select(s => new LibraryTitleRow(LibraryItemKind.Series, s.Id, s.Title, s.Year, OtherTitles(s.OriginalTitle, s.AlternativeTitles))));
-        }
+        var found = query.Rank(titles, limit, ParseKind(prefer));
 
-        var found = query.Rank(rows, limit, ParseKind(prefer));
-
+        // Only the few rows that rank need their poster.
         var movieIds = found.Where(r => r.Kind == LibraryItemKind.Movie).Select(r => r.Id).ToList();
         var moviePosters = (await db.Movies.AsNoTracking().Where(m => movieIds.Contains(m.Id)).Select(m => new { m.Id, m.Images }).ToListAsync(ct))
             .ToDictionary(m => m.Id, m => Poster(m.Images));
@@ -96,17 +84,53 @@ public static class LibrarySearchEndpoints
         _ => null,
     };
 
-    /// <summary>
-    /// What a film or series is also called: its original title (a Radarr or Sonarr import brings none among the alternative
-    /// ones) then the alternative titles, each once.
-    /// </summary>
-    private static List<string> OtherTitles(string? original, IEnumerable<AlternativeTitle> alternatives) =>
-        [.. new[] { original }.Concat(alternatives.Select(a => a.Title)).OfType<string>().Where(t => !string.IsNullOrWhiteSpace(t)).Distinct(StringComparer.OrdinalIgnoreCase)];
-
     internal static string? Poster(List<MediaImage> images) => images.FirstOrDefault(i => i.Type == ImageType.Poster)?.RemoteUrl;
 }
 
 public sealed record LibraryTitleRow(LibraryItemKind Kind, int Id, string Title, int? Year, List<string> AlternativeTitles);
+
+/// <summary>A film or series with its titles folded, the main one first: what a search compares. Immutable, shared by every search.</summary>
+public sealed class FoldedTitles
+{
+    public FoldedTitles(LibraryTitleRow row)
+    {
+        Kind = row.Kind;
+        Id = row.Id;
+        Year = row.Year;
+        Titles = [new FoldedTitle(row.Title), .. row.AlternativeTitles.Select(t => new FoldedTitle(t))];
+    }
+
+    public LibraryItemKind Kind { get; }
+
+    public int Id { get; }
+
+    public int? Year { get; }
+
+    public string Title => Titles[0].Original;
+
+    internal FoldedTitle[] Titles { get; }
+}
+
+/// <summary>A title as shown, folded, with where its leading article ends.</summary>
+internal sealed class FoldedTitle(string original, string text)
+{
+    public FoldedTitle(string original)
+        : this(original, LibraryTitleQuery.Normalize(original))
+    {
+    }
+
+    public string Original { get; } = original;
+
+    public string Text { get; } = text;
+
+    /// <summary>Where the title starts once a leading article is set aside: 0 when it has none.</summary>
+    public int CoreStart { get; } = LibraryTitleQuery.CoreOffset(text);
+
+    /// <summary>The letters it holds.</summary>
+    public uint Mask { get; } = LibraryTitleQuery.Mask(text);
+
+    public ReadOnlySpan<char> Core => Text.AsSpan(CoreStart);
+}
 
 /// <summary>
 /// A palette term against library titles. Case, accents and punctuation do not count ("amelie" finds "Amélie"), every
@@ -199,28 +223,26 @@ public sealed class LibraryTitleQuery
     /// The rows that match, best first, films and series together. When two match equally well, <paramref name="prefer"/>'s
     /// kind goes first (the kind the user is working in), then the title and the newer year decide.
     /// </summary>
-    public List<LibrarySearchResult> Rank(IEnumerable<LibraryTitleRow> rows, int limit, LibraryItemKind? prefer = null)
+    public List<LibrarySearchResult> Rank(IReadOnlyList<FoldedTitles> rows, int limit, LibraryItemKind? prefer = null)
     {
-        // Titles are folded once, for the strict pass and the fuzzy one.
-        var folded = rows.Select(row => (Row: row, Titles: Fold(row))).ToList();
-        var matches = new (LibraryTitleRow Row, Match Match)[folded.Count];
+        var matches = new (FoldedTitles Row, Match Match)[rows.Count];
         var hits = 0;
-        for (var i = 0; i < folded.Count; i++)
+        for (var i = 0; i < rows.Count; i++)
         {
-            var match = Best(folded[i].Titles, folded[i].Row.Year, fuzzy: false, memo: null);
-            matches[i] = (folded[i].Row, match);
+            var match = Best(rows[i], fuzzy: false, memo: null);
+            matches[i] = (rows[i], match);
             hits += match.Score > 0 ? 1 : 0;
         }
 
         // Typos only matter when the strict matches do not fill the list: they could never rank in it.
         if (hits < limit)
         {
-            var memo = new Dictionary<(string, string), int>();
-            for (var i = 0; i < folded.Count; i++)
+            var memo = new EditMemo();
+            for (var i = 0; i < matches.Length; i++)
             {
                 if (matches[i].Match.Score == 0)
                 {
-                    matches[i].Match = Best(folded[i].Titles, folded[i].Row.Year, fuzzy: true, memo);
+                    matches[i].Match = Best(matches[i].Row, fuzzy: true, memo);
                 }
             }
         }
@@ -238,50 +260,25 @@ public sealed class LibraryTitleQuery
             .ToList();
     }
 
+    /// <summary>The same, on titles not folded yet.</summary>
+    public List<LibrarySearchResult> Rank(IEnumerable<LibraryTitleRow> rows, int limit, LibraryItemKind? prefer = null) =>
+        Rank([.. rows.Select(row => new FoldedTitles(row))], limit, prefer);
+
     private readonly record struct Match(int Score, string? Alternative);
-
-    /// <summary>A title as shown, folded, with where its leading article ends; words are only cut when a typo makes them matter.</summary>
-    private sealed class Title(string original, string text)
-    {
-        private string[]? _words;
-        private string? _compact;
-
-        public string Original { get; } = original;
-
-        public string Text { get; } = text;
-
-        /// <summary>Where the title starts once a leading article is set aside: 0 when it has none.</summary>
-        public int CoreStart { get; } = CoreOffset(text);
-
-        public ReadOnlySpan<char> Core => Text.AsSpan(CoreStart);
-
-        public string[] Words => _words ??= Text.Split(' ', StringSplitOptions.RemoveEmptyEntries);
-
-        public string Compact => _compact ??= string.Concat(Words);
-    }
-
-    private static Title[] Fold(LibraryTitleRow row)
-    {
-        var titles = new Title[row.AlternativeTitles.Count + 1];
-        titles[0] = new Title(row.Title, Normalize(row.Title));
-        for (var i = 0; i < row.AlternativeTitles.Count; i++)
-        {
-            titles[i + 1] = new Title(row.AlternativeTitles[i], Normalize(row.AlternativeTitles[i]));
-        }
-
-        return titles;
-    }
 
     private static readonly HashSet<string>.AlternateLookup<ReadOnlySpan<char>> ArticleLookup = Articles.GetAlternateLookup<ReadOnlySpan<char>>();
 
-    private static int CoreOffset(string text)
+    /// <summary>Where a folded title starts once its leading article is set aside.</summary>
+    internal static int CoreOffset(string text)
     {
         var space = text.IndexOf(' ');
         return space > 0 && ArticleLookup.Contains(text.AsSpan(0, space)) ? space + 1 : 0;
     }
 
-    private Match Best(Title[] titles, int? year, bool fuzzy, Dictionary<(string, string), int>? memo)
+    private Match Best(FoldedTitles row, bool fuzzy, EditMemo? memo)
     {
+        var titles = row.Titles;
+        var year = row.Year;
         var main = Score(titles[0], year, fuzzy, memo);
         var best = main;
         string? alternative = null;
@@ -301,7 +298,7 @@ public sealed class LibraryTitleQuery
         return new Match(best, main > 0 ? null : alternative);
     }
 
-    private int Score(Title title, int? year, bool fuzzy, Dictionary<(string, string), int>? memo)
+    private int Score(FoldedTitle title, int? year, bool fuzzy, EditMemo? memo)
     {
         if (title.Text.Length == 0)
         {
@@ -378,7 +375,7 @@ public sealed class LibraryTitleQuery
     }
 
     /// <summary>Typos allowed, word by word; or, when the spaces are what is wrong, on the title read as one word.</summary>
-    private int FuzzyScore(Title title, Reading reading, Dictionary<(string, string), int> memo)
+    private int FuzzyScore(FoldedTitle title, Reading reading, EditMemo memo)
     {
         var total = 0;
         var matched = true;
@@ -386,7 +383,9 @@ public sealed class LibraryTitleQuery
         {
             var word = reading.Words[q];
             var allowed = AllowedEdits(word.Length);
-            var best = BestWordEdits(word, reading.Masks[q], allowed, title.Text, memo);
+
+            // Letters the whole title lacks, no word of it has: most titles are ruled out here.
+            var best = BitOperations.PopCount(reading.Masks[q] & ~title.Mask) > allowed ? allowed + 1 : BestWordEdits(word, reading.Masks[q], allowed, title.Text, memo);
             if (best > allowed)
             {
                 matched = false;
@@ -429,10 +428,29 @@ public sealed class LibraryTitleQuery
         return 0;
     }
 
+    /// <summary>The edits already counted in this search, by word typed then word of a title: titles share many words.</summary>
+    private sealed class EditMemo
+    {
+        private readonly Dictionary<string, Dictionary<string, int>.AlternateLookup<ReadOnlySpan<char>>> _words = new(StringComparer.Ordinal);
+
+        /// <summary>Looked up by span: a word of a title is only copied the first time it is met.</summary>
+        public Dictionary<string, int>.AlternateLookup<ReadOnlySpan<char>> For(string word)
+        {
+            if (!_words.TryGetValue(word, out var edits))
+            {
+                edits = new Dictionary<string, int>(StringComparer.Ordinal).GetAlternateLookup<ReadOnlySpan<char>>();
+                _words[word] = edits;
+            }
+
+            return edits;
+        }
+    }
+
     /// <summary>The fewest edits for the word against any word of the title; more than <paramref name="allowed"/> when none is close enough.</summary>
-    private static int BestWordEdits(string word, uint mask, int allowed, string title, Dictionary<(string, string), int> memo)
+    private static int BestWordEdits(string word, uint mask, int allowed, string title, EditMemo memo)
     {
         var best = allowed + 1;
+        var known = memo.For(word);
         var rest = title.AsSpan();
         while (rest.Length > 0)
         {
@@ -451,11 +469,10 @@ public sealed class LibraryTitleQuery
                 continue;
             }
 
-            var text = candidate.ToString();
-            if (!memo.TryGetValue((word, text), out var edits))
+            if (!known.TryGetValue(candidate, out var edits))
             {
                 edits = PrefixEdits(word, candidate, allowed);
-                memo[(word, text)] = edits;
+                known[candidate] = edits;
             }
 
             best = Math.Min(best, edits);
@@ -526,7 +543,7 @@ public sealed class LibraryTitleQuery
     }
 
     /// <summary>The letters a word holds, one bit each (the others share the last bits).</summary>
-    private static uint Mask(ReadOnlySpan<char> text)
+    internal static uint Mask(ReadOnlySpan<char> text)
     {
         var mask = 0u;
         foreach (var c in text)
