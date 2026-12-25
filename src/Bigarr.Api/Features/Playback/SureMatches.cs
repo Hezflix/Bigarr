@@ -40,7 +40,7 @@ public sealed class SureMatches(BigarrDbContext db, LinkSuggestions suggestions,
             .Select(g => new { g.Key.Id, g.Key.Title, g.Key.OriginalTitle, g.Key.Year, g.Key.TmdbId, g.Key.ImdbId, g.Key.LinkedByHand, Plays = g.Count() })
             .ToListAsync(ct);
         var candidates = items.Where(i => !i.LinkedByHand).ToList();
-        var films = await suggestions.FilmsAsync(ct);
+        var library = new LinkSuggestions.FoldedLibrary(candidates.Count == 0 ? [] : await suggestions.FilmsAsync(ct));
 
         var sure = new ConcurrentBag<(SureMatchItem Item, LinkSuggestion Film)>();
         var unreachable = 0;
@@ -58,7 +58,7 @@ public sealed class SureMatches(BigarrDbContext db, LinkSuggestions suggestions,
                 }
             }
 
-            if (LinkSuggestions.Sure(facts, films, LinkSuggestions.Rank(facts, films, hits)) is { } best)
+            if (LinkSuggestions.Sure(facts, library.Films, LinkSuggestions.Rank(facts, library, hits)) is { } best)
             {
                 sure.Add((new SureMatchItem(item.Id, item.Title, item.Year, item.Plays), best));
             }

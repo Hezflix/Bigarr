@@ -1,4 +1,6 @@
 using System.Globalization;
+using System.Runtime.CompilerServices;
+using System.Runtime.Intrinsics;
 using System.Text;
 using Bigarr.Api.Infrastructure;
 using Bigarr.Api.Infrastructure.Persistence;
@@ -55,6 +57,58 @@ public sealed class LinkSuggestions(BigarrDbContext db, IMetadataProvider metada
 
     /// <summary>A library film and every title it goes by.</summary>
     public sealed record Film(int Id, int TmdbId, string? ImdbId, string Title, string? OriginalTitle, int? Year, IReadOnlyList<string> AlternativeTitles);
+
+    /// <summary>The library's films, their titles folded and their TMDB ids looked up once for any number of items.</summary>
+    public sealed class FoldedLibrary(IReadOnlyList<Film> films)
+    {
+        public IReadOnlyList<Film> Films { get; } = films;
+
+        internal Dictionary<int, Film> ByTmdbId { get; } = films.GroupBy(f => f.TmdbId).ToDictionary(g => g.Key, g => g.First());
+
+        internal (Film Film, FoldedTitle[] Titles)[] Titles { get; } =
+            films.Select(f => (f, FoldedTitle.Of(f.AlternativeTitles.Append(f.Title).Append(f.OriginalTitle)))).ToArray();
+    }
+
+    /// <summary>
+    /// A folded title and how many characters it has of each of 32 groups (255 at most), to tell most titles apart without
+    /// their edit distance.
+    /// </summary>
+    internal readonly record struct FoldedTitle(string Text, int Length, Vector256<byte> Letters)
+    {
+        public static FoldedTitle[] Of(IEnumerable<string?> titles) =>
+            titles.Select(Fold).Where(t => t.Length > 0).Distinct(StringComparer.Ordinal).Select(t => new FoldedTitle(t, t.Length, LettersOf(t))).ToArray();
+
+        /// <summary>
+        /// False only when the two cannot be <see cref="CloseEnough"/>. An edit adds one character at most and removes one at
+        /// most, so the distance is never below what one title has in excess of the other, group by group.
+        /// </summary>
+        [MethodImpl(MethodImplOptions.AggressiveOptimization)]
+        public bool MayBeClose(in FoldedTitle other)
+        {
+            var most = Math.Max(Length, other.Length) * (1 - CloseEnough);
+            if (Math.Abs(Length - other.Length) > most)
+            {
+                return false;
+            }
+
+            // A sum of bytes past 255 wraps to a smaller one: the title is then compared in full, never skipped by mistake.
+            var larger = Vector256.Max(Letters, other.Letters);
+            return Vector256.Sum(larger - other.Letters) <= most && Vector256.Sum(larger - Letters) <= most;
+        }
+
+        private static Vector256<byte> LettersOf(string text)
+        {
+            Span<byte> letters = stackalloc byte[32];
+            letters.Clear();
+            foreach (var c in text)
+            {
+                ref var count = ref letters[c & 31];
+                count = (byte)Math.Min(count + 1, byte.MaxValue);
+            }
+
+            return Vector256.Create<byte>(letters);
+        }
+    }
 
     public async Task<Result<LinkSuggestionsResponse>> SuggestAsync(int itemId, CancellationToken ct)
     {
@@ -169,10 +223,14 @@ public sealed class LinkSuggestions(BigarrDbContext db, IMetadataProvider metada
     /// The library films the item may be, most likely first: each reason scores, the best one counts and every other
     /// adds a little. A TMDB hit counts only when the film is in the library; a close title only from <see cref="CloseEnough"/>.
     /// </summary>
-    public static List<LinkSuggestion> Rank(ItemFacts item, IReadOnlyList<Film> films, IReadOnlyList<MovieMetadata> tmdbHits)
+    public static List<LinkSuggestion> Rank(ItemFacts item, IReadOnlyList<Film> films, IReadOnlyList<MovieMetadata> tmdbHits) =>
+        Rank(item, new FoldedLibrary(films), tmdbHits);
+
+    /// <summary>The same, for many items against one library: its titles are folded once.</summary>
+    public static List<LinkSuggestion> Rank(ItemFacts item, FoldedLibrary library, IReadOnlyList<MovieMetadata> tmdbHits)
     {
         ArgumentNullException.ThrowIfNull(item);
-        ArgumentNullException.ThrowIfNull(films);
+        ArgumentNullException.ThrowIfNull(library);
         ArgumentNullException.ThrowIfNull(tmdbHits);
 
         var found = new Dictionary<int, (Film Film, Dictionary<SuggestionReason, int> Reasons)>();
@@ -186,15 +244,14 @@ public sealed class LinkSuggestions(BigarrDbContext db, IMetadataProvider metada
             entry.Reasons[reason] = Math.Max(score, entry.Reasons.GetValueOrDefault(reason));
         }
 
-        var byTmdb = films.GroupBy(f => f.TmdbId).ToDictionary(g => g.Key, g => g.First());
-        if (item.TmdbId is { } tmdbId && byTmdb.TryGetValue(tmdbId, out var sameTmdb))
+        if (item.TmdbId is { } tmdbId && library.ByTmdbId.TryGetValue(tmdbId, out var sameTmdb))
         {
             Add(sameTmdb, SuggestionReason.SameTmdbId, 100);
         }
 
         if (!string.IsNullOrWhiteSpace(item.ImdbId))
         {
-            foreach (var film in films.Where(f => string.Equals(f.ImdbId, item.ImdbId, StringComparison.OrdinalIgnoreCase)))
+            foreach (var film in library.Films.Where(f => string.Equals(f.ImdbId, item.ImdbId, StringComparison.OrdinalIgnoreCase)))
             {
                 Add(film, SuggestionReason.SameImdbId, 95);
             }
@@ -203,21 +260,24 @@ public sealed class LinkSuggestions(BigarrDbContext db, IMetadataProvider metada
         // TMDB's own order counts a little: its first answer is its best.
         for (var i = 0; i < tmdbHits.Count; i++)
         {
-            if (byTmdb.TryGetValue(tmdbHits[i].TmdbId, out var film))
+            if (library.ByTmdbId.TryGetValue(tmdbHits[i].TmdbId, out var film))
             {
                 Add(film, SuggestionReason.TmdbSearch, 70 + YearBonus(item.Year, tmdbHits[i].Year ?? film.Year, 15, 8) + Math.Max(0, 5 - i));
             }
         }
 
-        var itemTitles = new[] { item.Title, item.OriginalTitle }.Select(Fold).Where(t => t.Length > 0).Distinct(StringComparer.Ordinal).ToList();
-        foreach (var film in films)
+        var itemTitles = FoldedTitle.Of([item.Title, item.OriginalTitle]);
+        foreach (var (film, titles) in library.Titles)
         {
             var best = 0.0;
-            foreach (var title in film.AlternativeTitles.Append(film.Title).Append(film.OriginalTitle).OfType<string>().Select(Fold).Where(t => t.Length > 0).Distinct(StringComparer.Ordinal))
+            foreach (var title in titles)
             {
                 foreach (var mine in itemTitles)
                 {
-                    best = Math.Max(best, Similarity(mine, title));
+                    if (mine.MayBeClose(title))
+                    {
+                        best = Math.Max(best, Similarity(mine.Text, title.Text));
+                    }
                 }
             }
 
@@ -319,6 +379,8 @@ public sealed class LinkSuggestions(BigarrDbContext db, IMetadataProvider metada
         return 1 - ((double)Distance(a, b) / longer);
     }
 
+    // One request runs this and MayBeClose millions of steps, often the first since the start: optimized from the first call.
+    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
     private static int Distance(string a, string b)
     {
         var previous = new int[b.Length + 1];
