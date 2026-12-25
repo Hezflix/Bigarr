@@ -34,8 +34,7 @@ public sealed class SureMatches(BigarrDbContext db, LinkSuggestions suggestions,
         var watch = Stopwatch.StartNew();
 
         // The Plays page's "Films not linked": film plays tied to no film, on an item tied to none.
-        var items = await db.Plays.AsNoTracking()
-            .Where(p => p.Item.Kind == MediaItemKind.Movie && p.MovieId == null && p.Item.MovieId == null)
+        var items = await PlaybackService.Filter(db.Plays.AsNoTracking(), db.PlayStreams.AsNoTracking(), db.MediaServerItems.AsNoTracking(), new PlayFilter(Unmatched: true))
             .GroupBy(p => new { p.Item.Id, p.Item.Title, p.Item.OriginalTitle, p.Item.Year, p.Item.TmdbId, p.Item.ImdbId, p.Item.LinkedByHand })
             .Select(g => new { g.Key.Id, g.Key.Title, g.Key.OriginalTitle, g.Key.Year, g.Key.TmdbId, g.Key.ImdbId, g.Key.LinkedByHand, Plays = g.Count() })
             .ToListAsync(ct);
