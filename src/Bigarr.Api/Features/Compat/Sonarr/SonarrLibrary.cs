@@ -133,18 +133,20 @@ public sealed class SonarrLibrary(SeriesService series, BigarrDbContext db, Infr
         }
 
         var now = Now;
+        // Joined before the grouping: t.Episode inside an aggregate becomes a subquery that reads the version's targets again for every season.
         var counts = await db.EpisodeTargets.AsNoTracking()
             .Where(t => ids.Contains(t.VersionId))
-            .GroupBy(t => new { t.VersionId, t.Episode.SeasonNumber })
+            .Join(db.Episodes, t => t.EpisodeId, e => e.Id, (t, e) => new { t.VersionId, t.EpisodeFileId, t.Monitored, e.SeasonNumber, e.AirDateUtc })
+            .GroupBy(t => new { t.VersionId, t.SeasonNumber })
             .Select(g => new
             {
                 g.Key.VersionId,
                 g.Key.SeasonNumber,
                 Total = g.Count(),
                 Files = g.Count(t => t.EpisodeFileId != null),
-                Counted = g.Count(t => t.EpisodeFileId != null || (t.Monitored && t.Episode.AirDateUtc != null && t.Episode.AirDateUtc <= now)),
-                Next = g.Where(t => t.Monitored && t.Episode.AirDateUtc != null && t.Episode.AirDateUtc >= now).Min(t => t.Episode.AirDateUtc),
-                Previous = g.Where(t => t.Monitored && t.Episode.AirDateUtc != null && t.Episode.AirDateUtc <= now).Max(t => t.Episode.AirDateUtc),
+                Counted = g.Count(t => t.EpisodeFileId != null || (t.Monitored && t.AirDateUtc != null && t.AirDateUtc <= now)),
+                Next = g.Where(t => t.Monitored && t.AirDateUtc != null && t.AirDateUtc >= now).Min(t => t.AirDateUtc),
+                Previous = g.Where(t => t.Monitored && t.AirDateUtc != null && t.AirDateUtc <= now).Max(t => t.AirDateUtc),
             })
             .ToListAsync(ct);
         var files = (await db.EpisodeFiles.AsNoTracking()

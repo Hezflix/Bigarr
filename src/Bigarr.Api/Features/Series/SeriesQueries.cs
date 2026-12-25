@@ -50,7 +50,7 @@ public sealed class SeriesQueries(BigarrDbContext db, TimeProvider time)
 
         // Sonarr's series counts: specials stay out of the episode figures, every file counts in the size.
         var counts = await db.EpisodeTargets.AsNoTracking()
-            .Where(t => t.Episode.SeasonNumber > 0)
+            .Join(db.Episodes.Where(e => e.SeasonNumber > 0), t => t.EpisodeId, e => e.Id, (t, e) => new { t.VersionId, t.EpisodeFileId, t.Monitored, e.AirDateUtc }) // not t.Episode: a subquery per count
             .GroupBy(t => t.VersionId)
             .Select(g => new
             {
@@ -58,7 +58,7 @@ public sealed class SeriesQueries(BigarrDbContext db, TimeProvider time)
                 Total = g.Count(),
                 Monitored = g.Count(t => t.Monitored),
                 Files = g.Count(t => t.EpisodeFileId != null),
-                Counted = g.Count(t => t.EpisodeFileId != null || (t.Monitored && t.Episode.AirDateUtc != null && t.Episode.AirDateUtc <= now)),
+                Counted = g.Count(t => t.EpisodeFileId != null || (t.Monitored && t.AirDateUtc != null && t.AirDateUtc <= now)),
             })
             .ToDictionaryAsync(x => x.VersionId, ct);
         var files = (await db.EpisodeFiles.AsNoTracking()
@@ -333,14 +333,15 @@ public sealed class SeriesQueries(BigarrDbContext db, TimeProvider time)
         var now = time.GetUtcNow().UtcDateTime;
         var rows = await db.EpisodeTargets.AsNoTracking()
             .Where(t => versionIds.Contains(t.VersionId))
-            .GroupBy(t => new { t.VersionId, t.Episode.SeasonNumber })
+            .Join(db.Episodes, t => t.EpisodeId, e => e.Id, (t, e) => new { t.VersionId, t.EpisodeFileId, t.Monitored, e.SeasonNumber, e.AirDateUtc }) // as in ListAsync
+            .GroupBy(t => new { t.VersionId, t.SeasonNumber })
             .Select(g => new StatRow(
                 g.Key.VersionId,
                 g.Key.SeasonNumber,
                 g.Count(),
                 g.Count(t => t.Monitored),
                 g.Count(t => t.EpisodeFileId != null),
-                g.Count(t => t.EpisodeFileId != null || (t.Monitored && t.Episode.AirDateUtc != null && t.Episode.AirDateUtc <= now))))
+                g.Count(t => t.EpisodeFileId != null || (t.Monitored && t.AirDateUtc != null && t.AirDateUtc <= now))))
             .ToListAsync(ct);
 
         var sizes = await db.EpisodeFiles.AsNoTracking()
