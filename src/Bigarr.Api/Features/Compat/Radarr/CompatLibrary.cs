@@ -1,5 +1,8 @@
 using System.Linq.Expressions;
 using Bigarr.Api.Features.Movies;
+using Bigarr.Api.Infrastructure.Decision;
+using Bigarr.Api.Infrastructure.Persistence;
+using Bigarr.Decision;
 using Bigarr.Domain.Auth;
 using Bigarr.Domain.Movies;
 using Microsoft.EntityFrameworkCore;
@@ -14,7 +17,7 @@ public sealed record CompatRow(Movie Movie, MovieVersion Version);
 /// <c>all</c> one line per version, <c>version:&lt;name&gt;</c> only the versions of that name. An id outside the view
 /// does not exist for the caller.
 /// </summary>
-public sealed class CompatLibrary(MovieService movies)
+public sealed class CompatLibrary(MovieService movies, BigarrDbContext db, CustomFormatScorer scorer, FileFormatMatches matches)
 {
     public static bool Sees(CompatView view, MovieVersion version)
     {
@@ -54,18 +57,72 @@ public sealed class CompatLibrary(MovieService movies)
     /// <summary>Every line of the view, films sorted by title.</summary>
     public Task<List<CompatRow>> RowsAsync(CompatView view, CancellationToken ct) => RowsAsync(view, null, ct);
 
-    /// <summary>The lines of the view whose film matches <paramref name="films"/>, evaluated by the database.</summary>
+    /// <summary>
+    /// The lines of the view whose film matches <paramref name="films"/>, evaluated by the database. Reads what a line
+    /// shows, not <see cref="MovieService.WithGraph"/>: that one joins the profile's format scores to every version.
+    /// </summary>
     public async Task<List<CompatRow>> RowsAsync(CompatView view, Expression<Func<Movie, bool>>? films, CancellationToken ct)
     {
         var predicate = Predicate(view);
-        var query = movies.WithGraph().Where(m => m.Versions.AsQueryable().Any(predicate));
+        var query = db.Movies.AsNoTracking()
+            .Include(m => m.Versions).ThenInclude(v => v.RootFolder)
+            .Include(m => m.Versions).ThenInclude(v => v.File!).ThenInclude(f => f.Quality)
+            .Include(m => m.Versions).ThenInclude(v => v.Tags)
+            .AsSplitQuery()
+            .Where(m => m.Versions.AsQueryable().Any(predicate));
         if (films is not null)
         {
             query = query.Where(films);
         }
 
         var found = await query.OrderBy(m => m.SortTitle).ThenBy(m => m.Year).ToListAsync(ct);
+        if (found.Count == 0)
+        {
+            return [];
+        }
+
+        var profiles = await db.QualityProfiles.AsNoTracking().Include(p => p.FormatScores).ToDictionaryAsync(p => p.Id, ct);
+        foreach (var version in found.SelectMany(m => m.Versions))
+        {
+            version.QualityProfile = profiles[version.QualityProfileId];
+        }
+
         return found.SelectMany(m => m.Versions.Where(v => Sees(view, v)).OrderByDescending(v => v.IsDefault).ThenBy(v => v.Id).Select(v => new CompatRow(m, v))).ToList();
+    }
+
+    /// <summary>
+    /// <see cref="RadarrMapper.AssessAsync"/> for a whole list, by version id, with each file's custom formats remembered
+    /// between requests. Never prunes <see cref="FileFormatMatches"/>: a view sees only some of the library's files.
+    /// </summary>
+    public async Task<Dictionary<int, FileAssessment>> AssessAsync(IReadOnlyCollection<CompatRow> rows, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(rows);
+
+        var result = new Dictionary<int, FileAssessment>();
+        if (rows.All(r => r.Version.File is null))
+        {
+            return result;
+        }
+
+        var calculator = await scorer.CalculatorAsync(ct);
+        var signature = await scorer.SignatureAsync(ct);
+        var names = await scorer.NamesAsync(ct);
+        foreach (var (movie, version) in rows)
+        {
+            if (version.File is not { } file)
+            {
+                continue;
+            }
+
+            var input = new FileFormatInput(
+                file.OriginalReleaseTitle, file.RelativePath, file.Size, file.IndexerFlags, file.QualityId, file.Languages, file.Edition, file.ReleaseGroup, movie.Year, movie.OriginalLanguage);
+            var ids = matches.Match(file.Id, input, file.Quality, calculator, signature);
+            var score = ProfileRanking.FormatScore(version.QualityProfile, ids);
+            var cutoffMet = ProfileRanking.CutoffMet(version.QualityProfile, file.QualityId) && score >= version.QualityProfile.CutoffFormatScore;
+            result[version.Id] = new FileAssessment(ids.Select(id => names[id]).ToList(), ids, score, cutoffMet);
+        }
+
+        return result;
     }
 
     /// <summary>The line behind a compat id, or null when the version is unknown or outside the view.</summary>

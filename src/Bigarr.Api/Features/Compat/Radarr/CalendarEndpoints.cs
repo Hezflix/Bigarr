@@ -1,7 +1,6 @@
 using System.Security.Claims;
 using Bigarr.Api.Features.Movies;
 using Bigarr.Api.Infrastructure.Auth;
-using Bigarr.Api.Infrastructure.Decision;
 using Microsoft.AspNetCore.Http.HttpResults;
 
 namespace Bigarr.Api.Features.Compat.Radarr;
@@ -16,7 +15,7 @@ public static class CalendarEndpoints
     public static void MapCompatCalendar(this RouteGroupBuilder group) => group.MapGet("/calendar", ListAsync);
 
     private static async Task<JsonHttpResult<List<RadarrMovie>>> ListAsync(
-        ClaimsPrincipal user, CompatLibrary library, MovieService movies, CustomFormatScorer scorer, CancellationToken ct, DateTime? start = null, DateTime? end = null, bool unmonitored = false)
+        ClaimsPrincipal user, CompatLibrary library, MovieService movies, CancellationToken ct, DateTime? start = null, DateTime? end = null, bool unmonitored = false)
     {
         var today = movies.Today;
         var from = start is { } s ? FirstDayFrom(Utc(s)) : today;
@@ -42,7 +41,7 @@ public static class CalendarEndpoints
             rows = rows.Where(r => r.Version.Monitored).ToList();
         }
 
-        var assessments = await RadarrMapper.AssessAsync(rows, scorer, ct);
+        var assessments = await library.AssessAsync(rows, ct);
         return RadarrCompat.Ok(rows.Select(r => RadarrMapper.ToMovie(r, today, assessments.GetValueOrDefault(r.Version.Id))).ToList());
     }
 
