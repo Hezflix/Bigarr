@@ -162,6 +162,31 @@ public sealed class SeriesLibraryBulkTests(SeriesApiFactory factory) : IClassFix
     }
 
     [Fact]
+    public async Task A_selection_larger_than_the_parameters_SQLite_accepts_is_edited_and_previewed()
+    {
+        var client = await ClientAsync();
+        var (hd, root) = await SetupAsync(client);
+        await DeleteIfPresentAsync(client, BreakingBad);
+        await DeleteIfPresentAsync(client, Frieren);
+        var bb = await AddAsync(client, new AddSeriesRequest(hd, root, TvdbId: BreakingBad));
+        var frieren = await AddAsync(client, new AddSeriesRequest(hd, root, TvdbId: Frieren));
+
+        // The series are at both ends of the list, one of them twice; the 32,766 ids between, SQLite's limit, are unknown.
+        List<int> ids = [frieren.Id, .. Enumerable.Range(1_000_000, 32_766), bb.Id, frieren.Id];
+
+        var updated = (await UpdateAsync(client, new SeriesBulkUpdateRequest(ids, "all", Monitored: false))).Results;
+        Assert.Equal(ids.Count - 1, updated.Count);
+        Assert.Equal((frieren.Id, BulkOutcome.Updated), (updated[0].SeriesId, updated[0].Outcome));
+        Assert.Equal((bb.Id, BulkOutcome.Updated), (updated[^1].SeriesId, updated[^1].Outcome));
+        Assert.All(updated.Skip(1).SkipLast(1), r => Assert.Equal((BulkOutcome.Skipped, "Not in the library"), (r.Outcome, r.Detail)));
+        Assert.False((await GetAsync(client, bb.Id)).Versions.Single().Monitored);
+
+        var plan = (await DeleteAsync(client, new SeriesBulkDeleteRequest(ids, "all", DryRun: true))).Results;
+        Assert.Equal(ids.Count - 1, plan.Count);
+        Assert.Equal((BulkOutcome.SeriesDeleted, BulkOutcome.SeriesDeleted), (plan[0].Outcome, plan[^1].Outcome));
+    }
+
+    [Fact]
     public async Task Bulk_delete_states_its_plan_then_follows_the_film_rules()
     {
         var client = await ClientAsync();

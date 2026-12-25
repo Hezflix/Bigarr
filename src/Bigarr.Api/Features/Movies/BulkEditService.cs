@@ -57,12 +57,13 @@ public sealed class BulkEditService(BigarrDbContext db, MovieService movies, Out
         }
 
         // Only the selected versions are loaded and tracked: the films themselves only lend their reference to the events.
+        // The ids travel as one JSON parameter: one each is slow for thousands, and SQLite refuses more than 32,766.
         var ids = request.MovieIds.Distinct().ToList();
         var films = await db.Movies.AsNoTracking()
-            .Where(m => ids.Contains(m.Id))
+            .Where(m => EF.Parameter(ids).Contains(m.Id))
             .Select(m => new MovieRef(m.Id, m.TmdbId, m.ImdbId, m.Title, m.Year))
             .ToDictionaryAsync(m => m.Id, ct);
-        var versions = (await selector.Filter(db.MovieVersions.Where(v => ids.Contains(v.MovieId)))
+        var versions = (await selector.Filter(db.MovieVersions.Where(v => EF.Parameter(ids).Contains(v.MovieId)))
                 .Include(v => v.QualityProfile)
                 .Include(v => v.RootFolder)
                 .Include(v => v.Tags)
@@ -282,9 +283,10 @@ public sealed class BulkEditService(BigarrDbContext db, MovieService movies, Out
         return new DeletePlan(new BulkMovieResult(movie.Id, movie.Title, BulkOutcome.VersionsDeleted, [version.Name], null, files, successor?.Name), version.Id, successor?.Id);
     }
 
+    /// <summary>One JSON parameter for the ids, as in <see cref="UpdateAsync"/>.</summary>
     private async Task<Dictionary<int, PlanMovie>> LoadPlanRowsAsync(List<int> ids, CancellationToken ct) =>
         await db.Movies.AsNoTracking()
-            .Where(m => ids.Contains(m.Id))
+            .Where(m => EF.Parameter(ids).Contains(m.Id))
             .Select(m => new PlanMovie(
                 m.Id,
                 m.Title,

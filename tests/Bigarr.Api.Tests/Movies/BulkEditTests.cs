@@ -18,6 +18,9 @@ namespace Bigarr.Api.Tests.Movies;
 /// <summary>The library's bulk editor: one version per film chosen by a selector, the single-item rules, the same events.</summary>
 public sealed class BulkEditTests(BigarrApiFactory factory) : IClassFixture<BigarrApiFactory>, IDisposable
 {
+    /// <summary>SQLITE_MAX_VARIABLE_NUMBER: a statement with more parameters is refused.</summary>
+    private const int SqliteParameterLimit = 32_766;
+
     private readonly string _movies = Directory.CreateTempSubdirectory("bigarr-bulk-movies-").FullName;
     private readonly string _library = Directory.CreateTempSubdirectory("bigarr-bulk-lib-").FullName;
     private readonly string _bin = Directory.CreateTempSubdirectory("bigarr-bulk-bin-").FullName;
@@ -68,6 +71,39 @@ public sealed class BulkEditTests(BigarrApiFactory factory) : IClassFixture<Biga
         Assert.Equal(["4k"], all.Results[0].Versions);
         Assert.Equal(BulkOutcome.Unchanged, all.Results[2].Outcome);
         Assert.Equal((BulkOutcome.Skipped, "Not in the library"), (all.Results[3].Outcome, all.Results[3].Detail));
+    }
+
+    [Fact]
+    public async Task A_selection_larger_than_the_parameters_SQLite_accepts_is_edited_searched_and_previewed()
+    {
+        var client = await ClientAsync(factory);
+        var (hd, uhd) = await ProfilesAsync(client);
+        var root = await RootAsync(client);
+        var first = await AddMovieAsync(client, 635302, hd, root);
+        var second = await AddMovieAsync(client, 820232, hd, root);
+        var second4k = await AddVersionAsync(client, second.Id, new AddVersionRequest("4k", VersionMode.Managed, uhd));
+        var before = await EventsAsync("versionUpdated");
+
+        // The films are at both ends of the list, one of them twice; every other id is unknown.
+        List<int> ids = [second.Id, .. Enumerable.Range(1_000_000, SqliteParameterLimit), first.Id, second.Id];
+
+        var updated = (await UpdateAsync(client, new BulkUpdateRequest(ids, "all", Monitored: false))).Results;
+        Assert.Equal(ids.Count - 1, updated.Count);
+        Assert.Equal((second.Id, BulkOutcome.Updated), (updated[0].MovieId, updated[0].Outcome));
+        Assert.Equal(["1080p", "4k"], updated[0].Versions);
+        Assert.Equal((first.Id, BulkOutcome.Updated), (updated[^1].MovieId, updated[^1].Outcome));
+        Assert.All(updated.Skip(1).SkipLast(1), r => Assert.Equal((BulkOutcome.Skipped, "Not in the library"), (r.Outcome, r.Detail)));
+        Assert.Equal([second.Versions.Single().Id, second4k.Id, first.Versions.Single().Id], (await EventsAsync("versionUpdated")).Skip(before.Count));
+        Assert.False((await GetMovieAsync(client, first.Id)).Versions.Single().Monitored);
+
+        var plan = (await DeleteAsync(client, new BulkDeleteRequest(ids, "default", DryRun: true))).Results;
+        Assert.Equal((BulkOutcome.VersionsDeleted, "4k"), (plan[0].Outcome, plan[0].Promoted));
+        Assert.Equal((ids.Count - 1, BulkOutcome.MovieDeleted), (plan.Count, plan[^1].Outcome));
+
+        var search = await client.PostAsJsonAsync("/api/v1/movies/bulk/search", new BulkSearchRequest(ids, "version:4k"), Json);
+        Assert.Equal(HttpStatusCode.Accepted, search.StatusCode);
+        var queued = (await search.Content.ReadFromJsonAsync<BulkResponse>(Json))!.Results;
+        Assert.Equal((BulkOutcome.Queued, "No 4k version"), (queued[0].Outcome, queued[^1].Detail));
     }
 
     [Fact]
