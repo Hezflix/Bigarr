@@ -15,6 +15,7 @@ using Bigarr.Api.Tests.Series;
 using Bigarr.Domain.Downloads;
 using Bigarr.Domain.Library;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.Extensions.DependencyInjection;
 using static Bigarr.Api.Tests.Compat.CompatTestHelpers;
 
@@ -386,6 +387,72 @@ public sealed class SonarrCompatTests(SeriesApiFactory factory) : IClassFixture<
 
         Assert.DoesNotContain(versionId, Ids(await (await seerr.GetAsync($"{Api}/series")).ReadJsonAsync()));
         Assert.Equal(HttpStatusCode.NotFound, (await seerr.GetAsync($"{Api}/series/{versionId}")).StatusCode);
+    }
+
+    [Fact]
+    public async Task A_season_gives_its_next_and_previous_monitored_airing()
+    {
+        var session = await SessionAsync(factory);
+        var root = await SeriesRootAsync(session);
+        var (hdProfile, _) = await SeriesProfilesAsync(session);
+        await DeleteShowAsync(session, DemonSlayer);
+        var (seerr, _) = await KeyClientAsync(factory, session, "seerr-airing", "default");
+        var added = await seerr.PostAsJsonAsync($"{Api}/series", SeerrAdd(DemonSlayer, "Demon Slayer", hdProfile, root.Path, requested: [1]));
+        Assert.Equal(HttpStatusCode.Created, added.StatusCode);
+        var versionId = (await added.ReadJsonAsync()).GetProperty("id").GetInt32();
+        var now = SeriesEndpointsTests.Now.UtcDateTime;
+
+        // The unmonitored episodes are the nearest on both sides; the rest of the season is monitored without an air date.
+        await AirAsync((now.AddDays(-7), true), (now.AddDays(-1), false), (now.AddDays(1), false), (now.AddDays(2), true));
+        var season = await SeasonAsync();
+        Assert.Equal(now.AddDays(2), season.GetProperty("nextAiring").GetDateTime());
+        Assert.Equal(now.AddDays(-7), season.GetProperty("previousAiring").GetDateTime());
+        Assert.Equal(1, season.GetProperty("episodeCount").GetInt32());
+
+        // An episode airing right now is both.
+        await AirAsync((now, true));
+        season = await SeasonAsync();
+        Assert.Equal(now, season.GetProperty("nextAiring").GetDateTime());
+        Assert.Equal(now, season.GetProperty("previousAiring").GetDateTime());
+        Assert.Equal(1, season.GetProperty("episodeCount").GetInt32());
+
+        async Task AirAsync(params (DateTime At, bool Monitored)[] first)
+        {
+            using var scope = factory.Services.CreateScope();
+            var db = scope.ServiceProvider.GetRequiredService<BigarrDbContext>();
+            var targets = await db.EpisodeTargets.Include(t => t.Episode)
+                .Where(t => t.VersionId == versionId && t.Episode.SeasonNumber == 1).OrderBy(t => t.Episode.EpisodeNumber).ToListAsync();
+            Assert.True(targets.Count > first.Length);
+            for (var i = 0; i < targets.Count; i++)
+            {
+                targets[i].Episode.AirDateUtc = i < first.Length ? first[i].At : null;
+                targets[i].Monitored = i >= first.Length || first[i].Monitored;
+            }
+
+            await db.SaveChangesAsync();
+        }
+
+        async Task<JsonElement> SeasonAsync() =>
+            Assert.Single((await (await seerr.GetAsync($"{Api}/series?tvdbId={DemonSlayer}")).ReadJsonAsync()).EnumerateArray())
+                .GetProperty("seasons").EnumerateArray().Single(s => s.GetProperty("seasonNumber").GetInt32() == 1).GetProperty("statistics");
+    }
+
+    /// <summary>Reading <c>t.Episode</c> inside an aggregate gives the same figures through one more read of the targets per aggregate and group.</summary>
+    [Fact]
+    public async Task The_episode_counts_read_the_targets_once()
+    {
+        using var scope = factory.Services.CreateScope();
+        var log = new List<string>();
+        var options = new DbContextOptionsBuilder<BigarrDbContext>(scope.ServiceProvider.GetRequiredService<DbContextOptions<BigarrDbContext>>())
+            .LogTo(log.Add, [RelationalEventId.CommandExecuted]).Options;
+        await using var db = new BigarrDbContext(options);
+
+        await ActivatorUtilities.CreateInstance<SonarrLibrary>(scope.ServiceProvider, db).StatisticsAsync([1], CancellationToken.None);
+        await ActivatorUtilities.CreateInstance<SeriesQueries>(scope.ServiceProvider, db).ListAsync(CancellationToken.None);
+
+        var counts = log.Where(c => c.Contains("GROUP BY", StringComparison.Ordinal) && c.Contains("\"EpisodeTargets\"", StringComparison.Ordinal)).ToList();
+        Assert.Equal(2, counts.Count);
+        Assert.All(counts, c => Assert.Equal(2, c.Split("\"EpisodeTargets\"").Length));
     }
 
     [Fact]
