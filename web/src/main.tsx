@@ -3,6 +3,7 @@ import ReactDOM from 'react-dom/client'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { Outlet, RouterProvider, createRootRoute, createRoute, createRouter, lazyRouteComponent, redirect } from '@tanstack/react-router'
 import { ApiError, auth, isAdmin } from './api/client'
+import { lostReadDelay, retryLostRead } from './api/lostRequest'
 import { AppShell } from './components/AppShell'
 import { ThemeProvider } from './components/theme'
 import { LoginPage } from './features/auth/LoginPage'
@@ -14,7 +15,7 @@ import { validateIssuesSearch } from './features/issues/issuesSearch'
 import { validateRequestsSearch } from './features/requests/requestsSearch'
 import { importSources, isImportSource, type ImportSource } from './features/settings/importTabs'
 const queryClient = new QueryClient({
-  defaultOptions: { queries: { retry: false, refetchOnWindowFocus: false } },
+  defaultOptions: { queries: { retry: retryLostRead, retryDelay: lostReadDelay, refetchOnWindowFocus: false } },
 })
 
 const rootRoute = createRootRoute({ component: () => <Outlet /> })

@@ -1,4 +1,5 @@
 import type { components } from './generated/schema'
+import { asLostRequest } from './lostRequest'
 
 /** The API's contracts, generated from its OpenAPI document (bun run gen:api). */
 type Schemas = components['schemas']
@@ -15,7 +16,11 @@ export class ApiError extends Error {
   }
 }
 
-/** Thin fetch wrapper for the v1 API. The session cookie rides along automatically. */
+/**
+ * Thin fetch wrapper for the v1 API. The session cookie rides along automatically. A request the network loses is not
+ * sent again: right for changes, and for a GET that makes the server ask an indexer, TMDB or a download client, read
+ * media files or run a model. For any other GET, see `read`.
+ */
 async function api<T>(path: string, init?: RequestInit): Promise<T> {
   const response = await fetch(path, {
     ...init,
@@ -44,6 +49,18 @@ async function api<T>(path: string, init?: RequestInit): Promise<T> {
   return (await response.json()) as T
 }
 
+/**
+ * A GET answered from what Bigarr itself holds, free to repeat: when the network loses it, the query sends it again
+ * (lostRequest.ts).
+ */
+async function read<T>(path: string): Promise<T> {
+  try {
+    return await api<T>(path)
+  } catch (error) {
+    throw asLostRequest(error)
+  }
+}
+
 const post = <T>(path: string, body?: unknown) => api<T>(path, { method: 'POST', body: body === undefined ? undefined : JSON.stringify(body) })
 const put = <T>(path: string, body: unknown) => api<T>(path, { method: 'PUT', body: JSON.stringify(body) })
 const del = (path: string) => api<void>(path, { method: 'DELETE' })
@@ -69,7 +86,7 @@ type SystemStatus = {
 }
 
 export const auth = {
-  me: () => api<Me>('/api/v1/auth/me'),
+  me: () => read<Me>('/api/v1/auth/me'),
   login: (username: string, password: string) => post<void>('/api/v1/auth/login', { username, password, rememberMe: true }),
   logout: () => post<void>('/api/v1/auth/logout'),
 }
@@ -83,8 +100,8 @@ export type ExternalFlowPoll = Schemas['ExternalFlowPollResponse']
 
 export const externalLogin = {
   /** Providers the login page offers: on, and linked to a user. Anonymous. */
-  providers: () => api<ExternalProvider[]>('/api/v1/auth/providers'),
-  settings: () => api<ExternalLoginSettings[]>('/api/v1/auth/external'),
+  providers: () => read<ExternalProvider[]>('/api/v1/auth/providers'),
+  settings: () => read<ExternalLoginSettings[]>('/api/v1/auth/external'),
   setEnabled: (provider: string, enabled: boolean) => put<void>(`/api/v1/auth/external/${provider}`, { enabled }),
   startLogin: (provider: string) => post<ExternalFlowStarted>(`/api/v1/auth/external/${provider}/login`, {}),
   startLink: (provider: string) => post<ExternalFlowStarted>(`/api/v1/auth/external/${provider}/link`, {}),
@@ -94,7 +111,7 @@ export const externalLogin = {
 }
 
 export const system = {
-  status: () => api<SystemStatus>('/api/v1/system/status'),
+  status: () => read<SystemStatus>('/api/v1/system/status'),
 }
 
 // ---- users & roles (Settings → Users) ------------------------------------------
@@ -117,19 +134,19 @@ export type MentionChoice = Schemas['MentionChoiceResponse']
 export type MyNotifications = Schemas['MyNotificationsResponse']
 
 export const users = {
-  list: () => api<UserSummary[]>('/api/v1/users'),
+  list: () => read<UserSummary[]>('/api/v1/users'),
   update: (id: number, role: UserRole, permissions: UserPermissions, quota?: RequestQuotaSettings, notifications?: UserNotifications) =>
     put<UserSummary>(`/api/v1/users/${id}`, { role, permissions, quota, notifications }),
   disable: (id: number) => post<UserSummary>(`/api/v1/users/${id}/disable`),
   enable: (id: number) => post<UserSummary>(`/api/v1/users/${id}/enable`),
-  settings: () => api<UserSettings>('/api/v1/users/settings'),
+  settings: () => read<UserSettings>('/api/v1/users/settings'),
   updateSettings: (plexNewAccounts: boolean, defaultPermissions: UserPermissions, defaultQuota?: RequestQuotaSettings) =>
     put<UserSettings>('/api/v1/users/settings', { plexNewAccounts, defaultPermissions, defaultQuota }),
 }
 
 /** The signed-in user's own settings, whatever their role. */
 export const profile = {
-  notifications: () => api<MyNotifications>('/api/v1/profile/notifications'),
+  notifications: () => read<MyNotifications>('/api/v1/profile/notifications'),
   updateNotifications: (body: UserNotifications) => put<MyNotifications>('/api/v1/profile/notifications', body),
 }
 
@@ -167,7 +184,7 @@ export const discover = {
   movie: (tmdbId: number) => api<DiscoverMovie>(`/api/v1/discover/movies/${tmdbId}`),
   show: (tmdbId: number) => api<DiscoverSeries>(`/api/v1/discover/series/${tmdbId}`),
   person: (tmdbId: number) => api<DiscoverPerson>(`/api/v1/discover/people/${tmdbId}`),
-  settings: () => api<DiscoverSettings>('/api/v1/discover/settings'),
+  settings: () => read<DiscoverSettings>('/api/v1/discover/settings'),
   updateSettings: (fourKVersion: string | null, sliders: DiscoverSliderUpdate[]) => put<DiscoverSettings>('/api/v1/discover/settings', { fourKVersion, sliders }),
   lookup: (kind: DiscoverSliderKind, text: string) => api<DiscoverLookupResult[]>(`/api/v1/discover/lookup${query({ kind, query: text })}`),
 }
@@ -190,8 +207,8 @@ type ApproveEdits = { qualityProfileId?: number | null; rootFolderId?: number | 
 
 export const requests = {
   list: (filter: { filter?: RequestFilter; mediaType?: RequestMediaType; userId?: number; page?: number; pageSize?: number }) =>
-    api<MediaRequestPage>(`/api/v1/requests${query(filter)}`),
-  get: (id: number) => api<MediaRequest>(`/api/v1/requests/${id}`),
+    read<MediaRequestPage>(`/api/v1/requests${query(filter)}`),
+  get: (id: number) => read<MediaRequest>(`/api/v1/requests/${id}`),
   create: (mediaType: RequestMediaType, tmdbId: number, fourK: boolean, seasons: number[] | null) => post<MediaRequest>('/api/v1/requests', { mediaType, tmdbId, fourK, seasons }),
   /** The admin's add from Discover: a request approved at once, with the library add's options; `tvdbId` alone for a series TMDB lacks. */
   add: (body: AdminAddBody) => post<MediaRequest>('/api/v1/requests', body),
@@ -199,10 +216,10 @@ export const requests = {
   approve: (id: number, edits: ApproveEdits) => post<MediaRequest>(`/api/v1/requests/${id}/approve`, edits),
   decline: (id: number, reason: string | null) => post<MediaRequest>(`/api/v1/requests/${id}/decline`, { reason }),
   retry: (id: number) => post<MediaRequest>(`/api/v1/requests/${id}/retry`),
-  count: () => api<Schemas['RequestCountsResponse']>('/api/v1/requests/count'),
-  quota: () => api<RequestQuota>('/api/v1/requests/quota'),
-  options: (mediaType: RequestMediaType) => api<RequestOptions>(`/api/v1/requests/options${query({ mediaType })}`),
-  settings: () => api<RequestDefaults>('/api/v1/requests/settings'),
+  count: () => read<Schemas['RequestCountsResponse']>('/api/v1/requests/count'),
+  quota: () => read<RequestQuota>('/api/v1/requests/quota'),
+  options: (mediaType: RequestMediaType) => read<RequestOptions>(`/api/v1/requests/options${query({ mediaType })}`),
+  settings: () => read<RequestDefaults>('/api/v1/requests/settings'),
   updateSettings: (defaults: RequestDefaults) => put<RequestDefaults>('/api/v1/requests/settings', defaults),
 }
 
@@ -231,16 +248,16 @@ type CreateIssue = {
 
 export const issues = {
   list: (filter: { status?: IssueStatusFilter; type?: IssueType; q?: string; movieId?: number; seriesId?: number; mine?: boolean; page?: number; pageSize?: number }) =>
-    api<IssuePage>(`/api/v1/issues${query({ ...filter, mine: filter.mine ? 'true' : undefined })}`),
-  get: (id: number) => api<Issue>(`/api/v1/issues/${id}`),
-  title: (mediaType: RequestMediaType, tmdbId: number, tvdbId?: number | null) => api<IssueTitle>(`/api/v1/issues/title${query({ mediaType, tmdbId, tvdbId: tvdbId ?? undefined })}`),
+    read<IssuePage>(`/api/v1/issues${query({ ...filter, mine: filter.mine ? 'true' : undefined })}`),
+  get: (id: number) => read<Issue>(`/api/v1/issues/${id}`),
+  title: (mediaType: RequestMediaType, tmdbId: number, tvdbId?: number | null) => read<IssueTitle>(`/api/v1/issues/title${query({ mediaType, tmdbId, tvdbId: tvdbId ?? undefined })}`),
   create: (body: CreateIssue) => post<Issue>('/api/v1/issues', body),
   comment: (id: number, message: string) => post<Issue>(`/api/v1/issues/${id}/comments`, { message }),
   editComment: (id: number, commentId: number, message: string) => put<Issue>(`/api/v1/issues/${id}/comments/${commentId}`, { message }),
   deleteComment: (id: number, commentId: number) => api<Issue>(`/api/v1/issues/${id}/comments/${commentId}`, { method: 'DELETE' }),
   resolve: (id: number) => post<Issue>(`/api/v1/issues/${id}/resolve`),
   reopen: (id: number) => post<Issue>(`/api/v1/issues/${id}/reopen`),
-  count: () => api<Schemas['IssueCountsResponse']>('/api/v1/issues/count'),
+  count: () => read<Schemas['IssueCountsResponse']>('/api/v1/issues/count'),
   search: (id: number) => post<Issue>(`/api/v1/issues/${id}/search`),
   blocklist: (id: number, deleteFile: boolean) => post<Issue>(`/api/v1/issues/${id}/blocklist`, { deleteFile }),
   deleteFile: (id: number, search: boolean) => post<Issue>(`/api/v1/issues/${id}/delete-file`, { search }),
@@ -258,7 +275,7 @@ export type ApiKeyCreated = Schemas['ApiKeyCreatedResponse']
 export type ApiKeyScope = 'compat' | 'full' | 'calendar'
 
 export const apiKeys = {
-  list: () => api<ApiKey[]>('/api/v1/apikeys'),
+  list: () => read<ApiKey[]>('/api/v1/apikeys'),
   create: (name: string, compatView: string, scope: ApiKeyScope = 'compat') => post<ApiKeyCreated>('/api/v1/apikeys', { name, compatView, scope }),
   setScope: (id: number, scope: ApiKeyScope) => put<ApiKey>(`/api/v1/apikeys/${id}`, { scope }),
   revoke: (id: number) => del(`/api/v1/apikeys/${id}`),
@@ -273,14 +290,14 @@ type RestoreResult = Schemas['RestoreResponse']
 export type BackupSettings = Schemas['BackupSettingsResponse']
 
 export const backups = {
-  list: () => api<Backup[]>('/api/v1/system/backup'),
+  list: () => read<Backup[]>('/api/v1/system/backup'),
   create: () => post<Backup>('/api/v1/system/backup'),
   remove: (name: string) => del(`/api/v1/system/backup/${encodeURIComponent(name)}`),
   /** Stages the database and restarts Bigarr; the page must expect the connection to drop. */
   restore: (name: string) => post<RestoreResult>(`/api/v1/system/backup/${encodeURIComponent(name)}/restore`),
   downloadUrl: (name: string) => `/api/v1/system/backup/${encodeURIComponent(name)}/download`,
   /** Every `intervalDays` (0: no scheduled backup), pruned after `retentionDays`. */
-  settings: () => api<BackupSettings>('/api/v1/system/backup/settings'),
+  settings: () => read<BackupSettings>('/api/v1/system/backup/settings'),
   saveSettings: (body: Schemas['BackupSettingsRequest']) => put<BackupSettings>('/api/v1/system/backup/settings', body),
 }
 
@@ -339,8 +356,8 @@ type UpdateVersionRequest = {
 }
 
 export const movies = {
-  list: () => api<MovieSummary[]>('/api/v1/movies'),
-  get: (id: number) => api<Movie>(`/api/v1/movies/${id}`),
+  list: () => read<MovieSummary[]>('/api/v1/movies'),
+  get: (id: number) => read<Movie>(`/api/v1/movies/${id}`),
   lookup: (term: string) => api<MovieLookupResult[]>(`/api/v1/movies/lookup?term=${encodeURIComponent(term)}`),
   add: (body: AddMovieRequest) => post<Movie>('/api/v1/movies', body),
   remove: (id: number, addImportExclusion: boolean, deleteFiles = false) =>
@@ -391,7 +408,7 @@ export type BulkDeleteResponse = Schemas['BulkDeleteResponse']
 export type Tag = Schemas['TagResponse']
 
 export const tags = {
-  list: () => api<Tag[]>('/api/v1/tags'),
+  list: () => read<Tag[]>('/api/v1/tags'),
   /** Idempotent by label: an existing tag comes back as is. */
   add: (label: string) => post<Tag>('/api/v1/tags', { label }),
 }
@@ -431,16 +448,16 @@ export type QualityProfileRequest = {
 }
 
 export const quality = {
-  profiles: () => api<QualityProfile[]>('/api/v1/qualityprofiles'),
-  profile: (id: number) => api<QualityProfileDetail>(`/api/v1/qualityprofiles/${id}`),
+  profiles: () => read<QualityProfile[]>('/api/v1/qualityprofiles'),
+  profile: (id: number) => read<QualityProfileDetail>(`/api/v1/qualityprofiles/${id}`),
   /** A blank profile with every quality in order, nothing allowed. */
-  schema: () => api<QualityProfileDetail>('/api/v1/qualityprofiles/schema'),
+  schema: () => read<QualityProfileDetail>('/api/v1/qualityprofiles/schema'),
   addProfile: (body: QualityProfileRequest) => post<QualityProfileDetail>('/api/v1/qualityprofiles', body),
   updateProfile: (id: number, body: QualityProfileRequest) => put<QualityProfileDetail>(`/api/v1/qualityprofiles/${id}`, body),
   removeProfile: (id: number) => del(`/api/v1/qualityprofiles/${id}`),
-  definitions: () => api<QualityDefinition[]>('/api/v1/qualitydefinitions'),
+  definitions: () => read<QualityDefinition[]>('/api/v1/qualitydefinitions'),
   /** The languages a release can be said to have (the interactive search's override), as the parser names them. */
-  languages: () => api<LanguageOption[]>('/api/v1/languages'),
+  languages: () => read<LanguageOption[]>('/api/v1/languages'),
   updateDefinition: (id: number, body: QualityDefinitionUpdate) => put<QualityDefinition>(`/api/v1/qualitydefinitions/${id}`, body),
 }
 
@@ -468,9 +485,9 @@ type CustomFormatTestRequest = Schemas['CustomFormatTestRequest']
 export type CustomFormatTest = Schemas['CustomFormatTestResponse']
 
 export const customFormats = {
-  list: () => api<CustomFormat[]>('/api/v1/customformats'),
+  list: () => read<CustomFormat[]>('/api/v1/customformats'),
   /** The condition types the engine knows and the fields each one takes. */
-  schema: () => api<CustomFormatSchema>('/api/v1/customformats/schema'),
+  schema: () => read<CustomFormatSchema>('/api/v1/customformats/schema'),
   add: (body: CustomFormatRequest) => post<CustomFormat>('/api/v1/customformats', body),
   update: (id: number, body: CustomFormatRequest) => put<CustomFormat>(`/api/v1/customformats/${id}`, body),
   remove: (id: number) => del(`/api/v1/customformats/${id}`),
@@ -480,7 +497,7 @@ export const customFormats = {
   test: (body: CustomFormatTestRequest) => post<CustomFormatTest>('/api/v1/customformats/test', body),
   /** Without a film, a release naming no language has an unknown language; pass the original language to judge as Radarr would. */
   evaluate: (title: string, options: { movieId?: number; originalLanguage?: string } = {}) =>
-    api<CustomFormatEvaluation>(
+    read<CustomFormatEvaluation>(
       `/api/v1/customformats/evaluate?title=${encodeURIComponent(title)}${options.movieId ? `&movieId=${options.movieId}` : ''}${
         options.originalLanguage ? `&originalLanguage=${encodeURIComponent(options.originalLanguage)}` : ''
       }`,
@@ -502,13 +519,13 @@ export type UnmappedFolder = Schemas['UnmappedFolderResponse']
 type ScanStatus = Schemas['ScanStatusResponse']
 
 export const rootFolders = {
-  list: () => api<RootFolder[]>('/api/v1/rootfolders'),
+  list: () => read<RootFolder[]>('/api/v1/rootfolders'),
   add: (path: string, kind: MediaKind = 'movies') => post<RootFolder>('/api/v1/rootfolders', { path, kind }),
   setKind: (id: number, kind: MediaKind) => put<RootFolder>(`/api/v1/rootfolders/${id}`, { kind }),
   remove: (id: number) => del(`/api/v1/rootfolders/${id}`),
   scan: (id: number) => post<ScanStatus>(`/api/v1/rootfolders/${id}/scan`),
-  scanStatus: (id: number) => api<ScanStatus>(`/api/v1/rootfolders/${id}/scan`),
-  unmapped: () => api<UnmappedFolder[]>('/api/v1/rootfolders/unmapped'),
+  scanStatus: (id: number) => read<ScanStatus>(`/api/v1/rootfolders/${id}/scan`),
+  unmapped: () => read<UnmappedFolder[]>('/api/v1/rootfolders/unmapped'),
 }
 
 export type LibrarySearchResult = Schemas['LibrarySearchResult']
@@ -526,7 +543,7 @@ export const library = {
     const params = new URLSearchParams({ term, limit: String(limit) })
     if (kind) params.set('kind', kind)
     if (prefer) params.set('prefer', prefer)
-    return api<LibrarySearch>(`/api/v1/library/search?${params}`)
+    return read<LibrarySearch>(`/api/v1/library/search?${params}`)
   },
   /**
    * Films and series whose overview matches a description ("a thief who steals secrets through dreams"): search by
@@ -545,7 +562,7 @@ export type SemanticStatus = Schemas['SemanticStatus']
 export type SemanticState = SemanticStatus['state']
 
 export const semanticSearch = {
-  status: () => api<SemanticStatus>('/api/v1/library/semantic'),
+  status: () => read<SemanticStatus>('/api/v1/library/semantic'),
   /** Downloads the model (about 120 MB) and reads the library; the status follows the progress. */
   enable: () => post<SemanticStatus>('/api/v1/library/semantic'),
   /** Stops what runs and deletes the model and the index. */
@@ -602,8 +619,8 @@ export type IndexerRequest = Omit<Indexer, 'id' | 'protocol' | 'prowlarrId' | 's
 export type IndexerTestResult = Schemas['IndexerTestResponse']
 
 export const indexers = {
-  list: () => api<Indexer[]>('/api/v1/indexers'),
-  get: (id: number) => api<Indexer>(`/api/v1/indexers/${id}`),
+  list: () => read<Indexer[]>('/api/v1/indexers'),
+  get: (id: number) => read<Indexer>(`/api/v1/indexers/${id}`),
   add: (body: IndexerRequest) => post<Indexer>('/api/v1/indexers', body),
   update: (id: number, body: IndexerRequest) => put<Indexer>(`/api/v1/indexers/${id}`, body),
   remove: (id: number) => del(`/api/v1/indexers/${id}`),
@@ -673,7 +690,7 @@ type WantedPage = Schemas['WantedPageResponse']
 
 export const wanted = {
   list: (filter?: WantedFilter, page = 1, pageSize = 50) =>
-    api<WantedPage>(`/api/v1/wanted?page=${page}&pageSize=${pageSize}${filter ? `&filter=${filter}` : ''}`),
+    read<WantedPage>(`/api/v1/wanted?page=${page}&pageSize=${pageSize}${filter ? `&filter=${filter}` : ''}`),
   /** Queues a search for everything on the list, backoff ignored; runs in the background one version at a time. */
   searchAll: (filter?: WantedFilter) => post<{ queued: number }>(`/api/v1/wanted/search${filter ? `?filter=${filter}` : ''}`),
 }
@@ -694,11 +711,11 @@ export type SeasonGap = Schemas['SeasonGapResponse']
 
 /** Read-only lists computed from the files' media info. */
 export const mediaChecks = {
-  seasonCodecs: () => api<Schemas['SeasonCodecMixListResponse']>('/api/v1/media-checks/season-codecs'),
-  seasonGroups: () => api<Schemas['SeasonGroupMixListResponse']>('/api/v1/media-checks/season-groups'),
-  seriesCodecs: () => api<Schemas['SeriesCodecMixListResponse']>('/api/v1/media-checks/series-codecs'),
-  seasonGaps: () => api<Schemas['SeasonGapListResponse']>('/api/v1/media-checks/season-gaps'),
-  popularH264: (minVotes: number, years: number) => api<Schemas['PopularH264ListResponse']>(`/api/v1/media-checks/popular-h264?minVotes=${minVotes}&years=${years}`),
+  seasonCodecs: () => read<Schemas['SeasonCodecMixListResponse']>('/api/v1/media-checks/season-codecs'),
+  seasonGroups: () => read<Schemas['SeasonGroupMixListResponse']>('/api/v1/media-checks/season-groups'),
+  seriesCodecs: () => read<Schemas['SeriesCodecMixListResponse']>('/api/v1/media-checks/series-codecs'),
+  seasonGaps: () => read<Schemas['SeasonGapListResponse']>('/api/v1/media-checks/season-gaps'),
+  popularH264: (minVotes: number, years: number) => read<Schemas['PopularH264ListResponse']>(`/api/v1/media-checks/popular-h264?minVotes=${minVotes}&years=${years}`),
 }
 
 // ---- rss -------------------------------------------------------------------
@@ -710,9 +727,9 @@ type RssStatus = Schemas['RssStatusResponse']
 type RssSyncResult = Schemas['RssSyncResponse']
 
 export const rss = {
-  status: () => api<RssStatus>('/api/v1/rss'),
+  status: () => read<RssStatus>('/api/v1/rss'),
   releases: (matched?: boolean, limit = 200) =>
-    api<RssRelease[]>(`/api/v1/rss/releases?limit=${limit}${matched === undefined ? '' : `&matched=${matched}`}`),
+    read<RssRelease[]>(`/api/v1/rss/releases?limit=${limit}${matched === undefined ? '' : `&matched=${matched}`}`),
   sync: () => post<RssSyncResult>('/api/v1/rss/sync'),
 }
 
@@ -727,7 +744,7 @@ export type DownloadClientRequest = Omit<DownloadClient, 'id' | 'protocol' | 'cr
 export type DownloadClientTestResult = Schemas['DownloadClientTestResponse']
 
 export const downloadClients = {
-  list: () => api<DownloadClient[]>('/api/v1/downloadclients'),
+  list: () => read<DownloadClient[]>('/api/v1/downloadclients'),
   add: (body: DownloadClientRequest) => post<DownloadClient>('/api/v1/downloadclients', body),
   update: (id: number, body: DownloadClientRequest) => put<DownloadClient>(`/api/v1/downloadclients/${id}`, body),
   remove: (id: number) => del(`/api/v1/downloadclients/${id}`),
@@ -760,7 +777,7 @@ export type QueueEpisode = Schemas['QueueEpisodeResponse']
 export type Queue = Schemas['QueueResponse']
 
 export const queue = {
-  get: () => api<Queue>('/api/v1/queue'),
+  get: () => read<Queue>('/api/v1/queue'),
   /** Polls the clients now. */
   refresh: () => post<Queue>('/api/v1/queue/refresh'),
   /** text/event-stream: the current snapshot first, then one event per poll (event name "queue"). */
@@ -815,7 +832,7 @@ type BackfillResult = Schemas['BackfillResponse']
 export type ReadMediaInfoResult = Schemas['ReadMediaInfoResponse']
 
 export const mediaManagement = {
-  get: () => api<MediaManagement>('/api/v1/mediamanagement'),
+  get: () => read<MediaManagement>('/api/v1/mediamanagement'),
   update: (body: MediaManagementRequest) => put<MediaManagement>('/api/v1/mediamanagement', body),
   /** A draft template rendered on the sample film (or on `sampleTitle`), with the errors that would refuse it. */
   preview: (
@@ -825,7 +842,7 @@ export const mediaManagement = {
   ) => post<NamingPreview>('/api/v1/mediamanagement/naming/preview', { fileNameTemplate, folderNameTemplate, ...cleaning }),
   /** Probes a batch of files that have no media info yet. */
   backfill: () => post<BackfillResult>('/api/v1/mediamanagement/backfill'),
-  seriesNaming: () => api<SeriesNaming>('/api/v1/mediamanagement/series-naming'),
+  seriesNaming: () => read<SeriesNaming>('/api/v1/mediamanagement/series-naming'),
   updateSeriesNaming: (body: SeriesNamingRequest) => put<SeriesNaming>('/api/v1/mediamanagement/series-naming', body),
   /** Draft series templates rendered on Sonarr's sample series, with the errors that would refuse each. */
   previewSeriesNaming: (body: Partial<SeriesNamingRequest> & { sampleTitle?: string }) => post<SeriesNamingPreview>('/api/v1/mediamanagement/series-naming/preview', body),
@@ -929,11 +946,11 @@ export const seriesFiles = {
     const params = new URLSearchParams()
     if (options.versionId) params.set('versionId', String(options.versionId))
     if (options.seasonNumber != null) params.set('seasonNumber', String(options.seasonNumber))
-    return api<SeriesRenamePreview[]>(`/api/v1/series/${seriesId}/rename?${params.toString()}`)
+    return read<SeriesRenamePreview[]>(`/api/v1/series/${seriesId}/rename?${params.toString()}`)
   },
   rename: (seriesId: number, body: { versionId?: number | null; seasonNumber?: number | null; episodeFileIds?: number[] | null }) =>
     post<SeriesRenameResult[]>(`/api/v1/series/${seriesId}/rename`, { seriesId, ...body }),
-  file: (seriesId: number, fileId: number) => api<EpisodeFileDetail>(`/api/v1/series/${seriesId}/episodefiles/${fileId}`),
+  file: (seriesId: number, fileId: number) => read<EpisodeFileDetail>(`/api/v1/series/${seriesId}/episodefiles/${fileId}`),
   deleteFile: (seriesId: number, fileId: number) => del(`/api/v1/series/${seriesId}/episodefiles/${fileId}`),
   probe: (seriesId: number, fileId: number) => api<MediaProbe>(`/api/v1/series/${seriesId}/episodefiles/${fileId}/probe`),
   /** What the episode file really is (release group, quality, languages); custom formats follow, the name does not. */
@@ -957,7 +974,7 @@ type RenamePreview = Schemas['RenamePreviewResponse']
 type RenameResult = Schemas['RenameResultResponse']
 
 export const rename = {
-  preview: (movieId: number) => api<RenamePreview[]>(`/api/v1/rename?movieId=${movieId}`),
+  preview: (movieId: number) => read<RenamePreview[]>(`/api/v1/rename?movieId=${movieId}`),
   apply: (movieId: number, mediaFileIds?: number[]) => post<RenameResult[]>('/api/v1/rename', { movieId, mediaFileIds: mediaFileIds ?? null }),
 }
 
@@ -979,7 +996,7 @@ export const history = {
     if (options.eventType) params.set('eventType', options.eventType)
     if (options.limit) params.set('limit', String(options.limit))
     const query = params.toString()
-    return api<HistoryEvent[]>(`/api/v1/history${query ? `?${query}` : ''}`)
+    return read<HistoryEvent[]>(`/api/v1/history${query ? `?${query}` : ''}`)
   },
 }
 
@@ -994,7 +1011,7 @@ export const blocklist = {
     if (options.seriesId) params.set('seriesId', String(options.seriesId))
     params.set('page', String(options.page ?? 1))
     params.set('pageSize', String(options.pageSize ?? 50))
-    return api<BlocklistPage>(`/api/v1/blocklist?${params.toString()}`)
+    return read<BlocklistPage>(`/api/v1/blocklist?${params.toString()}`)
   },
   remove: (id: number) => del(`/api/v1/blocklist/${id}`),
   bulkDelete: (ids: number[]) => post<number>('/api/v1/blocklist/bulk-delete', { ids }),
@@ -1086,18 +1103,18 @@ export type DiscordPlaceholder = Schemas['DiscordPlaceholder']
 type DiscordTemplateKind = Schemas['DiscordTemplateKindResponse']
 
 export const notifications = {
-  list: () => api<NotificationEndpoint[]>('/api/v1/notifications'),
-  get: (id: number) => api<NotificationEndpoint>(`/api/v1/notifications/${id}`),
+  list: () => read<NotificationEndpoint[]>('/api/v1/notifications'),
+  get: (id: number) => read<NotificationEndpoint>(`/api/v1/notifications/${id}`),
   add: (body: NotificationEndpointRequest) => post<NotificationEndpoint>('/api/v1/notifications', body),
   update: (id: number, body: NotificationEndpointRequest) => put<NotificationEndpoint>(`/api/v1/notifications/${id}`, body),
   remove: (id: number) => del(`/api/v1/notifications/${id}`),
   /** Sends a test event to an unsaved configuration: what the form calls. */
   test: (body: NotificationEndpointRequest) => post<WebhookTestResult>('/api/v1/notifications/test', body),
   testSaved: (id: number) => post<WebhookTestResult>(`/api/v1/notifications/${id}/test`),
-  deliveries: (id: number, limit = 50) => api<WebhookDelivery[]>(`/api/v1/notifications/${id}/deliveries?limit=${limit}`),
+  deliveries: (id: number, limit = 50) => read<WebhookDelivery[]>(`/api/v1/notifications/${id}/deliveries?limit=${limit}`),
   /** Makes a delivery due now, given up or not; the attempt counter starts over. */
   retryDelivery: (deliveryId: number) => post<WebhookDelivery>(`/api/v1/notifications/deliveries/${deliveryId}/retry`),
-  eventTypes: () => api<NotificationEventType[]>('/api/v1/notifications/events'),
+  eventTypes: () => read<NotificationEventType[]>('/api/v1/notifications/events'),
   /** The Discord message of every event the format posts, with these settings, around a film and a show of the library. Nothing is posted. */
   discordPreview: (discord: DiscordSettings | null) => post<DiscordPreview[]>('/api/v1/notifications/discord/preview', { discord }),
   /** For each kind of Discord message a template can rewrite: its default with these field choices, its placeholders and presets. */
@@ -1111,11 +1128,11 @@ export type ScheduledTask = Schemas['ScheduledTaskResponse']
 type TaskRunResult = Schemas['TaskRunResponse']
 
 export const tasks = {
-  list: () => api<ScheduledTask[]>('/api/v1/system/tasks'),
+  list: () => read<ScheduledTask[]>('/api/v1/system/tasks'),
   /** Runs the job now and waits for it. */
   run: (name: string) => post<TaskRunResult>(`/api/v1/system/tasks/${encodeURIComponent(name)}/run`),
   /** The task's last runs, newest first, each with what it logged. */
-  logs: (name: string) => api<TaskRunLog[]>(`/api/v1/system/tasks/${encodeURIComponent(name)}/logs`),
+  logs: (name: string) => read<TaskRunLog[]>(`/api/v1/system/tasks/${encodeURIComponent(name)}/logs`),
 }
 
 // ---- app log ---------------------------------------------------------------
@@ -1131,9 +1148,9 @@ export const logs = {
   list: (query: { level?: LogLevel; search?: string; task?: string; before?: string; limit?: number }) => {
     const params = new URLSearchParams()
     for (const [key, value] of Object.entries(query)) if (value !== undefined && value !== '') params.set(key, String(value))
-    return api<LogPage>(`/api/v1/system/logs?${params}`)
+    return read<LogPage>(`/api/v1/system/logs?${params}`)
   },
-  files: () => api<LogFile[]>('/api/v1/system/logs/files'),
+  files: () => read<LogFile[]>('/api/v1/system/logs/files'),
   downloadUrl: (name: string) => `/api/v1/system/logs/files/${encodeURIComponent(name)}`,
 }
 
@@ -1142,7 +1159,7 @@ export type HealthIssueType = Schemas['HealthIssueType']
 type Health = Schemas['HealthResponse']
 
 export const health = {
-  get: () => api<Health>('/api/v1/health'),
+  get: () => read<Health>('/api/v1/health'),
   check: () => post<Health>('/api/v1/health/check'),
 }
 
@@ -1171,7 +1188,7 @@ export const migration = {
   preview: (body: RadarrImportPreviewRequest) => post<RadarrImportPreview>('/api/v1/migration/radarr/preview', body),
   /** Queues the import (202); 409 when one is already running. */
   start: (body: RadarrImportRequest) => post<RadarrImportStatus>('/api/v1/migration/radarr/import', body),
-  status: () => api<RadarrImportStatus>('/api/v1/migration/radarr/status'),
+  status: () => read<RadarrImportStatus>('/api/v1/migration/radarr/status'),
 }
 
 // ---- migration (import from Tautulli) ---------------------------------------
@@ -1221,7 +1238,7 @@ export const tautulliImport = {
   preview: (body: TautulliImportPreviewRequest) => post<TautulliImportPreview>('/api/v1/migration/tautulli/preview', body),
   /** Queues the import (202); 409 when one is already running. */
   start: (body: TautulliImportRequest) => post<TautulliImportStatus>('/api/v1/migration/tautulli/import', body),
-  status: () => api<TautulliImportStatus>('/api/v1/migration/tautulli/status'),
+  status: () => read<TautulliImportStatus>('/api/v1/migration/tautulli/status'),
 }
 
 // ---- migration (import from Seerr) ------------------------------------------
@@ -1244,7 +1261,7 @@ export const seerrImport = {
   preview: (path: string) => post<SeerrImportPreview>('/api/v1/migration/seerr/preview', { path }),
   /** Queues the import (202); 409 when one is already running. */
   start: (body: SeerrImportRequest) => post<SeerrImportStatus>('/api/v1/migration/seerr/import', body),
-  status: () => api<SeerrImportStatus>('/api/v1/migration/seerr/status'),
+  status: () => read<SeerrImportStatus>('/api/v1/migration/seerr/status'),
 }
 
 // ---- migration (import from Sonarr) ----------------------------------------
@@ -1306,7 +1323,7 @@ export const sonarrMigration = {
   preview: (body: RadarrImportPreviewRequest) => post<SonarrImportPreview>('/api/v1/migration/sonarr/preview', body),
   /** Queues the import (202); 409 when one is already running. */
   start: (body: SonarrImportRequest) => post<SonarrImportStatus>('/api/v1/migration/sonarr/import', body),
-  status: () => api<SonarrImportStatus>('/api/v1/migration/sonarr/status'),
+  status: () => read<SonarrImportStatus>('/api/v1/migration/sonarr/status'),
 }
 
 // ---- shadow mode: followed Radarrs -------------------------------------------
@@ -1389,9 +1406,9 @@ type SeriesCompareResult = Schemas['SeriesCompareResponse']
 type SeriesCompareQuery = Omit<CompareQuery, 'outcome' | 'tmdbId'> & { outcome?: SeriesCompareOutcome; tvdbId?: number }
 
 export const shadow = {
-  status: () => api<ShadowStatus>('/api/v1/shadow'),
+  status: () => read<ShadowStatus>('/api/v1/shadow'),
   sonarrs: {
-    list: () => api<FollowedSonarr[]>('/api/v1/shadow/sonarrs'),
+    list: () => read<FollowedSonarr[]>('/api/v1/shadow/sonarrs'),
     add: (body: FollowedSonarrRequest) => post<FollowedSonarr>('/api/v1/shadow/sonarrs', body),
     update: (id: number, body: FollowedSonarrRequest) => put<FollowedSonarr>(`/api/v1/shadow/sonarrs/${id}`, body),
     remove: (id: number) => del(`/api/v1/shadow/sonarrs/${id}`),
@@ -1408,10 +1425,10 @@ export const shadow = {
     if (query.version) params.set('version', query.version)
     if (query.outcome) params.set('outcome', query.outcome)
     if (query.tvdbId) params.set('tvdbId', String(query.tvdbId))
-    return api<SeriesCompareResult>(`/api/v1/shadow/compare/series?${params}`)
+    return read<SeriesCompareResult>(`/api/v1/shadow/compare/series?${params}`)
   },
   radarrs: {
-    list: () => api<FollowedRadarr[]>('/api/v1/shadow/radarrs'),
+    list: () => read<FollowedRadarr[]>('/api/v1/shadow/radarrs'),
     add: (body: FollowedRadarrRequest) => post<FollowedRadarr>('/api/v1/shadow/radarrs', body),
     update: (id: number, body: FollowedRadarrRequest) => put<FollowedRadarr>(`/api/v1/shadow/radarrs/${id}`, body),
     remove: (id: number) => del(`/api/v1/shadow/radarrs/${id}`),
@@ -1431,7 +1448,7 @@ export const shadow = {
     if (query.version) params.set('version', query.version)
     if (query.outcome) params.set('outcome', query.outcome)
     if (query.tmdbId) params.set('tmdbId', String(query.tmdbId))
-    return api<CompareResult>(`/api/v1/shadow/compare?${params}`)
+    return read<CompareResult>(`/api/v1/shadow/compare?${params}`)
   },
 }
 
@@ -1448,8 +1465,8 @@ export type MediaServerRequest = { name: string; kind: MediaServerKind; url: str
 export type MediaServerTestResult = Schemas['MediaServerTestResponse']
 
 export const mediaServers = {
-  list: () => api<MediaServer[]>('/api/v1/mediaservers'),
-  get: (id: number) => api<MediaServer>(`/api/v1/mediaservers/${id}`),
+  list: () => read<MediaServer[]>('/api/v1/mediaservers'),
+  get: (id: number) => read<MediaServer>(`/api/v1/mediaservers/${id}`),
   add: (body: MediaServerRequest) => post<MediaServer>('/api/v1/mediaservers', body),
   update: (id: number, body: MediaServerRequest) => put<MediaServer>(`/api/v1/mediaservers/${id}`, body),
   remove: (id: number) => del(`/api/v1/mediaservers/${id}`),
@@ -1581,20 +1598,20 @@ type PlayStream = Schemas['PlayStreamResponse']
 type PlaybackAddress = Schemas['PlaybackAddressResponse']
 
 export const playback = {
-  nowPlaying: () => api<NowPlaying>('/api/v1/playback/sessions'),
+  nowPlaying: () => read<NowPlaying>('/api/v1/playback/sessions'),
   plays: (query: PlaysQuery = {}) => {
     const params = new URLSearchParams()
     for (const [key, value] of Object.entries(query)) if (value !== undefined) params.set(key, String(value))
-    return api<PlaysPage>(`/api/v1/playback/plays?${params}`)
+    return read<PlaysPage>(`/api/v1/playback/plays?${params}`)
   },
-  streams: (playId: number) => api<PlayStream[]>(`/api/v1/playback/plays/${playId}/streams`),
+  streams: (playId: number) => read<PlayStream[]>(`/api/v1/playback/plays/${playId}/streams`),
   /** Stops the stream on its player (writes to Plex): only ever from the confirmation dialog. */
   stop: (sessionId: number, message: string | null) => post<void>(`/api/v1/playback/sessions/${sessionId}/stop`, { message }),
-  addresses: (userId: number) => api<PlaybackAddress[]>(`/api/v1/playback/users/${userId}/addresses`),
-  users: () => api<PlaybackUser[]>('/api/v1/playback/users'),
-  user: (id: number) => api<PlaybackUserStats>(`/api/v1/playback/users/${id}`),
+  addresses: (userId: number) => read<PlaybackAddress[]>(`/api/v1/playback/users/${userId}/addresses`),
+  users: () => read<PlaybackUser[]>('/api/v1/playback/users'),
+  user: (id: number) => read<PlaybackUserStats>(`/api/v1/playback/users/${id}`),
   updateUser: (id: number, body: UpdatePlaybackUser) => put<PlaybackUserStats>(`/api/v1/playback/users/${id}`, body),
-  playVersions: () => api<string[]>('/api/v1/playback/plays/versions'),
+  playVersions: () => read<string[]>('/api/v1/playback/plays/versions'),
   /** All the plays of the item follow; a null film unlinks it. */
   /** Asked for by hand from the link picker; never run on its own. */
   linkSuggestions: (itemId: number) => api<LinkSuggestions>(`/api/v1/playback/items/${itemId}/suggestions`),
@@ -1602,11 +1619,11 @@ export const playback = {
   sureMatches: () => api<SureMatches>('/api/v1/playback/items/sure-matches'),
   linkMany: (links: ItemFilmPair[]) => post<LinkMany>('/api/v1/playback/items/links', { links }),
   stats: (days: number | null, userId: number | null = null) =>
-    api<PlaybackStats>(
+    read<PlaybackStats>(
       `/api/v1/playback/stats?${new URLSearchParams({ ...(days === null ? {} : { days: String(days) }), ...(userId === null ? {} : { userId: String(userId) }), tz: Intl.DateTimeFormat().resolvedOptions().timeZone })}`,
     ),
-  moviePlays: (movieId: number) => api<VersionPlays[]>(`/api/v1/playback/movies/${movieId}`),
-  settings: () => api<PlaybackSettings>('/api/v1/playback/settings'),
+  moviePlays: (movieId: number) => read<VersionPlays[]>(`/api/v1/playback/movies/${movieId}`),
+  settings: () => read<PlaybackSettings>('/api/v1/playback/settings'),
   updateSettings: (body: PlaybackSettings) => put<PlaybackSettings>('/api/v1/playback/settings', body),
 }
 
@@ -1740,13 +1757,13 @@ type SeasonAlignmentResult = Schemas['SeasonAlignmentResult']
 export type SeasonAlignmentPlan = Schemas['SeasonAlignmentPlanResponse']
 
 export const series = {
-  list: () => api<SeriesSummary[]>('/api/v1/series'),
-  get: (id: number) => api<Series>(`/api/v1/series/${id}`),
-  episodes: (id: number) => api<Episode[]>(`/api/v1/series/${id}/episodes`),
+  list: () => read<SeriesSummary[]>('/api/v1/series'),
+  get: (id: number) => read<Series>(`/api/v1/series/${id}`),
+  episodes: (id: number) => read<Episode[]>(`/api/v1/series/${id}/episodes`),
   /** Automatic search for one episode, now, by every version of the series: the best approved release is grabbed (picked in shadow mode). */
   searchEpisode: (id: number, episodeId: number) => post<SeriesAutomaticSearchResult[]>(`/api/v1/series/${id}/episodes/${episodeId}/search`),
   alignment: (id: number, versionId: number, seasonNumber: number) =>
-    api<SeasonAlignment>(`/api/v1/series/${id}/versions/${versionId}/seasons/${seasonNumber}/alignment`),
+    read<SeasonAlignment>(`/api/v1/series/${id}/versions/${versionId}/seasons/${seasonNumber}/alignment`),
   /** Searches the off-group episodes of the season and takes only its group's releases (picked in shadow mode). */
   /** "Keep as is": the automatic alignment leaves the season alone. Answers the new preview. */
   keepSeasonGroups: (id: number, versionId: number, seasonNumber: number, keepAsIs: boolean) =>
@@ -1767,11 +1784,11 @@ export const series = {
   update: (id: number, body: { seriesType?: SeriesType }) => put<Series>(`/api/v1/series/${id}`, body),
   remove: (id: number, deleteFiles = false) => del(`/api/v1/series/${id}?deleteFiles=${deleteFiles}`),
   refresh: (id: number) => post<Series>(`/api/v1/series/${id}/refresh`),
-  files: (id: number) => api<SeriesFiles>(`/api/v1/series/${id}/files`),
+  files: (id: number) => read<SeriesFiles>(`/api/v1/series/${id}/files`),
   rescan: (id: number) => post<ScanStatus>(`/api/v1/series/${id}/rescan`),
   /** Reads the media info of the series' files now (only those of `episodeIds` when given), replacing what they show. */
   readMediaInfo: (id: number, episodeIds?: number[]) => post<ReadMediaInfoResult>(`/api/v1/series/${id}/mediainfo`, { episodeIds: episodeIds ?? null }),
-  rescanStatus: (id: number) => api<ScanStatus>(`/api/v1/series/${id}/rescan`),
+  rescanStatus: (id: number) => read<ScanStatus>(`/api/v1/series/${id}/rescan`),
   rescanAll: () => post<ScanStatus[]>('/api/v1/series/rescan'),
   mapFolder: (unmappedId: number, body: MapSeriesFolderRequest) =>
     post<{ seriesId: number; versionId: number; scan: ScanStatus }>(`/api/v1/series/unmapped/${unmappedId}/map`, body),
@@ -1811,15 +1828,15 @@ type SeriesFilmSummary = Schemas['SeriesFilmSummaryResponse']
 type LinkSeriesFilmResult = Schemas['LinkSeriesFilmResult']
 
 export const seriesFilms = {
-  list: (seriesId: number) => api<SeriesFilms>(`/api/v1/series/${seriesId}/films`),
+  list: (seriesId: number) => read<SeriesFilms>(`/api/v1/series/${seriesId}/films`),
   add: (seriesId: number, body: AddSeriesFilmRequest) => post<SeriesFilms>(`/api/v1/series/${seriesId}/films`, body),
   detect: (seriesId: number) => post<SeriesFilms>(`/api/v1/series/${seriesId}/films/detect`),
   remove: (seriesId: number, episodeId: number) => del(`/api/v1/series/${seriesId}/films/${episodeId}`),
   setAutoAdd: (autoAdd: boolean) => put<void>('/api/v1/settings/series-films', { autoAdd }),
-  forMovie: (movieId: number) => api<MovieSeriesLink[]>(`/api/v1/movies/${movieId}/series-links`),
+  forMovie: (movieId: number) => read<MovieSeriesLink[]>(`/api/v1/movies/${movieId}/series-links`),
   /** Every candidate of every show, with what linking it would do on disk (a dry run: nothing is written). */
-  review: () => api<SeriesFilmReview>('/api/v1/series-films/review'),
-  summary: () => api<SeriesFilmSummary>('/api/v1/series-films/summary'),
+  review: () => read<SeriesFilmReview>('/api/v1/series-films/review'),
+  summary: () => read<SeriesFilmSummary>('/api/v1/series-films/summary'),
   /** `keepSpecialFile`: the specials whose own file stays over the film's when both have one. */
   linkMany: (episodeIds: number[], keepSpecialFile: number[] = []) => post<LinkSeriesFilmResult[]>('/api/v1/series-films/link', { episodeIds, keepSpecialFile }),
   dismiss: (seriesId: number, episodeId: number) => post<void>(`/api/v1/series/${seriesId}/films/${episodeId}/dismiss`),
@@ -1834,7 +1851,7 @@ type SeriesWantedPage = Schemas['SeriesWantedPageResponse']
 
 export const seriesWanted = {
   list: (filter?: WantedFilter, page = 1, pageSize = 50, seriesId?: number) =>
-    api<SeriesWantedPage>(`/api/v1/series/wanted?page=${page}&pageSize=${pageSize}${filter ? `&filter=${filter}` : ''}${seriesId ? `&seriesId=${seriesId}` : ''}`),
+    read<SeriesWantedPage>(`/api/v1/series/wanted?page=${page}&pageSize=${pageSize}${filter ? `&filter=${filter}` : ''}${seriesId ? `&seriesId=${seriesId}` : ''}`),
   /** These rows, or every row of the filter when none is given; queued, searched one version at a time. */
   search: (targetIds?: number[], filter?: WantedFilter) => post<{ queued: number }>('/api/v1/series/wanted/search', { targetIds: targetIds ?? null, filter: filter ?? null }),
 }
@@ -1843,7 +1860,7 @@ export type HeldRelease = Schemas['HeldReleaseResponse']
 
 export const heldReleases = {
   list: (seriesId?: number, includeDismissed = false) =>
-    api<HeldRelease[]>(`/api/v1/series/held?includeDismissed=${includeDismissed}${seriesId ? `&seriesId=${seriesId}` : ''}`),
+    read<HeldRelease[]>(`/api/v1/series/held?includeDismissed=${includeDismissed}${seriesId ? `&seriesId=${seriesId}` : ''}`),
   grab: (id: number) => post<GrabResult>(`/api/v1/series/held/${id}/grab`),
   dismiss: (id: number) => post<void>(`/api/v1/series/held/${id}/dismiss`),
 }
@@ -1862,9 +1879,9 @@ export type CalendarMovie = Schemas['CalendarMovieResponse']
 export const calendar = {
   /** `start` and `end` are UTC instants, the end excluded; at most 62 days. */
   list: (start: Date, end: Date, unmonitored = false) =>
-    api<CalendarEpisode[]>(`/api/v1/calendar?start=${encodeURIComponent(start.toISOString())}&end=${encodeURIComponent(end.toISOString())}&unmonitored=${unmonitored}`),
+    read<CalendarEpisode[]>(`/api/v1/calendar?start=${encodeURIComponent(start.toISOString())}&end=${encodeURIComponent(end.toISOString())}&unmonitored=${unmonitored}`),
   /** Release dates of the films' versions; `start` and `end` are local days (YYYY-MM-DD), the end excluded; at most 62 days. */
   movies: (start: string, end: string, unmonitored = false) =>
-    api<CalendarMovie[]>(`/api/v1/calendar/movies?start=${start}&end=${end}&unmonitored=${unmonitored}`),
+    read<CalendarMovie[]>(`/api/v1/calendar/movies?start=${start}&end=${end}&unmonitored=${unmonitored}`),
   icsUrl: '/api/v1/calendar/bigarr.ics',
 }
