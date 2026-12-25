@@ -33,6 +33,7 @@ function setup() {
   const timers: { run: () => void; ms: number; cleared: boolean }[] = []
   const events: [string, string][] = []
   let reconnects = 0
+  let firstOpens = 0
   const stop = openEventStream({
     create: () => {
       const source = new FakeSource()
@@ -43,6 +44,9 @@ function setup() {
     onEvent: (type, data) => events.push([type, data]),
     onReconnect: () => {
       reconnects++
+    },
+    onFirstOpen: () => {
+      firstOpens++
     },
     setTimer: (run, ms) => {
       const timer = { run, ms, cleared: false }
@@ -57,7 +61,7 @@ function setup() {
     const timer = timers[timers.length - 1]
     if (timer && !timer.cleared) timer.run()
   }
-  return { sources, timers, events, reconnects: () => reconnects, stop, runLastTimer }
+  return { sources, timers, events, reconnects: () => reconnects, firstOpens: () => firstOpens, stop, runLastTimer }
 }
 
 describe('openEventStream', () => {
@@ -65,6 +69,20 @@ describe('openEventStream', () => {
     const { sources, reconnects } = setup()
     sources[0]?.open()
     expect(reconnects()).toBe(0)
+  })
+
+  test('the first open is told once, and not when it followed a failure', () => {
+    const ok = setup()
+    ok.sources[0]?.open()
+    ok.sources[0]?.fail(0)
+    ok.sources[0]?.open()
+    expect([ok.firstOpens(), ok.reconnects()]).toEqual([1, 1])
+
+    const late = setup()
+    late.sources[0]?.fail(2)
+    late.runLastTimer()
+    late.sources[1]?.open()
+    expect([late.firstOpens(), late.reconnects()]).toEqual([0, 1])
   })
 
   test('an event of a listed type reaches onEvent with its type and data', () => {
