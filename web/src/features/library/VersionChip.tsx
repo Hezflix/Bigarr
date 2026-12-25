@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react'
 import { cn } from 'cn'
 import { ArrowUpIcon, StarIcon } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
@@ -77,12 +78,30 @@ function ToneHint({ tone, legend }: { tone: LegendTone; legend: LegendKind }) {
   )
 }
 
+/** What a chip's tooltip spells out. Its own component: the chips of a poster grid scroll by without a translation each. */
+function ChipLegend({ version, legend, detail }: { version: ChipVersion; legend: LegendKind; detail?: ReactNode }) {
+  const { t } = useTranslation()
+  return (
+    <>
+      <span className="font-semibold">{[version.name, version.quality].filter(Boolean).join(' · ')}</span>
+      {detail && <span className="tabular-nums">{detail}</span>}
+      <ToneHint tone={chipTone(version)} legend={legend} />
+      {!version.monitored && <ToneHint tone="unmonitored" legend={legend} />}
+      {version.isDefault && (
+        <span className="flex items-center gap-1.5">
+          <StarIcon className="size-2 fill-current" aria-hidden="true" />
+          {t('library.legend.default')}
+        </span>
+      )}
+    </>
+  )
+}
+
 /**
  * A version as a small chip; what its colour, border and star mean is spelled out on hover. `detail` adds a line under
  * the name (a series' episode count).
  */
-export function VersionChip({ version, className, legend = 'library', detail }: { version: ChipVersion; className?: string; legend?: LegendKind; detail?: string }) {
-  const { t } = useTranslation()
+export function VersionChip({ version, className, legend = 'library', detail }: { version: ChipVersion; className?: string; legend?: LegendKind; detail?: ReactNode }) {
   return (
     <Tooltip delayDuration={200}>
       <TooltipTrigger asChild>
@@ -93,16 +112,7 @@ export function VersionChip({ version, className, legend = 'library', detail }: 
         </Badge>
       </TooltipTrigger>
       <TooltipContent className="flex max-w-72 flex-col items-start gap-1 text-left">
-        <span className="font-semibold">{[version.name, version.quality].filter(Boolean).join(' · ')}</span>
-        {detail && <span className="tabular-nums">{detail}</span>}
-        <ToneHint tone={chipTone(version)} legend={legend} />
-        {!version.monitored && <ToneHint tone="unmonitored" legend={legend} />}
-        {version.isDefault && (
-          <span className="flex items-center gap-1.5">
-            <StarIcon className="size-2 fill-current" aria-hidden="true" />
-            {t('library.legend.default')}
-          </span>
-        )}
+        <ChipLegend version={version} legend={legend} detail={detail} />
       </TooltipContent>
     </Tooltip>
   )
