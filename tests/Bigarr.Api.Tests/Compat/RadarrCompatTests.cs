@@ -77,6 +77,11 @@ public sealed class RadarrCompatTests(BigarrApiFactory factory) : IClassFixture<
         var lookup4k = await (await seerr4k.GetAsync("/radarr/api/v3/movie/lookup?term=tmdb:603")).ReadJsonAsync();
         Assert.Equal(0, Assert.Single(lookup4k.EnumerateArray()).GetProperty("id").GetInt32());
 
+        // The tmdbId filter keeps the key's view: the film is there for the 1080p key only, and an unknown film for nobody.
+        Assert.Equal([hdId], Ids(await (await seerrHd.GetAsync("/radarr/api/v3/movie?tmdbId=603")).ReadJsonAsync()));
+        Assert.Empty(Ids(await (await seerr4k.GetAsync("/radarr/api/v3/movie?tmdbId=603")).ReadJsonAsync()));
+        Assert.Empty(Ids(await (await bazarr.GetAsync("/radarr/api/v3/movie?tmdbId=999999999")).ReadJsonAsync()));
+
         // So it POSTs too: same film, a second managed version, a different id.
         var added4k = await seerr4k.PostAsJsonAsync("/radarr/api/v3/movie", SeerrAdd(603, "The Matrix", 1999, uhd, root.Path));
         Assert.Equal(HttpStatusCode.Created, added4k.StatusCode);

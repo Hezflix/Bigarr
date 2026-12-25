@@ -128,7 +128,9 @@ public sealed class CompatLibrary(MovieService movies, BigarrDbContext db, Custo
     /// <summary>The line behind a compat id, or null when the version is unknown or outside the view.</summary>
     public async Task<CompatRow?> FindAsync(CompatView view, int versionId, CancellationToken ct)
     {
-        var movie = await movies.WithGraph().FirstOrDefaultAsync(m => m.Versions.Any(v => v.Id == versionId), ct);
+        // The film's id first: filtering films on their versions scans the whole table, once per query of the graph.
+        var movieId = await db.MovieVersions.Where(v => v.Id == versionId).Select(v => (int?)v.MovieId).FirstOrDefaultAsync(ct);
+        var movie = movieId is { } id ? await FindMovieAsync(id, ct) : null;
         var version = movie?.Versions.FirstOrDefault(v => v.Id == versionId);
         return movie is null || version is null || !Sees(view, version) ? null : new CompatRow(movie, version);
     }

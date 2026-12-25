@@ -33,12 +33,7 @@ public static class MoviesEndpoints
     private static async Task<JsonHttpResult<List<RadarrMovie>>> ListAsync(ClaimsPrincipal user, CompatLibrary library, MovieService movies, CancellationToken ct, int? tmdbId = null)
     {
         var view = user.CompatView();
-        var rows = await library.RowsAsync(view, ct);
-        if (tmdbId is not null)
-        {
-            rows = rows.Where(r => r.Movie.TmdbId == tmdbId).ToList();
-        }
-
+        var rows = await library.RowsAsync(view, tmdbId is { } id ? m => m.TmdbId == id : null, ct);
         var assessments = await library.AssessAsync(rows, ct);
         var today = movies.Today;
         return RadarrCompat.Ok(rows.Select(r => RadarrMapper.ToMovie(r, today, assessments.GetValueOrDefault(r.Version.Id))).ToList());
