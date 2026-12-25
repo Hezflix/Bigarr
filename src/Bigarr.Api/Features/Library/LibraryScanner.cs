@@ -14,6 +14,7 @@ namespace Bigarr.Api.Features.Library;
 /// <summary>
 /// Read-only scan of an existing library: one first-level folder = one film, one video file = one version
 /// on the system profile <c>Any</c>, unmonitored, folder name observed on disk. Never moves or renames anything.
+/// The metadata provider is not asked again about a folder that has not changed since it was filed.
 /// </summary>
 public sealed partial class LibraryScanner(BigarrDbContext db, IMetadataProvider metadata, TimeProvider time, ILogger<LibraryScanner> logger) : IRootFolderScanner
 {
@@ -57,6 +58,7 @@ public sealed partial class LibraryScanner(BigarrDbContext db, IMetadataProvider
 
         progress.FoldersTotal = folders.Count;
         logger.LogInformation("Scanning {Root}: {Count} folder(s)", root.Path, folders.Count);
+        var recorded = await RecordedFoldersAsync(root.Id, ct);
 
         foreach (var folder in folders)
         {
@@ -65,7 +67,7 @@ public sealed partial class LibraryScanner(BigarrDbContext db, IMetadataProvider
 
             try
             {
-                await ScanFolderAsync(root, folder, profiles, progress, ct);
+                await ScanFolderAsync(root, folder, profiles, recorded, progress, ct);
             }
             catch (OperationCanceledException) when (ct.IsCancellationRequested)
             {
@@ -108,7 +110,62 @@ public sealed partial class LibraryScanner(BigarrDbContext db, IMetadataProvider
         return new ScanProfiles(hd, profiles.FirstOrDefault(p => p.Name == QualitySeeder.UhdProfileName)?.Id ?? hd);
     }
 
-    private async Task ScanFolderAsync(RootFolder root, DirectoryInfo folder, ScanProfiles profiles, ScanProgress progress, CancellationToken ct)
+    /// <summary>A file the library holds in a folder of the root, and what its film is called.</summary>
+    private sealed record RecordedFile(
+        string FolderName, string RelativePath, long Size, int MovieId, int TmdbId, string? ImdbId, string Title, string? OriginalTitle, int? Year, MovieStatus Status);
+
+    /// <summary>The files recorded in the root by folder, read once. A folder last seen unmapped is left out: it is asked about again.</summary>
+    private async Task<Dictionary<string, List<RecordedFile>>> RecordedFoldersAsync(int rootFolderId, CancellationToken ct)
+    {
+        var files = await db.MovieVersions.AsNoTracking()
+            .Where(v => v.RootFolderId == rootFolderId && v.File != null)
+            .Select(v => new RecordedFile(
+                v.FolderName, v.File!.RelativePath, v.File.Size, v.MovieId, v.Movie.TmdbId, v.Movie.ImdbId, v.Movie.Title, v.Movie.OriginalTitle, v.Movie.Year, v.Movie.TmdbStatus))
+            .ToListAsync(ct);
+        var unmapped = await db.UnmappedFolders.Where(u => u.RootFolderId == rootFolderId).Select(u => u.RelativePath).ToHashSetAsync(StringComparer.Ordinal, ct);
+        return files
+            .Where(f => !unmapped.Contains(f.FolderName))
+            .GroupBy(f => f.FolderName, StringComparer.Ordinal)
+            .ToDictionary(g => g.Key, g => g.ToList(), StringComparer.Ordinal);
+    }
+
+    /// <summary>The folder holds exactly the files recorded for one film, at their recorded sizes.</summary>
+    private static bool IsUnchanged(DirectoryInfo folder, List<FileInfo> files, List<RecordedFile> held)
+    {
+        if (held.Count != files.Count || held.Any(h => h.MovieId != held[0].MovieId))
+        {
+            return false;
+        }
+
+        var onDisk = files.ToDictionary(f => Path.GetRelativePath(folder.FullName, f.FullName), f => f.Length, StringComparer.Ordinal);
+        return held.All(h => onDisk.Remove(h.RelativePath, out var size) && size == h.Size);
+    }
+
+    /// <summary>
+    /// Whether the folder's name still leads to the film it is filed under, judged as <see cref="ResolveAsync"/> does but on
+    /// the film's stored metadata, which the refresh task keeps up to date. In any doubt the provider is asked.
+    /// </summary>
+    private static bool NameStillFits(RecordedFile film, ParsedMovieInfo parsed, string folderName)
+    {
+        if (film.Status == MovieStatus.Deleted)
+        {
+            return false;
+        }
+
+        if (parsed.TmdbId > 0)
+        {
+            return parsed.TmdbId == film.TmdbId;
+        }
+
+        if (!string.IsNullOrWhiteSpace(parsed.ImdbId))
+        {
+            return string.Equals(parsed.ImdbId, film.ImdbId, StringComparison.OrdinalIgnoreCase);
+        }
+
+        return parsed.Year > 0 && parsed.Year == film.Year && AnyTitleIn([film.Title, film.OriginalTitle], WantedTitles(parsed, folderName, parsed.Year));
+    }
+
+    private async Task ScanFolderAsync(RootFolder root, DirectoryInfo folder, ScanProfiles profiles, Dictionary<string, List<RecordedFile>> recorded, ScanProgress progress, CancellationToken ct)
     {
         // Filesystem order is not stable, and the first file seen becomes the default version: walk the files by path.
         var files = EnumerateVideoFiles(folder).OrderBy(f => Path.GetRelativePath(folder.FullName, f.FullName), StringComparer.Ordinal).ToList();
@@ -124,6 +181,11 @@ public sealed partial class LibraryScanner(BigarrDbContext db, IMetadataProvider
         {
             await UpsertUnmappedAsync(root, folder.Name, files.Count, UnmappedReason.NotParsable, folder.Name, ct);
             progress.FolderUnmapped();
+            return;
+        }
+
+        if (recorded.TryGetValue(folder.Name, out var held) && IsUnchanged(folder, files, held) && NameStillFits(held[0], parsed, folder.Name))
+        {
             return;
         }
 
@@ -299,16 +361,7 @@ public sealed partial class LibraryScanner(BigarrDbContext db, IMetadataProvider
 
             var year = parsed.Year > 0 ? parsed.Year : (int?)null;
             var candidates = await metadata.SearchAsync(parsed.PrimaryMovieTitle, year, ct);
-            var wanted = parsed.MovieTitles.Select(t => t.CleanMovieTitle()).Where(t => t.Length > 0).ToHashSet();
-
-            // The parser tends to read a number inside the title as a year ("Blade Runner 2049 (2017)" → "Blade Runner").
-            // The folder name minus its year and tags is a second opinion on the title.
-            var folderTitle = TitleFromFolderName(folderName, year);
-            if (folderTitle.Length > 0)
-            {
-                wanted.Add(folderTitle);
-            }
-
+            var wanted = WantedTitles(parsed, folderName, year);
             var matches = candidates.Where(c => TitleMatches(c, wanted) && YearMatches(c, year)).ToList();
             if (matches.Count > 1 && year is not null)
             {
@@ -340,6 +393,21 @@ public sealed partial class LibraryScanner(BigarrDbContext db, IMetadataProvider
         }
     }
 
+    private static HashSet<string> WantedTitles(ParsedMovieInfo parsed, string folderName, int? year)
+    {
+        var wanted = parsed.MovieTitles.Select(t => t.CleanMovieTitle()).Where(t => t.Length > 0).ToHashSet();
+
+        // The parser tends to read a number inside the title as a year ("Blade Runner 2049 (2017)" → "Blade Runner").
+        // The folder name minus its year and tags is a second opinion on the title.
+        var folderTitle = TitleFromFolderName(folderName, year);
+        if (folderTitle.Length > 0)
+        {
+            wanted.Add(folderTitle);
+        }
+
+        return wanted;
+    }
+
     /// <summary>Folder name without a trailing "(2017)" / "2017", "{tmdb-…}" or "[…]" tags, cleaned like a title.</summary>
     private static string TitleFromFolderName(string folderName, int? year)
     {
@@ -363,11 +431,11 @@ public sealed partial class LibraryScanner(BigarrDbContext db, IMetadataProvider
     [GeneratedRegex(@"\{[^}]*\}|\[[^\]]*\]")]
     private static partial Regex FolderTagsRegex();
 
-    private static bool TitleMatches(MovieMetadata candidate, HashSet<string> wanted)
-    {
-        IEnumerable<string?> titles = [candidate.Title, candidate.OriginalTitle, .. candidate.AlternativeTitles.Select(a => a.Title)];
-        return titles.Where(t => !string.IsNullOrWhiteSpace(t)).Select(t => t!.CleanMovieTitle()).Any(wanted.Contains);
-    }
+    private static bool TitleMatches(MovieMetadata candidate, HashSet<string> wanted) =>
+        AnyTitleIn([candidate.Title, candidate.OriginalTitle, .. candidate.AlternativeTitles.Select(a => a.Title)], wanted);
+
+    private static bool AnyTitleIn(IEnumerable<string?> titles, HashSet<string> wanted) =>
+        titles.Where(t => !string.IsNullOrWhiteSpace(t)).Select(t => t!.CleanMovieTitle()).Any(wanted.Contains);
 
     private static bool YearMatches(MovieMetadata candidate, int? year) =>
         year is null || candidate.Year is null || Math.Abs(candidate.Year.Value - year.Value) <= 1;
