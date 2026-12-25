@@ -101,16 +101,16 @@ export function SeriesSearchDialog({ series, scope, onClose }: { series: Series;
   const grab = useMutation({
     mutationFn: ({ release, versionId, episodeIds, override }: { release: SeriesRelease; versionId: number; episodeIds: number[]; override: GrabOverride }) =>
       queue.grab({ ...grabRequest(release, versionId), episodeIds, numbering: release.numbering, ...override }),
-    onSuccess: async (result, { release, versionId }) => {
+    onSuccess: (result, { release, versionId }) => {
       const version = versionById.get(versionId)?.name ?? ''
       setGrabbed((current) => new Map(current).set(releaseKey(release), { version, shadow: result.shadow }))
       toastGrabbed(t, result, release.title, version)
-      await queryClient.invalidateQueries({ queryKey: ['seriesEpisodes', series.id] })
-      await queryClient.invalidateQueries({ queryKey: ['seriesDetail', series.id] })
-      await queryClient.invalidateQueries({ queryKey: ['queue'] })
-      await queryClient.invalidateQueries({ queryKey: ['history'] })
-      await query.refetch()
       setFlash(releaseKey(release))
+      void queryClient.invalidateQueries({ queryKey: ['seriesEpisodes', series.id] })
+      void queryClient.invalidateQueries({ queryKey: ['seriesDetail', series.id] })
+      void queryClient.invalidateQueries({ queryKey: ['queue'] })
+      void queryClient.invalidateQueries({ queryKey: ['history'] })
+      void query.refetch()
     },
     onError: (e) => toastError(e, t('search.grabFailed')),
   })
