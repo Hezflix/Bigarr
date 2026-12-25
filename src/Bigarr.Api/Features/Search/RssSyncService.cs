@@ -11,6 +11,7 @@ using Bigarr.Decision.CustomFormats;
 using Bigarr.Decision.Specifications;
 using Bigarr.Domain.Indexers;
 using Bigarr.Domain.Movies;
+using Bigarr.Parsing.Model;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 using ParserQuality = Bigarr.Parsing.Qualities.Quality;
@@ -208,16 +209,26 @@ public sealed class RssSyncService(
         var matchedAsFilm = new HashSet<string>(StringComparer.Ordinal);
         if (feed.Count > 0)
         {
-            var movies = await contexts.MoviesWithVersions().ToListAsync(ct);
-            var library = LibraryIndex.Build(movies);
+            // A feed touches a few films: match on the bare films, then load versions, profiles and files of the matched ones.
+            var films = await db.Movies.AsNoTracking().OrderBy(m => m.Id).ToListAsync(ct);
+            var library = LibraryIndex.Build(films);
+
+            // Oldest first so the newest ends up on top of the list.
+            var matches = feed.OrderBy(f => f.Release.PublishDate).Select(f =>
+            {
+                var parsed = ReleaseMatcher.TryParse(f.Release.Title);
+                var (movie, reason) = ReleaseMatcher.FindMovie(parsed, f.Release, library);
+                return (f.Indexer, f.Release, Parsed: parsed, Movie: movie, Reason: reason);
+            }).ToList();
+            var matchedIds = matches.Where(m => m.Movie is not null).Select(m => m.Movie!.Id).Distinct().ToList();
+            var movies = await contexts.MoviesWithVersions().Where(m => matchedIds.Contains(m.Id)).ToListAsync(ct);
             var targets = await contexts.BuildForGrabAsync(movies, now, ct);
             var calculator = await scorer.CalculatorAsync(ct);
 
-            // Oldest first so the newest ends up on top of the list.
             var judged = new List<(RssReleaseResponse Entry, ReleaseInfo Release, int Score, List<ReleaseDecision> Decisions)>();
-            foreach (var (indexer, release) in feed.OrderBy(f => f.Release.PublishDate))
+            foreach (var (indexer, release, parsed, movie, reason) in matches)
             {
-                var (entry, score, decisions) = Judge(indexer, release, library, targets, calculator, now);
+                var (entry, score, decisions) = Judge(indexer, release, parsed, movie, reason, targets, calculator, now);
                 if (entry.Movie is not null)
                 {
                     matched++;
@@ -283,7 +294,7 @@ public sealed class RssSyncService(
 
             if (sightings.ForFilms)
             {
-                var tmdbIds = movies.ToDictionary(m => m.Id, m => m.TmdbId);
+                var tmdbIds = films.ToDictionary(m => m.Id, m => m.TmdbId);
                 await sightings.RecordAsync(judged.Select(j => (j.Entry, j.Release, j.Entry.Movie is { } movie ? tmdbIds.GetValueOrDefault(movie.Id) : (int?)null, (int?)null)), now, ct);
             }
         }
@@ -307,10 +318,15 @@ public sealed class RssSyncService(
 
     private static string Key(RssReleaseResponse entry) => $"{entry.IndexerId}:{entry.Guid}";
 
-    private (RssReleaseResponse Entry, int Score, List<ReleaseDecision> Decisions) Judge(Indexer indexer, ReleaseInfo release, LibraryIndex library, Dictionary<int, List<TargetContext>> targets, CustomFormatCalculator calculator, DateTime now)
+    private (RssReleaseResponse Entry, int Score, List<ReleaseDecision> Decisions) Judge(Indexer indexer, ReleaseInfo release, ParsedMovieInfo? parsed, Movie? movie, string? reason, Dictionary<int, List<TargetContext>> targets, CustomFormatCalculator calculator, DateTime now)
     {
-        var parsed = ReleaseMatcher.TryParse(release.Title);
-        var (movie, reason) = ReleaseMatcher.FindMovie(parsed, release, library);
+        List<TargetContext> movieTargets = [];
+        if (movie is not null && !targets.TryGetValue(movie.Id, out movieTargets!))
+        {
+            reason = $"{movie.Title} was removed from the library during the pass";
+            movie = null;
+        }
+
         var formats = parsed is null ? [] : calculator.Match(CustomFormatScorer.ReleaseInput(parsed, release, movie?.Year, movie?.OriginalLanguage));
 
         var versions = new List<VersionDecisionResponse>();
@@ -319,7 +335,7 @@ public sealed class RssSyncService(
         if (movie is not null && parsed is not null)
         {
             var candidate = new ReleaseCandidate(release, parsed, indexer.MinimumSeeders) { CustomFormatIds = formats.Select(f => f.Id).ToList() };
-            decisions = targets[movie.Id].Select(context => _evaluator.Evaluate(candidate, context)).ToList();
+            decisions = movieTargets.Select(context => _evaluator.Evaluate(candidate, context)).ToList();
             attributed = VersionAttribution.Choose(decisions);
             versions = decisions.Select(d =>
             {
