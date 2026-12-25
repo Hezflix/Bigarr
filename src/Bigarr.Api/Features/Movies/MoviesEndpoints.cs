@@ -1,6 +1,7 @@
 using Bigarr.Api.Infrastructure;
 using Bigarr.Api.Infrastructure.Auth;
 using Bigarr.Api.Infrastructure.Decision;
+using Bigarr.Api.Infrastructure.Http;
 using Bigarr.Api.Infrastructure.Media;
 using Bigarr.Domain.Movies;
 using Microsoft.AspNetCore.Http.HttpResults;
@@ -32,8 +33,8 @@ public static class MoviesEndpoints
         return app;
     }
 
-    private static async Task<Ok<List<MovieSummary>>> ListAsync(MovieSummaryQuery summaries, CancellationToken ct) =>
-        TypedResults.Ok(await summaries.ListAsync(ct));
+    private static Task<KeptJson<List<MovieSummary>>> ListAsync(MovieSummaryQuery summaries, MovieListMemory memory, CancellationToken ct) =>
+        memory.GetAsync(summaries.ListAsync, ct);
 
     private static async Task<Results<Ok<List<MovieLookupResult>>, ValidationProblem, ProblemHttpResult>> LookupAsync(
         string? term, MovieService movies, CancellationToken ct)

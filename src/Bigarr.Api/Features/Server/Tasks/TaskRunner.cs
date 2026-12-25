@@ -205,7 +205,7 @@ public sealed class TaskRunner(IServiceScopeFactory scopeFactory, SchedulerState
         row.LastError = runtime.LastError is { Length: > 2048 } e ? e[..2048] : runtime.LastError;
         row.NextRunAt = runtime.NextRunAt;
 
-        // Apart: only this row is tracked, some job ends every few minutes, and nothing kept in memory reads the jobs.
+        // Apart: only this row is tracked, some job ends every few minutes, and the jobs are in DataVersion.Apart.
         await services.GetRequiredService<DataVersion>().WriteApartAsync(db, () => db.SaveChangesAsync(ct), ct);
     }
 }

@@ -107,18 +107,10 @@ public sealed class PlaybackTracker(BigarrDbContext db, PlexClient plex, PlexLib
 
     /// <summary>
     /// A stream that goes on only moves its session, every few seconds: that alone does not make what is kept in memory
-    /// out of date, as nothing kept reads the sessions.
+    /// out of date. A save that writes anything else still does.
     /// </summary>
-    private async Task SaveAsync(CancellationToken ct)
-    {
-        if (data is not null && db.ChangeTracker.Entries().All(e => e.State == EntityState.Unchanged || e is { State: EntityState.Modified, Entity: PlaybackSession }))
-        {
-            await data.WriteApartAsync(db, () => db.SaveChangesAsync(ct), ct);
-            return;
-        }
-
-        await db.SaveChangesAsync(ct);
-    }
+    private Task SaveAsync(CancellationToken ct) =>
+        data is null ? db.SaveChangesAsync(ct) : data.WriteApartAsync(db, () => db.SaveChangesAsync(ct), ct);
 
     /// <summary>What ended a session, for the log line that says why it made no play.</summary>
     public enum CloseCause
