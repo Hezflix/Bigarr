@@ -57,8 +57,9 @@ public sealed class SeriesBulkEditService(BigarrDbContext db, SeriesService seri
         }
 
         var ids = request.SeriesIds.Distinct().ToList();
+        // One JSON parameter for the ids, as for films: SQLite refuses more than 32,766.
         var shows = await db.Series
-            .Where(s => ids.Contains(s.Id))
+            .Where(s => EF.Parameter(ids).Contains(s.Id))
             .Include(s => s.Versions).ThenInclude(v => v.Tags)
             .Include(s => s.Versions).ThenInclude(v => v.QualityProfile)
             .AsSplitQuery()
@@ -169,7 +170,7 @@ public sealed class SeriesBulkEditService(BigarrDbContext db, SeriesService seri
 
         var ids = request.SeriesIds.Distinct().ToList();
         var found = await db.Series.AsNoTracking()
-            .Where(s => ids.Contains(s.Id))
+            .Where(s => EF.Parameter(ids).Contains(s.Id))
             .Select(s => new PlanSeries(
                 s.Id,
                 s.Title,
