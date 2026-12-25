@@ -16,7 +16,7 @@ namespace Bigarr.Api.Features.Playback;
 /// A closed session long enough under the <see cref="PlayRules"/> becomes a <see cref="PlayStream"/>, added to the play
 /// it continues or to a new one. Everything lives in the database, so a restart in the middle of a film loses nothing.
 /// </summary>
-public sealed class PlaybackTracker(BigarrDbContext db, PlexClient plex, PlexLibraries libraries, VersionResolver resolver, LiveTranscodes transcodes, TimeProvider time, ILogger<PlaybackTracker> logger)
+public sealed class PlaybackTracker(BigarrDbContext db, PlexClient plex, PlexLibraries libraries, VersionResolver resolver, LiveTranscodes transcodes, TimeProvider time, ILogger<PlaybackTracker> logger, DataVersion? data = null)
 {
     /// <summary>An item's metadata is read again after this long, when one of its streams starts.</summary>
     public static readonly TimeSpan ItemRefresh = TimeSpan.FromDays(1);
@@ -51,7 +51,7 @@ public sealed class PlaybackTracker(BigarrDbContext db, PlexClient plex, PlexLib
             seen.Add(session);
         }
 
-        await db.SaveChangesAsync(ct);
+        await SaveAsync(ct);
 
         foreach (var gone in open.Where(o => !seen.Contains(o)))
         {
@@ -101,8 +101,23 @@ public sealed class PlaybackTracker(BigarrDbContext db, PlexClient plex, PlexLib
         var state = PlexPlayback.StateOf(playing.State);
         var changed = state != session.State;
         ApplyState(session, state, playing.ViewOffsetMs ?? session.ViewOffsetMs, now);
-        await db.SaveChangesAsync(ct);
+        await SaveAsync(ct);
         return changed;
+    }
+
+    /// <summary>
+    /// A stream that goes on only moves its session, every few seconds: that alone does not make what is kept in memory
+    /// out of date, as nothing kept reads the sessions.
+    /// </summary>
+    private async Task SaveAsync(CancellationToken ct)
+    {
+        if (data is not null && db.ChangeTracker.Entries().All(e => e.State == EntityState.Unchanged || e is { State: EntityState.Modified, Entity: PlaybackSession }))
+        {
+            await data.WriteApartAsync(db, () => db.SaveChangesAsync(ct), ct);
+            return;
+        }
+
+        await db.SaveChangesAsync(ct);
     }
 
     /// <summary>What ended a session, for the log line that says why it made no play.</summary>

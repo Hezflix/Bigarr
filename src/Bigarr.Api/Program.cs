@@ -93,6 +93,7 @@ builder.Services.AddBigarrEvents(builder.Configuration);
 builder.Services.AddScoped<MovieService>();
 builder.Services.AddScoped<MovieFileEditService>();
 builder.Services.AddScoped<MovieSummaryQuery>();
+builder.Services.AddSingleton<MovieListMemory>();
 builder.Services.AddScoped<BulkEditService>();
 builder.Services.AddScoped<SeriesService>();
 builder.Services.AddScoped<SeriesOrderService>();

@@ -13,10 +13,18 @@ namespace Bigarr.Api.Features.Movies;
 /// The library list: one light row per film with what the library page sorts and filters on. Projected column by
 /// column rather than loading the movie graph, so a library of a few thousand films stays a quick read. Each file's
 /// custom formats come from <see cref="FileFormatMatches"/>: matching every file again on every load was most of the list's time.
+/// The list itself is kept too, while nothing has changed (<see cref="MovieListMemory"/>).
 /// </summary>
-public sealed class MovieSummaryQuery(BigarrDbContext db, CustomFormatScorer scorer, FileFormatMatches matches, TimeProvider time)
+public sealed class MovieSummaryQuery(BigarrDbContext db, CustomFormatScorer scorer, FileFormatMatches matches, MovieListMemory memory, TimeProvider time)
 {
-    public async Task<List<MovieSummary>> ListAsync(CancellationToken ct)
+    /// <summary>Shared between requests: read only.</summary>
+    public Task<List<MovieSummary>> ListAsync(CancellationToken ct) => memory.GetAsync(BuildAsync, ct);
+
+    /// <summary>
+    /// Reads the database, the clock's date and nothing else: anything more it comes to depend on has to be in
+    /// <see cref="MovieListMemory"/>'s moment.
+    /// </summary>
+    private async Task<List<MovieSummary>> BuildAsync(CancellationToken ct)
     {
         var rows = await db.Movies.AsNoTracking()
             .OrderBy(m => m.SortTitle).ThenBy(m => m.Year)

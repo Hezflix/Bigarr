@@ -23,6 +23,7 @@ public sealed class SchedulerLaneTests : IDisposable
         var shortRan = new TaskCompletionSource();
         var services = new ServiceCollection();
         services.AddScoped<BigarrDbContext>(_ => _database.CreateContext());
+        services.AddOptions().AddSingleton<DataVersion>();
         services.AddScoped<IScheduledJob>(_ => new Job("aLong", lane: true, () =>
         {
             longStarted.TrySetResult();

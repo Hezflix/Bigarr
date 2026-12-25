@@ -18,6 +18,7 @@ public static class PersistenceExtensions
 
         // The outbox interceptor wakes the dispatcher once a save carrying events has committed.
         services.AddDbContext<BigarrDbContext>((sp, o) => o.UseSqlite(connectionString).AddInterceptors(sp.GetRequiredService<OutboxInterceptor>()));
+        services.AddSingleton<DataVersion>();
         services.AddHostedService<DatabaseInitializer>();
         return services;
     }
