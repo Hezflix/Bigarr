@@ -1,3 +1,4 @@
+using System.Data.Common;
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
@@ -8,8 +9,14 @@ using Bigarr.Api.Features.Movies;
 using Bigarr.Api.Features.Quality;
 using Bigarr.Api.Features.Search;
 using Bigarr.Api.Features.Server;
+using Bigarr.Api.Infrastructure.Persistence;
 using Bigarr.Api.Tests.Auth;
 using Bigarr.Domain.Indexers;
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.TestHost;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Diagnostics;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace Bigarr.Api.Tests.Search;
 
@@ -170,6 +177,31 @@ public sealed class RssSyncTests(BigarrApiFactory factory) : IClassFixture<Bigar
     }
 
     [Fact]
+    public async Task A_film_deleted_while_the_pass_reads_the_library_does_not_end_the_pass()
+    {
+        var gate = new DeleteBeforeVersionsRead();
+        await using var app = new GatedFactory(gate);
+        var client = await ClientAsync(app);
+        var (profileId, rootId) = await SetupAsync(client);
+        var matrix = await AddMovieAsync(client, 603, profileId, rootId);
+        var inception = await AddMovieAsync(client, 27205, profileId, rootId);
+        await AddIndexerAsync(client, new IndexerRequest("Mock feed", IndexerImplementation.Mock, RateLimitSeconds: 0));
+
+        gate.Arm(async () => Assert.True((await client.DeleteAsync($"/api/v1/movies/{matrix.Id}")).IsSuccessStatusCode));
+        var pass = await SyncAsync(client);
+
+        Assert.True(gate.Fired);
+        Assert.Equal(15, pass.Fetched);
+        Assert.Equal(3, pass.Matched);
+        Assert.Equal(2, pass.WouldGrab);
+        var releases = (await client.GetFromJsonAsync<List<RssReleaseResponse>>("/api/v1/rss/releases", Json))!;
+        Assert.All(releases.Where(r => r.Movie is not null), r => Assert.Equal(inception.Id, r.Movie!.Id));
+        var gone = releases.Where(r => r.UnmatchedReason == "The Matrix was removed from the library during the pass").ToList();
+        Assert.Equal(3, gone.Count);
+        Assert.All(gone, r => Assert.Empty(r.Versions));
+    }
+
+    [Fact]
     public async Task Indexer_failures_are_reported_in_the_pass_and_on_the_indexer_line()
     {
         var client = await ClientAsync();
@@ -278,5 +310,36 @@ public sealed class RssSyncTests(BigarrApiFactory factory) : IClassFixture<Bigar
         var response = await client.PostAsJsonAsync("/api/v1/indexers", request, Json);
         Assert.Equal(HttpStatusCode.Created, response.StatusCode);
         return (await response.Content.ReadFromJsonAsync<IndexerResponse>(Json))!;
+    }
+
+    private sealed class GatedFactory(IInterceptor gate) : BigarrApiFactory(null, null)
+    {
+        protected override void ConfigureWebHost(IWebHostBuilder builder)
+        {
+            base.ConfigureWebHost(builder);
+            builder.ConfigureTestServices(services => services.ConfigureDbContext<BigarrDbContext>(options => options.AddInterceptors(gate)));
+        }
+    }
+
+    /// <summary>Runs an action once, right before the pass loads the films its feed matched: the library was read just before.</summary>
+    private sealed class DeleteBeforeVersionsRead : DbCommandInterceptor
+    {
+        private Func<Task>? _action;
+
+        public bool Fired { get; private set; }
+
+        public void Arm(Func<Task> action) => _action = action;
+
+        public override async ValueTask<InterceptionResult<DbDataReader>> ReaderExecutingAsync(DbCommand command, CommandEventData eventData, InterceptionResult<DbDataReader> result, CancellationToken cancellationToken = default)
+        {
+            if (_action is { } action && command.CommandText.Contains("FROM \"Movies\"", StringComparison.Ordinal) && command.CommandText.Contains(" IN (", StringComparison.Ordinal))
+            {
+                _action = null;
+                await action();
+                Fired = true;
+            }
+
+            return result;
+        }
     }
 }
