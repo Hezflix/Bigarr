@@ -108,14 +108,15 @@ export function InteractiveSearch({ movie, runRequest = 0 }: { movie: Movie; /**
   const grab = useMutation({
     mutationFn: ({ release, versionId, override }: { release: Release; versionId: number; override?: GrabOverride }) =>
       queue.grab({ ...grabRequest(release, versionId), ...override }),
-    onSuccess: async (result, { release, versionId }) => {
+    onSuccess: (result, { release, versionId }) => {
       toastGrabbed(t, result, release.title, versionById.get(versionId)?.name ?? '')
-      await queryClient.invalidateQueries({ queryKey: ['movie', movie.id] })
-      await queryClient.invalidateQueries({ queryKey: ['movies'] })
-      await queryClient.invalidateQueries({ queryKey: ['queue'] })
-      await queryClient.invalidateQueries({ queryKey: ['history'] })
-      await query.refetch()
       setFlash(releaseKey(release))
+      void queryClient.invalidateQueries({ queryKey: ['movies'] })
+      void queryClient.invalidateQueries({ queryKey: ['queue'] })
+      void queryClient.invalidateQueries({ queryKey: ['history'] })
+      void query.refetch()
+      // The grab stays pending until the film says its version is downloading, so the button never comes back in between.
+      return queryClient.invalidateQueries({ queryKey: ['movie', movie.id] })
     },
     onError: (e) => toastError(e, t('search.grabFailed')),
   })
