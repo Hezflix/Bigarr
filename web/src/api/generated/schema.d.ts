@@ -6991,6 +6991,54 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/search/judge": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["SearchJudgeRequest"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["SearchJudgeResponse"];
+                    };
+                };
+                /** @description Bad Request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["HttpValidationProblemDetails"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/wanted": {
         parameters: {
             query?: never;
@@ -13669,6 +13717,17 @@ export interface components {
             plays: number;
         };
         JsonElement: unknown;
+        JudgedRowResponse: {
+            /** Format: int32 */
+            row: number;
+            customFormats: string[];
+            matchesMovie: boolean;
+            rejections: components["schemas"]["RejectionResponse"][];
+            versions: components["schemas"]["VersionDecisionResponse"][];
+            /** Format: int32 */
+            suggestedVersionId: null | number;
+            picks: components["schemas"]["ReleasePickResponse"][];
+        };
         LanguageResponse: {
             /** Format: int32 */
             id: number;
@@ -15164,6 +15223,9 @@ export interface components {
             /** Format: int32 */
             suggestedVersionId: null | number;
             picks: null | components["schemas"]["ReleasePickResponse"][];
+            /** Format: int32 */
+            tmdbId: null | number;
+            imdbId: null | string;
         };
         /** @enum {unknown} */
         ReleaseType: "inCinemas" | "digital" | "physical";
@@ -15446,6 +15508,34 @@ export interface components {
             lastError: null | string;
             /** Format: date-time */
             nextRunAt: null | string;
+        };
+        SearchJudgeRequest: {
+            /** Format: int32 */
+            movieId: number;
+            rows: null | components["schemas"]["SearchJudgeRow"][];
+        };
+        SearchJudgeResponse: {
+            /** Format: int32 */
+            movieId: number;
+            rows: components["schemas"]["JudgedRowResponse"][];
+        };
+        SearchJudgeRow: {
+            guid: string;
+            /** Format: int32 */
+            indexerId: number;
+            title: string;
+            /** Format: int64 */
+            size: number;
+            /** Format: int32 */
+            seeders: null | number;
+            /** Format: date-time */
+            publishDate: string;
+            flags: components["schemas"]["IndexerFlags"];
+            infoHash: null | string;
+            protocol: components["schemas"]["DownloadProtocol"];
+            /** Format: int32 */
+            tmdbId: null | number;
+            imdbId: null | string;
         };
         SearchResponse: {
             /** Format: int32 */

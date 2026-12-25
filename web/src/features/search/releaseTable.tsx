@@ -367,11 +367,14 @@ export function useSearchRun<T>({
   fetch,
   initial,
   startOnReady = false,
+  staleTime = Number.POSITIVE_INFINITY,
 }: {
   keyPrefix: readonly unknown[]
   fetch: (submitted: SubmittedSearch | null) => Promise<T>
   initial?: () => SubmittedSearch | null
   startOnReady?: boolean
+  /** 'static': not even an invalidation searches again, only a new search does. */
+  staleTime?: number | 'static'
 }) {
   const queryClient = useQueryClient()
   const indexerPick = useIndexerPick()
@@ -385,7 +388,7 @@ export function useSearchRun<T>({
     queryKey: [...keyPrefix, submitted?.text ?? '', pickKey(submitted?.ids)],
     queryFn: () => fetch(submitted),
     enabled: submitted !== null,
-    staleTime: Number.POSITIVE_INFINITY,
+    staleTime,
     retry: false,
   })
 

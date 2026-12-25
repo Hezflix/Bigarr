@@ -1,11 +1,17 @@
 using Bigarr.Api.Infrastructure.Auth;
 using Microsoft.AspNetCore.Http.HttpResults;
+using Microsoft.AspNetCore.Mvc;
 
 namespace Bigarr.Api.Features.Search;
 
 public static class SearchEndpoints
 {
     public const int MaxQueryLength = 200;
+
+    /// <summary>Far above what a film search returns; a row is 300 to 500 bytes of JSON.</summary>
+    public const int MaxJudgedRows = 5000;
+
+    public const int MaxJudgeRequestBytes = 8 * 1024 * 1024;
 
     public static IEndpointRouteBuilder MapSearch(this IEndpointRouteBuilder app)
     {
@@ -31,6 +37,25 @@ public static class SearchEndpoints
             var result = await search.SearchAsync(movieId.Value, versionId, query, ct, includeQueries, indexerIds);
             return result.IsSuccess ? TypedResults.Ok(result.Value!) : result.Failure!.ToProblem();
         });
+
+        // The rows of an earlier film search, judged again as things stand now: verdicts, picks, suggested version and rank.
+        // No indexer is asked, nothing is kept.
+        group.MapPost("/judge", async Task<Results<Ok<SearchJudgeResponse>, ValidationProblem, ProblemHttpResult>> (
+            SearchJudgeRequest request, InteractiveSearchService search, CancellationToken ct) =>
+        {
+            if (request.Rows is not { Count: <= MaxJudgedRows } rows)
+            {
+                return TypedResults.ValidationProblem(new Dictionary<string, string[]> { ["rows"] = [$"Give the rows to judge, at most {MaxJudgedRows}."] });
+            }
+
+            if (rows.Any(r => r?.Guid is null || r.Title is null))
+            {
+                return TypedResults.ValidationProblem(new Dictionary<string, string[]> { ["rows"] = ["Every row needs a guid and a title."] });
+            }
+
+            var result = await search.JudgeAsync(request.MovieId, rows, ct);
+            return result.IsSuccess ? TypedResults.Ok(result.Value!) : result.Failure!.ToProblem();
+        }).WithMetadata(new RequestSizeLimitAttribute(MaxJudgeRequestBytes));
 
         // Interactive search for a series: an episode (episodeId), a season (season) or the whole series (neither), judged
         // by every version of the series (or one). A query replaces the show's ids and titles with the user's own text.
