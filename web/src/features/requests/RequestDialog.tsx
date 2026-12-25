@@ -6,6 +6,7 @@ import { toast } from 'sonner'
 import { auth, discover, requests, type Availability, type AvailabilityState, type DiscoverSeason, type RequestMediaType, type RequestSlots } from '@/api/client'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { type SeasonChoice, TitleForm } from '@/features/library/TitleForm'
+import { refreshAfterRequest } from './refreshAfterRequest'
 import { requestRights } from './requestState'
 
 type Slot = 'standard' | 'fourK'
@@ -56,7 +57,7 @@ export function RequestDialog({ mediaType, tmdbId, onClose }: { mediaType: Reque
     mutationFn: () => requests.create(mediaType, tmdbId, slot === 'fourK', mediaType === 'series' ? picked : null),
     onSuccess: async (created) => {
       toast.success(t(created.state === 'pending' ? 'requests.dialog.sent' : 'requests.dialog.approved', { title: created.title }))
-      await Promise.all([queryClient.invalidateQueries({ queryKey: ['discover'] }), queryClient.invalidateQueries({ queryKey: ['requests'] })])
+      await refreshAfterRequest(queryClient, mediaType, tmdbId)
       onClose()
     },
   })

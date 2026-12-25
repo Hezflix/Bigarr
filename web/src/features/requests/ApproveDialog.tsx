@@ -46,7 +46,8 @@ export function ApproveDialog({ request, onClose }: { request: MediaRequest; onC
       }),
     onSuccess: async (done) => {
       toast[done.state === 'failed' ? 'error' : 'success'](t(done.state === 'failed' ? 'requests.approve.failed' : 'requests.approve.done', { title: done.title }))
-      await Promise.all([queryClient.invalidateQueries({ queryKey: ['requests'] }), queryClient.invalidateQueries({ queryKey: ['discover'] })])
+      void queryClient.invalidateQueries({ queryKey: ['discover'] })
+      await queryClient.invalidateQueries({ queryKey: ['requests'] })
       onClose()
     },
   })

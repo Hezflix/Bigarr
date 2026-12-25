@@ -113,8 +113,9 @@ export function AdminAddDialog({
           monitorNewItems: monitorNew ? 'all' : 'none',
         },
       }),
-    onSuccess: async (done) => {
-      await Promise.all([queryClient.invalidateQueries({ queryKey: ['discover'] }), queryClient.invalidateQueries({ queryKey: ['requests'] }), queryClient.invalidateQueries({ queryKey: ['series'] })])
+    onSuccess: (done) => {
+      // Not awaited: the dialog closes for another page, or hands over to onAdded, which refetches the library itself.
+      for (const key of ['discover', 'requests', 'series']) void queryClient.invalidateQueries({ queryKey: [key] })
       if (done.state === 'failed' || done.libraryId == null) {
         toast.error(t('requests.add.failed', { title: done.title }))
         onClose()
