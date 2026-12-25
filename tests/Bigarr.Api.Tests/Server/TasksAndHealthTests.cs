@@ -6,6 +6,7 @@ using Bigarr.Api.Features.Server.Health;
 using Bigarr.Api.Features.Server.Tasks;
 using Bigarr.Api.Tests.Auth;
 using Bigarr.Domain.Events;
+using Bigarr.Domain.History;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using static Bigarr.Api.Tests.Import.ImportTestHelpers;
@@ -109,6 +110,41 @@ public sealed class TasksAndHealthTests(BigarrApiFactory factory) : IClassFixtur
 
         Assert.Equal(1, await EventsAsync(app, "healthIssue", "rss"));
         Assert.Equal(0, await EventsAsync(app, "healthRestored", "rss"));
+    }
+
+    [Fact]
+    public async Task Health_counts_the_imports_of_the_last_day_that_had_to_copy()
+    {
+        await using var app = new ConfiguredBigarrApiFactory(null, null);
+        var client = await ClientAsync(app);
+        var now = DateTime.UtcNow;
+        await AddAsync(
+            Line(HistoryEventType.Imported, now.AddHours(-1), ("transfer", "Hardlinked")),
+            Line(HistoryEventType.Imported, now.AddHours(-1), ("transfer", "Copied"), ("manual", "true")),
+            Line(HistoryEventType.Grabbed, now.AddHours(-1), ("transfer", "Copied")),
+            Line(HistoryEventType.Imported, now.AddHours(-25), ("transfer", "Copied")));
+        Assert.DoesNotContain((await CheckAsync()).Issues, i => i.Source == "imports");
+
+        await AddAsync(
+            Line(HistoryEventType.Imported, now.AddHours(-1), ("transfer", "Copied")),
+            Line(HistoryEventType.Upgraded, now.AddHours(-23), ("transfer", "Copied")));
+        var issue = Assert.Single((await CheckAsync()).Issues, i => i.Source == "imports");
+        Assert.Equal(HealthIssueType.Warning, issue.Type);
+        Assert.StartsWith("2 import(s) in the last 24 hours had to copy", issue.Message, StringComparison.Ordinal);
+
+        static HistoryEvent Line(HistoryEventType type, DateTime at, params (string Key, string Value)[] data) =>
+            new() { EventType = type, CreatedAt = at, Data = data.ToDictionary(d => d.Key, d => d.Value) };
+
+        async Task AddAsync(params HistoryEvent[] lines)
+        {
+            using var scope = app.Services.CreateScope();
+            var db = scope.ServiceProvider.GetRequiredService<Bigarr.Api.Infrastructure.Persistence.BigarrDbContext>();
+            db.History.AddRange(lines);
+            await db.SaveChangesAsync();
+        }
+
+        async Task<HealthResponse> CheckAsync() =>
+            (await (await client.PostAsync("/api/v1/health/check", null)).Content.ReadFromJsonAsync<HealthResponse>(Json))!;
     }
 
     private static async Task<int> EventsAsync(BigarrApiFactory app, string type, string source)

@@ -159,10 +159,13 @@ public sealed class HealthCheckService(
         if (config.TransferMode == TransferMode.HardlinkOrCopy)
         {
             var since = now.AddDays(-1);
+
+            // The event types are filtered here, not in SQL: with both conditions SQLite takes the EventType index and reads every import ever made.
             var recent = await db.History.AsNoTracking()
-                .Where(h => h.CreatedAt >= since && (h.EventType == HistoryEventType.Imported || h.EventType == HistoryEventType.Upgraded))
+                .Where(h => h.CreatedAt >= since)
+                .Select(h => new { h.EventType, h.Data })
                 .ToListAsync(ct);
-            var copied = recent.Count(h => h.Data.TryGetValue("transfer", out var transfer) && string.Equals(transfer, "Copied", StringComparison.OrdinalIgnoreCase) && !h.Data.ContainsKey("manual"));
+            var copied = recent.Count(h => h.EventType is HistoryEventType.Imported or HistoryEventType.Upgraded && h.Data.TryGetValue("transfer", out var transfer) && string.Equals(transfer, "Copied", StringComparison.OrdinalIgnoreCase) && !h.Data.ContainsKey("manual"));
             if (copied > 0)
             {
                 issues.Add(new HealthIssue("imports", HealthIssueType.Warning, $"{copied} import(s) in the last 24 hours had to copy instead of hardlink: downloads and the library are on different filesystems (or different Docker mounts), so seeding files take double the space.", "copied"));
