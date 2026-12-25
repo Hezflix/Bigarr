@@ -1,3 +1,4 @@
+using Bigarr.Api.Features.Search;
 using Bigarr.Api.Features.Shadow;
 using Bigarr.Api.Infrastructure.Decision;
 using Bigarr.Api.Infrastructure.Persistence;
@@ -271,7 +272,7 @@ public sealed class SeriesTargets
 /// Loads <see cref="SeriesTargets"/>: the series graph, blocklist, active grabs and, in shadow mode, the latest pick of
 /// each target made before the decision (a pick stands in for the file it would have become, as for films).
 /// </summary>
-public sealed class SeriesTargetsFactory(BigarrDbContext db, CustomFormatScorer scorer, IOptions<ShadowOptions> shadow, TimeProvider time)
+public sealed class SeriesTargetsFactory(BigarrDbContext db, CustomFormatScorer scorer, EpisodeFileFormatMatches matches, IOptions<ShadowOptions> shadow, TimeProvider time)
 {
     public IQueryable<Series> SeriesGraph() =>
         db.Series.AsNoTracking()
@@ -355,12 +356,14 @@ public sealed class SeriesTargetsFactory(BigarrDbContext db, CustomFormatScorer 
             return result;
         }
 
-        var targetIds = series.SelectMany(s => s.Versions).SelectMany(v => v.Episodes).Select(t => t.Id).ToList();
+        // A subquery, not a list: an RSS pass covers thousands of targets, and SQLite refuses more than 32,766 parameters.
+        var targetIds = db.EpisodeTargets.AsNoTracking().Where(t => seriesIds.Contains(t.Version.SeriesId)).Select(t => t.Id);
         var definitions = await db.QualityDefinitions.AsNoTracking().ToDictionaryAsync(q => q.Id, ct);
         var blocklist = (await db.Blocklist.AsNoTracking().Where(b => targetIds.Contains(b.TargetId)).ToListAsync(ct)).ToLookup(b => b.TargetId);
         var active = (await db.GrabTargets.AsNoTracking().Where(t => t.Active && targetIds.Contains(t.TargetId)).Select(t => t.TargetId).ToListAsync(ct)).ToHashSet();
         var calculator = await scorer.CalculatorAsync(ct);
         var formatNames = await scorer.NamesAsync(ct);
+        var signature = await scorer.SignatureAsync(ct);
         var picks = withPicks && shadow.Value.SeriesInShadow ? await LatestPicksAsync(targetIds, asOf, ct) : [];
         var tvdbIds = series.Where(s => s.TvdbId is not null).Select(s => s.TvdbId!.Value).ToList();
         var sceneNames = (await db.SceneNames.AsNoTracking().Where(n => tvdbIds.Contains(n.TvdbId)).ToListAsync(ct))
@@ -397,11 +400,11 @@ public sealed class SeriesTargetsFactory(BigarrDbContext db, CustomFormatScorer 
                     }
                     else if (target.EpisodeFile is { } file)
                     {
-                        var matched = calculator.Match(CustomFormatScorer.EpisodeFileInput(
-                            file.OriginalReleaseTitle, file.RelativePath, file.Size, file.IndexerFlags, file.Quality, file.Languages, file.ReleaseGroup, show.Year, show.OriginalLanguage));
+                        var ids = matches.Match(new EpisodeFileRow(
+                            file.Id, file.QualityId, file.OriginalReleaseTitle, file.RelativePath, file.Size, file.IndexerFlags, file.Languages, file.ReleaseGroup, show.Year, show.OriginalLanguage), file.Quality, calculator, signature);
                         existing = new ExistingFile(file.QualityId, file.Revision.Version, file.Revision.Real, file.Revision.IsRepack)
                         {
-                            CustomFormatIds = matched.Select(m => m.Id).ToList(),
+                            CustomFormatIds = ids,
                             ReleaseGroup = file.ReleaseGroup,
                             DateAdded = file.DateAdded,
                         };
@@ -442,7 +445,7 @@ public sealed class SeriesTargetsFactory(BigarrDbContext db, CustomFormatScorer 
     private static DateTime? AirDateUtc(Episode episode) =>
         episode.AirDateUtc ?? episode.AirDate?.ToDateTime(TimeOnly.MinValue, DateTimeKind.Utc);
 
-    private async Task<Dictionary<int, SeriesShadowPick>> LatestPicksAsync(List<int> targetIds, DateTime before, CancellationToken ct)
+    private async Task<Dictionary<int, SeriesShadowPick>> LatestPicksAsync(IQueryable<int> targetIds, DateTime before, CancellationToken ct)
     {
         var rows = await db.SeriesShadowPickEpisodes.AsNoTracking()
             .Where(e => e.TargetId != null && targetIds.Contains(e.TargetId.Value) && e.Pick.PickedAt < before)

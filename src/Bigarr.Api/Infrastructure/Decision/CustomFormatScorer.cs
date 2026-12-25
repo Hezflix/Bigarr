@@ -123,7 +123,21 @@ public sealed class CustomFormatScorer(BigarrDbContext db, ILogger<CustomFormatS
         IEnumerable<string> languageNames,
         string? releaseGroup,
         int? year,
-        string? originalLanguageIso)
+        string? originalLanguageIso) =>
+        EpisodeFileInput(originalReleaseTitle, relativePath, size, flags, quality, languageNames, releaseGroup, year, originalLanguageIso, out _);
+
+    /// <param name="readable">Whether the parser could read the name.</param>
+    public static CustomFormatInput EpisodeFileInput(
+        string? originalReleaseTitle,
+        string relativePath,
+        long size,
+        IndexerFlags flags,
+        QualityDefinition? quality,
+        IEnumerable<string> languageNames,
+        string? releaseGroup,
+        int? year,
+        string? originalLanguageIso,
+        out bool readable)
     {
         ArgumentNullException.ThrowIfNull(relativePath);
         ArgumentNullException.ThrowIfNull(languageNames);
@@ -140,6 +154,7 @@ public sealed class CustomFormatScorer(BigarrDbContext db, ILogger<CustomFormatS
             // an unparseable name still has a quality and a size to judge
         }
 
+        readable = parsed is not null;
         var original = CustomFormatInput.LanguageFromIsoCode(originalLanguageIso);
         var stored = languageNames.Select(CustomFormatInput.LanguageFromName).Where(l => l is not null).Select(l => l!).ToList();
         var parsedQuality = parsed?.Quality?.Quality;

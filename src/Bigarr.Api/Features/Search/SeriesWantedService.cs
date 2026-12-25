@@ -315,27 +315,41 @@ public sealed record EpisodeFileRow(
 
 /// <summary>
 /// The custom formats each episode file matched, kept between requests, like <see cref="FileFormatMatches"/> for films:
-/// reused only for the same file with the same inputs and the same custom formats.
+/// reused only for the same file with the same inputs and the same custom formats. Two answers depend on more than that:
+/// one a regex ran out of time for is not kept, and one for a name the parser cannot read is kept for the day only, as
+/// the parser refuses an air date more than two weeks ahead and reads the same name once the date is near.
 /// </summary>
-public sealed class EpisodeFileFormatMatches
+public sealed class EpisodeFileFormatMatches(TimeProvider time)
 {
-    private readonly ConcurrentDictionary<int, (EpisodeFileRow Input, string Signature, int[] Ids)> _entries = new();
+    private readonly ConcurrentDictionary<int, Entry> _entries = new();
 
     public IReadOnlyList<int> Match(EpisodeFileRow file, QualityDefinition? quality, CustomFormatCalculator calculator, string signature)
     {
         ArgumentNullException.ThrowIfNull(file);
         ArgumentNullException.ThrowIfNull(calculator);
-        if (_entries.TryGetValue(file.Id, out var entry) && entry.Signature == signature && entry.Input.Equals(file))
+        (QualitySource, int, QualityModifier)? facts = quality is null ? null : (quality.Source, quality.Resolution, quality.Modifier);
+        if (_entries.TryGetValue(file.Id, out var entry) && entry.Signature == signature && entry.Quality == facts && entry.Input.Equals(file)
+            && (entry.OnlyOn is null || entry.OnlyOn == Today))
         {
             return entry.Ids;
         }
 
+        var timeouts = calculator.Timeouts;
         var ids = calculator.Match(CustomFormatScorer.EpisodeFileInput(
-                file.OriginalReleaseTitle, file.RelativePath, file.Size, file.IndexerFlags, quality, file.Languages, file.ReleaseGroup, file.Year, file.OriginalLanguage))
+                file.OriginalReleaseTitle, file.RelativePath, file.Size, file.IndexerFlags, quality, file.Languages, file.ReleaseGroup, file.Year, file.OriginalLanguage, out var readable))
             .Select(m => m.Id).ToArray();
-        _entries[file.Id] = (file, signature, ids);
+        if (calculator.Timeouts == timeouts)
+        {
+            // Its own copy of the languages: the caller's list may be an entity's, edited in place later.
+            _entries[file.Id] = new Entry(file with { Languages = [.. file.Languages] }, facts, signature, readable ? null : Today, ids);
+        }
+
         return ids;
     }
+
+    private DateOnly Today => DateOnly.FromDateTime(time.GetLocalNow().DateTime);
+
+    private sealed record Entry(EpisodeFileRow Input, (QualitySource, int, QualityModifier)? Quality, string Signature, DateOnly? OnlyOn, int[] Ids);
 
     public void Retain(IReadOnlySet<int> fileIds)
     {
