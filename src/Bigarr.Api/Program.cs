@@ -107,6 +107,7 @@ builder.Services.AddHostedService<SeriesFilmLinkRunner>();
 builder.Services.AddBigarrSemanticSearch(builder.Configuration);
 builder.Services.AddScoped<TagService>();
 builder.Services.AddScoped<LibraryAvailability>();
+builder.Services.AddSingleton<LibraryTitleSnapshot>();
 builder.Services.AddScoped<DiscoverService>();
 
 // Requests: asked from Discover, approved into the library and, while one is followed, the Radarr/Sonarr of the version.
