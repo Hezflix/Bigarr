@@ -138,6 +138,7 @@ public sealed class SeriesFilmLinker(BigarrDbContext db, RecycleBin recycleBin, 
         var targets = await db.EpisodeTargets
             .Include(t => t.EpisodeFile!).ThenInclude(f => f.Episodes)
             .Where(t => t.EpisodeId == link.EpisodeId && versionIds.Contains(t.VersionId))
+            .AsSplitQuery()
             .ToListAsync(ct);
 
         string? failure = null;

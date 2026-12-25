@@ -89,7 +89,8 @@ public sealed class EpisodeFileEditService(BigarrDbContext db, TimeProvider time
     private IQueryable<EpisodeFile> Files() => db.EpisodeFiles
         .Include(f => f.Quality)
         .Include(f => f.Version).ThenInclude(v => v.Series)
-        .Include(f => f.Episodes).ThenInclude(t => t.Episode);
+        .Include(f => f.Episodes).ThenInclude(t => t.Episode)
+        .AsSplitQuery();
 
     private async Task<Failure?> ValidateAsync(UpdateEpisodeFileRequest request, CancellationToken ct) =>
         FileFactsEdit.Validate(request.ReleaseGroup, null, request.Languages)

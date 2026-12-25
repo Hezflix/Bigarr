@@ -77,7 +77,7 @@ public sealed class IssueService(BigarrDbContext db, IssueFiles files, LibraryAv
 
         if (body.MediaType == RequestMediaType.Movie)
         {
-            var movie = await db.Movies.AsNoTracking().Include(m => m.Versions).FirstOrDefaultAsync(m => m.TmdbId == body.TmdbId, ct);
+            var movie = await db.Movies.AsNoTracking().Include(m => m.Versions.OrderBy(v => v.Id)).AsSplitQuery().FirstOrDefaultAsync(m => m.TmdbId == body.TmdbId, ct);
             if (movie is null)
             {
                 return Failure.NotFound("Film in the library");
@@ -258,7 +258,7 @@ public sealed class IssueService(BigarrDbContext db, IssueFiles files, LibraryAv
         IssueVersionOption Option(string name, bool isDefault) => new(name, isDefault, fourK is not null && string.Equals(name, fourK, StringComparison.OrdinalIgnoreCase));
         if (type == RequestMediaType.Movie)
         {
-            var movie = await db.Movies.AsNoTracking().Include(m => m.Versions).FirstOrDefaultAsync(m => m.TmdbId == tmdbId, ct);
+            var movie = await db.Movies.AsNoTracking().Include(m => m.Versions).AsSplitQuery().FirstOrDefaultAsync(m => m.TmdbId == tmdbId, ct);
             return movie is null
                 ? (false, [], [], null, null)
                 : (true, [.. movie.Versions.OrderByDescending(v => v.IsDefault).ThenBy(v => v.Name).Select(v => Option(v.Name, v.IsDefault))], [], movie.Id, null);
