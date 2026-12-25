@@ -85,17 +85,14 @@ public static class RequestsEndpoints
         List<MediaRequest> rows;
         int total;
         Dictionary<int, RequestState> shown;
-        if (wanted is "processing" or "available" or "approved")
+        if (wanted is "processing" or "available")
         {
             // Derived states: read the library for every approved request, then page.
             var all = await query.ToListAsync(ct);
             shown = await states.ResolveAsync(all, ct);
-            var keep = all.Where(r => wanted switch
-            {
-                "processing" => shown[r.Id] == RequestState.Processing,
-                "available" => shown[r.Id] is RequestState.Available or RequestState.PartiallyAvailable,
-                _ => true,
-            }).ToList();
+            var keep = all.Where(r => wanted == "processing"
+                ? shown[r.Id] == RequestState.Processing
+                : shown[r.Id] is RequestState.Available or RequestState.PartiallyAvailable).ToList();
             total = keep.Count;
             rows = [.. keep.Skip((page - 1) * pageSize).Take(pageSize)];
         }
