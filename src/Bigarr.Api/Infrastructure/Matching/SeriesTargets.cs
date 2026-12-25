@@ -136,6 +136,7 @@ public sealed class SeriesTargets
 
     public DateTime? PilotAirDateUtc { get; }
 
+    /// <summary>The show with its versions, without their targets nor files: <see cref="Slot"/> has those.</summary>
     public Series Series { get; }
 
     public IReadOnlyList<Episode> Episodes { get; }

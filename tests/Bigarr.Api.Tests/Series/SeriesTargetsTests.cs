@@ -1,3 +1,4 @@
+using System.Data.Common;
 using Bigarr.Api.Features.Search;
 using Bigarr.Api.Features.Shadow;
 using Bigarr.Api.Infrastructure.Decision;
@@ -7,10 +8,12 @@ using Bigarr.Api.Tests.Metadata;
 using Bigarr.Api.Tests.Persistence;
 using Bigarr.Domain.Acquisition;
 using Bigarr.Domain.Library;
+using Bigarr.Domain.Movies;
 using Bigarr.Domain.Quality;
 using Bigarr.Domain.Shadow;
 using Bigarr.Domain.Tv;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using Show = Bigarr.Domain.Tv.Series;
@@ -23,7 +26,7 @@ public sealed class SeriesTargetsTests : IDisposable
     private static readonly DateTime Now = new(2026, 11, 9, 0, 0, 0, DateTimeKind.Utc);
 
     private readonly SqliteTestDatabase _database = new();
-    private readonly EpisodeFileFormatMatches _matches = new();
+    private readonly EpisodeFileFormatMatches _matches = new(new FixedTimeProvider(Now));
 
     public void Dispose() => _database.Dispose();
 
@@ -87,46 +90,313 @@ public sealed class SeriesTargetsTests : IDisposable
         Assert.DoesNotContain(other.Id, loaded.Keys);
     }
 
-    [Fact]
-    public async Task An_edited_format_file_or_show_is_matched_again()
+    /// <summary>
+    /// Everything a match depends on, one change at a time. The show has one format per input (ids 1 to 11); each change
+    /// must give what a cache that never saw the file gives, and something else than before.
+    /// </summary>
+    public static TheoryData<string, int[]> Edits => new()
     {
-        var show = await SeedAsync("Show", 1, 1, "Show.S01E01.1080p.BluRay.x264-FLUX");
-        using (var db = _database.CreateContext())
+        { "format edited", [2, 3, 4, 5, 6, 7, 8, 9, 10] },
+        { "format added", [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 20] },
+        { "format deleted", [1, 2, 3, 4, 5, 6, 7, 8, 9] },
+        { "release group", [2, 3, 4, 5, 6, 7, 8, 9, 10] },
+        { "release group cleared", [1, 2, 3, 4, 5, 6, 7, 8, 9, 10] },
+        { "quality", [1, 4, 5, 6, 7, 8, 9, 10] },
+        { "size", [1, 2, 3, 5, 6, 7, 8, 9, 10] },
+        { "flags", [1, 2, 3, 4, 6, 7, 8, 9, 10] },
+        { "languages", [1, 2, 3, 4, 5, 7, 8, 9, 10] },
+        { "media info with its languages", [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11] },
+        { "year", [1, 2, 3, 4, 5, 6, 8, 9, 10] },
+        { "original language", [1, 2, 3, 4, 5, 6, 7, 9, 10] },
+        { "release name", [1, 2, 3, 4, 5, 6, 7, 8, 10] },
+        { "file renamed", [1, 2, 3, 4, 5, 6, 7, 8, 9] },
+        { "file replaced", [2, 3, 4, 6, 7, 8] },
+        { "file replaced under the same id", [2, 3, 4, 6, 7, 8] },
+    };
+
+    [Theory]
+    [MemberData(nameof(Edits))]
+    public async Task A_remembered_match_is_dropped_when_any_of_its_inputs_changes(string edit, int[] expected)
+    {
+        var show = await SeedAsync("Show", 1, 1, "Show.S01E01.EXTENDED.1080p.BluRay.x264-FLUX");
+        await SeedFormatsAsync();
+        var before = await FormatsAsync(show.Id);
+        Assert.Equal([1, 2, 3, 4, 5, 6, 7, 8, 9, 10], before);
+        Assert.Same(before, await FormatsAsync(show.Id)); // remembered between two passes
+
+        await EditAsync(db => ApplyAsync(db, edit));
+
+        var after = await FormatsAsync(show.Id);
+        Assert.Equal(await FormatsAsync(show.Id, new EpisodeFileFormatMatches(new FixedTimeProvider(Now))), after);
+        Assert.Equal(expected, after);
+        if (edit == "release group cleared")
         {
-            db.CustomFormats.Add(new CustomFormat { Id = 1, Name = "Tier", SpecificationsJson = Specification("ReleaseGroupSpecification", "\"value\": \"^(FLUX)$\"") });
-            db.CustomFormats.Add(new CustomFormat { Id = 2, Name = "Recent", SpecificationsJson = Specification("YearSpecification", "\"min\": 2015, \"max\": 2030") });
-            await db.SaveChangesAsync();
+            Assert.NotSame(before, after); // read again from the name, which says the same
         }
-
-        var first = await FormatsAsync(show.Id);
-        Assert.Equal([1], first);
-        Assert.Same(first, await FormatsAsync(show.Id)); // remembered between two passes
-
-        await EditAsync(db => db.CustomFormats.Where(f => f.Id == 1).ExecuteUpdateAsync(s => s.SetProperty(f => f.SpecificationsJson, Specification("ReleaseGroupSpecification", "\"value\": \"^(NTb)$\""))));
-        Assert.Empty(await FormatsAsync(show.Id));
-
-        await EditAsync(db => db.EpisodeFiles.ExecuteUpdateAsync(s => s.SetProperty(f => f.ReleaseGroup, "NTb")));
-        Assert.Equal([1], await FormatsAsync(show.Id));
-
-        await EditAsync(db => db.Series.ExecuteUpdateAsync(s => s.SetProperty(x => x.Year, 2020)));
-        Assert.Equal([1, 2], await FormatsAsync(show.Id));
-
-        // The Wanted page forgets the files it no longer lists: the next pass matches them again.
-        _matches.Retain(new HashSet<int>());
-        Assert.Equal([1, 2], await FormatsAsync(show.Id));
     }
 
-    private async Task<IReadOnlyList<int>> FormatsAsync(int seriesId)
+    [Fact]
+    public async Task Profile_scores_and_format_names_are_read_at_every_load()
     {
-        var show = (await LoadAsync([seriesId]))[seriesId];
+        var show = await SeedAsync("Show", 1, 1, "Show.S01E01.EXTENDED.1080p.BluRay.x264-FLUX");
+        await SeedFormatsAsync();
+        await EditAsync(async db =>
+        {
+            (await db.QualityProfiles.SingleAsync()).FormatScores = [new ProfileFormatScore { CustomFormatId = 1, Score = 10 }];
+            await db.SaveChangesAsync();
+        });
+        Assert.Equal((10, "f1"), await ScoreAsync());
+
+        await EditAsync(async db =>
+        {
+            (await db.QualityProfiles.Include(p => p.FormatScores).SingleAsync()).FormatScores.Single().Score = -5;
+            (await db.CustomFormats.SingleAsync(f => f.Id == 1)).Name = "renamed";
+            await db.SaveChangesAsync();
+        });
+        Assert.Equal((-5, "renamed"), await ScoreAsync());
+
+        async Task<(int, string)> ScoreAsync()
+        {
+            var loaded = (await LoadAsync([show.Id]))[show.Id];
+            var context = Assert.Single(loaded.ContextsFor(loaded.Episodes));
+            return (Bigarr.Decision.ProfileRanking.FormatScore(context.Profile, context.Episodes!.Slots.Single().File!.CustomFormatIds), context.CustomFormatNames[1]);
+        }
+    }
+
+    [Fact]
+    public async Task Files_forgotten_by_the_wanted_page_are_matched_again()
+    {
+        var show = await SeedAsync("Show", 1, 1, "Show.S01E01.EXTENDED.1080p.BluRay.x264-FLUX");
+        await SeedFormatsAsync();
+        var before = await FormatsAsync(show.Id);
+
+        _matches.Retain(new HashSet<int>());
+
+        var after = await FormatsAsync(show.Id);
+        Assert.NotSame(before, after);
+        Assert.Equal(before, after);
+    }
+
+    /// <summary>
+    /// The load is several statements. Whatever is written before any one of them, each slot is wholly the file before or
+    /// wholly the file after, with that file's own formats, and the next load is the file after.
+    /// </summary>
+    [Theory]
+    [InlineData("import")]
+    [InlineData("rename")]
+    [InlineData("delete")]
+    [InlineData("profile")]
+    [InlineData("format")]
+    public async Task A_change_during_the_load_never_mixes_two_states(string change)
+    {
+        var show = await SeedAsync("Show", 1, 3, "Show.S01E01.EXTENDED.1080p.BluRay.x264-FLUX");
+        await SeedFormatsAsync();
+        await EditAsync(async db =>
+        {
+            (await db.QualityProfiles.SingleAsync()).FormatScores = [new ProfileFormatScore { CustomFormatId = 1, Score = 1 }];
+            await db.SaveChangesAsync();
+        });
+
+        var seen = new HashSet<bool>();
+        for (var statement = 0; ; statement++)
+        {
+            var before = await StateAsync(show.Id);
+            var gate = new BeforeStatement(statement, () => EditAsync(db => ChangeAsync(db, change, statement)));
+            var during = Describe((await LoadAsync([show.Id], gate: gate))[show.Id]);
+            if (!gate.Fired)
+            {
+                Assert.True(statement > 10, "the load has more statements than that");
+                break;
+            }
+
+            var after = await StateAsync(show.Id);
+            Assert.NotEqual(before, after);
+            Assert.True(during == before || during == after, $"{change} before statement {statement}\nbefore: {before}\nduring: {during}\nafter:  {after}");
+            seen.Add(during == after);
+        }
+
+        Assert.Equal(2, seen.Count); // some loads saw the change, some did not
+    }
+
+    private async Task<string> StateAsync(int seriesId)
+    {
+        var remembered = Describe((await LoadAsync([seriesId]))[seriesId]);
+        Assert.Equal(Describe((await LoadAsync([seriesId], matches: new EpisodeFileFormatMatches(new FixedTimeProvider(Now))))[seriesId]), remembered);
+        return remembered;
+    }
+
+    private static string Describe(SeriesTargets show)
+    {
+        var context = Assert.Single(show.ContextsFor(show.Episodes.OrderBy(e => e.EpisodeNumber).ToList()));
+        return string.Join(" | ", context.Episodes!.Slots.Select(s => s.File is { } f
+            ? $"E{s.EpisodeNumber} file {((EpisodeTarget)s.Target).EpisodeFileId} q{f.QualityId} v{f.RevisionVersion} {f.ReleaseGroup} [{string.Join(',', f.CustomFormatIds)}] with {string.Join(',', s.FileEpisodeIds)}"
+            : $"E{s.EpisodeNumber} missing {((EpisodeTarget)s.Target).EpisodeFileId}")) + $" scores {string.Join(',', context.Profile.FormatScores.Select(f => f.Score))}";
+    }
+
+    private static async Task ChangeAsync(BigarrDbContext db, string change, int round)
+    {
+        var target = await db.EpisodeTargets.Include(t => t.EpisodeFile).OrderBy(t => t.Id).FirstAsync();
+        switch (change)
+        {
+            case "import":
+                if (target.EpisodeFile is { } old)
+                {
+                    db.EpisodeFiles.Remove(old);
+                }
+
+                target.EpisodeFile = NewFile(target.VersionId, round % 2 == 0 ? "Show.S01E01.1080p.BluRay.x264-NTb" : "Show.S01E01.EXTENDED.1080p.BluRay.x264-FLUX", 100 + round);
+                target.EpisodeFile.Revision = new Revision { Version = 2 + round };
+                break;
+            case "rename":
+                target.EpisodeFile!.RelativePath = round % 2 == 0 ? "plain.mkv" : "Show.renamed.1.mkv";
+                break;
+            case "delete" when target.EpisodeFile is null:
+                // Nothing left to delete: the file comes back first, so every statement sees a change.
+                target.EpisodeFile = NewFile(target.VersionId, "Show.S01E01.1080p.BluRay.x264-NTb", 100 + round);
+                break;
+            case "delete":
+                db.EpisodeFiles.Remove(target.EpisodeFile);
+                break;
+            case "profile":
+                (await db.QualityProfiles.Include(p => p.FormatScores).SingleAsync()).FormatScores.Single().Score = 10 + round;
+                break;
+            case "format":
+                (await db.CustomFormats.SingleAsync(f => f.Id == 1)).SpecificationsJson = Specification("ReleaseGroupSpecification", round % 2 == 0 ? "\"value\": \"^(NTb)$\"" : "\"value\": \"^(FLUX)$\"");
+                break;
+        }
+
+        await db.SaveChangesAsync();
+    }
+
+    /// <summary>One format per input, each matching the file <see cref="SeedAsync"/> gives the show; 11 waits for French.</summary>
+    private Task SeedFormatsAsync() => EditAsync(async db =>
+    {
+        string[] specifications =
+        [
+            Specification("ReleaseGroupSpecification", "\"value\": \"^(FLUX)$\""),
+            Specification("SourceSpecification", "\"value\": 9"),
+            Specification("ResolutionSpecification", "\"value\": 1080"),
+            Specification("SizeSpecification", "\"min\": 1, \"max\": 2"),
+            Specification("IndexerFlagSpecification", "\"value\": 1"),
+            Specification("LanguageSpecification", "\"value\": 1"),
+            Specification("YearSpecification", "\"min\": 2015, \"max\": 2030"),
+            Specification("LanguageSpecification", "\"value\": -2"),
+            Specification("ReleaseTitleSpecification", "\"value\": \"EXTENDED\""),
+            Specification("ReleaseTitleSpecification", "\"value\": \"renamed\""),
+            Specification("LanguageSpecification", "\"value\": 2"),
+        ];
+        db.CustomFormats.AddRange(specifications.Select((s, i) => new CustomFormat { Id = i + 1, Name = $"f{i + 1}", SpecificationsJson = s }));
+        db.QualityDefinitions.Add(new QualityDefinition { Id = 4, Name = "HDTV-720p", Source = QualitySource.Tv, Resolution = 720 });
+        await db.SaveChangesAsync();
+    });
+
+    private static async Task ApplyAsync(BigarrDbContext db, string edit)
+    {
+        var file = await db.EpisodeFiles.Include(f => f.Version).ThenInclude(v => v.Series).SingleAsync();
+        switch (edit)
+        {
+            case "format edited":
+                (await db.CustomFormats.SingleAsync(f => f.Id == 1)).SpecificationsJson = Specification("ReleaseGroupSpecification", "\"value\": \"^(NTb)$\"");
+                break;
+            case "format added":
+                db.CustomFormats.Add(new CustomFormat { Id = 20, Name = "f20", SpecificationsJson = Specification("ReleaseTitleSpecification", "\"value\": \"x264\"") });
+                break;
+            case "format deleted":
+                db.CustomFormats.Remove(await db.CustomFormats.SingleAsync(f => f.Id == 10));
+                break;
+            case "release group":
+                file.ReleaseGroup = "NTb";
+                break;
+            case "release group cleared":
+                file.ReleaseGroup = null;
+                break;
+            case "quality":
+                file.QualityId = 4;
+                break;
+            case "size":
+                file.Size = 5_000_000_000;
+                break;
+            case "flags":
+                file.IndexerFlags = IndexerFlags.Internal;
+                break;
+            case "languages":
+                // No longer English; the original language is Japanese, so format 8 still matches.
+                file.Languages = ["Japanese"];
+                break;
+            case "media info with its languages":
+                file.MediaInfo = new MediaInfo();
+                file.Languages = ["English", "Japanese", "French"];
+                break;
+            case "year":
+                file.Version.Series.Year = 1999;
+                break;
+            case "original language":
+                file.Version.Series.OriginalLanguage = "de";
+                break;
+            case "release name":
+                file.OriginalReleaseTitle = "Show.S01E01.1080p.BluRay.x264-FLUX";
+                break;
+            case "file renamed":
+                file.RelativePath = "Season 01/Show - S01E01.mkv";
+                break;
+            default:
+                var id = file.Id;
+                var target = await db.EpisodeTargets.SingleAsync();
+                db.EpisodeFiles.Remove(file);
+                await db.SaveChangesAsync();
+                var replacement = NewFile(target.VersionId, "Show.S01E01.1080p.BluRay.x264-NTb", 1);
+                replacement.Id = edit == "file replaced" ? id + 1 : id;
+                db.EpisodeFiles.Add(replacement);
+                target.EpisodeFile = replacement;
+                break;
+        }
+
+        await db.SaveChangesAsync();
+    }
+
+    private static EpisodeFile NewFile(int versionId, string release, int number) => new()
+    {
+        VersionId = versionId,
+        RelativePath = $"{release}.{number}.mkv",
+        SeasonNumber = 1,
+        Size = 1_500_000_000,
+        QualityId = TestData.BlurayQualityId,
+        OriginalReleaseTitle = release,
+        ReleaseGroup = release.Split('-')[^1],
+        Languages = ["English", "Japanese"],
+    };
+
+    /// <summary>Runs an action just before the nth statement of a load.</summary>
+    private sealed class BeforeStatement(int statement, Func<Task> action) : DbCommandInterceptor
+    {
+        private int _next;
+
+        public bool Fired { get; private set; }
+
+        public override async ValueTask<InterceptionResult<DbDataReader>> ReaderExecutingAsync(
+            DbCommand command, CommandEventData eventData, InterceptionResult<DbDataReader> result, CancellationToken cancellationToken = default)
+        {
+            if (_next++ == statement)
+            {
+                Fired = true;
+                await action();
+            }
+
+            return result;
+        }
+    }
+
+    private async Task<IReadOnlyList<int>> FormatsAsync(int seriesId, EpisodeFileFormatMatches? matches = null)
+    {
+        var show = (await LoadAsync([seriesId], matches: matches))[seriesId];
         return show.Slot(show.Versions.Single().Id, show.Episodes.Single().Id)!.File!.CustomFormatIds;
     }
 
-    private async Task<Dictionary<int, SeriesTargets>> LoadAsync(int[] seriesIds, bool shadow = false)
+    private async Task<Dictionary<int, SeriesTargets>> LoadAsync(int[] seriesIds, bool shadow = false, EpisodeFileFormatMatches? matches = null, IInterceptor? gate = null)
     {
-        using var db = _database.CreateContext();
+        using var db = _database.CreateContext(gate is null ? [] : [gate]);
         var factory = new SeriesTargetsFactory(
-            db, new CustomFormatScorer(db, NullLogger<CustomFormatScorer>.Instance), _matches, Options.Create(new ShadowOptions { Enabled = shadow }), new FixedTimeProvider(Now));
+            db, new CustomFormatScorer(db, NullLogger<CustomFormatScorer>.Instance), matches ?? _matches, Options.Create(new ShadowOptions { Enabled = shadow }), new FixedTimeProvider(Now));
         return await factory.LoadAsync(seriesIds, Now, CancellationToken.None);
     }
 
@@ -148,7 +418,7 @@ public sealed class SeriesTargetsTests : IDisposable
             db.QualityDefinitions.Add(new QualityDefinition { Id = TestData.BlurayQualityId, Name = "Bluray-1080p", Source = QualitySource.Bluray, Resolution = 1080 });
         }
 
-        var show = new Show { TvdbId = tvdbId, Title = title, SortTitle = title, DefaultRootFolder = root };
+        var show = new Show { TvdbId = tvdbId, Title = title, SortTitle = title, Year = 2020, OriginalLanguage = "ja", DefaultRootFolder = root };
         var season = new Season { Series = show, SeasonNumber = 1 };
         var version = new SeriesVersion { Series = show, Name = "1080p", IsDefault = true, QualityProfile = profile, RootFolder = root, FolderName = title };
         for (var number = 1; number <= episodes; number++)
@@ -160,13 +430,14 @@ public sealed class SeriesTargetsTests : IDisposable
                 EpisodeFile = release is null ? null : new EpisodeFile
                 {
                     Version = version,
-                    RelativePath = $"{release}.{number}.mkv",
+                    RelativePath = $"Show.renamed.{number}.mkv",
                     SeasonNumber = 1,
                     Size = 1_500_000_000,
                     QualityId = TestData.BlurayQualityId,
                     OriginalReleaseTitle = release,
                     ReleaseGroup = release.Split('-')[^1],
-                    Languages = ["English"],
+                    Languages = ["English", "Japanese"],
+                    IndexerFlags = IndexerFlags.Freeleech,
                 },
             });
         }

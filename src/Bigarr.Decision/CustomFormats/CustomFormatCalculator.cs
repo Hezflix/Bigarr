@@ -1,3 +1,5 @@
+using Bigarr.Decision.CustomFormats.Specifications;
+
 namespace Bigarr.Decision.CustomFormats;
 
 /// <summary>
@@ -16,6 +18,12 @@ public sealed class CustomFormatCalculator
             .Select(d => (d, d.Specifications.Select(s => CustomFormatSpecificationFactory.Create(s, d.Name)).ToList()))
             .ToList();
     }
+
+    /// <summary>
+    /// How many regexes ran out of time so far. A match during which it grew says what a busy machine had time for, not
+    /// what the file is: it is not worth remembering.
+    /// </summary>
+    public int Timeouts => _formats.Sum(f => f.Specifications.OfType<RegexSpecificationBase>().Sum(s => s.Timeouts));
 
     public static CustomFormatCalculator Empty { get; } = new([]);
 

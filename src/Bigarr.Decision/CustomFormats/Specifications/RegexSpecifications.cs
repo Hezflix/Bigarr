@@ -25,6 +25,11 @@ public abstract class RegexSpecificationBase : CustomFormatSpecificationBase
 
     protected Regex Regex { get; }
 
+    /// <summary>How many texts were given up on after <see cref="MatchTimeout"/>, and so counted as not matching.</summary>
+    public int Timeouts => _timeouts;
+
+    private int _timeouts;
+
     protected bool Matches(string? text)
     {
         if (string.IsNullOrEmpty(text))
@@ -38,6 +43,7 @@ public abstract class RegexSpecificationBase : CustomFormatSpecificationBase
         }
         catch (RegexMatchTimeoutException)
         {
+            Interlocked.Increment(ref _timeouts);
             return false;
         }
     }
