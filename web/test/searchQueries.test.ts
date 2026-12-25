@@ -47,7 +47,7 @@ describe('show queries toggle', () => {
 
   test('works without a browser storage at all', () => {
     expect(() => writeShowQueries(true)).not.toThrow()
-    expect(typeof readShowQueries()).toBe('boolean')
+    expect(readShowQueries()).toBe(false)
   })
 })
 

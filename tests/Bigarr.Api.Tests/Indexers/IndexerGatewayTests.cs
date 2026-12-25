@@ -1,5 +1,5 @@
-using System.Diagnostics;
 using Bigarr.Api.Infrastructure.Indexers;
+using Bigarr.Api.Tests.Hosting;
 using Bigarr.Domain.Indexers;
 using Microsoft.Extensions.Logging.Abstractions;
 
@@ -158,29 +158,29 @@ public sealed class IndexerGatewayTests
     [Fact]
     public async Task Requests_to_one_indexer_are_spaced_by_its_rate_limit()
     {
+        var time = new VirtualTime(Start);
         var client = new ScriptedClient(new Queue<Func<IReadOnlyList<ReleaseInfo>>>([Ok(), Ok(), Ok()]));
-        var gateway = new IndexerGateway([client], TimeProvider.System, NullLogger<IndexerGateway>.Instance);
+        var gateway = new IndexerGateway([client], time, NullLogger<IndexerGateway>.Instance);
         var indexer = Indexer(rateLimitSeconds: 1);
 
-        var stopwatch = Stopwatch.StartNew();
         await gateway.SearchAsync(indexer, Criteria, CancellationToken.None);
         await gateway.SearchAsync(indexer, Criteria, CancellationToken.None);
         await gateway.SearchAsync(indexer, Criteria, CancellationToken.None);
 
-        Assert.True(stopwatch.Elapsed >= TimeSpan.FromMilliseconds(1900), $"three calls took {stopwatch.ElapsedMilliseconds} ms");
+        Assert.Equal(TimeSpan.FromSeconds(2), time.GetUtcNow() - Start);
     }
 
     [Fact]
     public async Task Every_request_of_a_series_search_waits_for_its_own_slot()
     {
+        var time = new VirtualTime(Start);
         var client = new ScriptedClient(new Queue<Func<IReadOnlyList<ReleaseInfo>>>([Ok()]));
-        var gateway = new IndexerGateway([client], TimeProvider.System, NullLogger<IndexerGateway>.Instance);
+        var gateway = new IndexerGateway([client], time, NullLogger<IndexerGateway>.Instance);
         var indexer = Indexer(rateLimitSeconds: 1);
 
-        var stopwatch = Stopwatch.StartNew();
         await gateway.SearchSeriesAsync(indexer, new SeriesSearchCriteria("Show", 1, null, null, Bigarr.Domain.Tv.SeriesType.Standard, []) { SeasonNumber = 1 }, CancellationToken.None);
 
-        Assert.True(stopwatch.Elapsed >= TimeSpan.FromMilliseconds(1900), $"three paced requests took {stopwatch.ElapsedMilliseconds} ms");
+        Assert.Equal(TimeSpan.FromSeconds(2), time.GetUtcNow() - Start);
         Assert.Equal(1, client.Calls);
     }
 }
