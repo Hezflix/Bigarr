@@ -25,6 +25,9 @@ public sealed class SeriesFilmService(
     /// <summary>Title searches per pass, so a show with fifty long specials cannot flood TMDB.</summary>
     public const int MaxTitleSearches = 10;
 
+    /// <summary>Specials looked up on TMDB at once: the add waits for them, and TMDB limits the rate.</summary>
+    public const int ParallelLookups = 4;
+
     private DateTime Now => time.GetUtcNow().UtcDateTime;
 
     /// <summary>
@@ -41,30 +44,24 @@ public sealed class SeriesFilmService(
 
         var specials = await db.Episodes.Include(e => e.MovieLink).Where(e => e.SeriesId == seriesId && e.SeasonNumber == 0).ToListAsync(ct);
         var fresh = specials.Where(e => e.MovieCheckedAt is null).ToList();
-        var searches = 0;
-        foreach (var special in specials.Where(SeriesFilmDetection.WorthTitleSearch))
+        var searched = specials.Where(SeriesFilmDetection.WorthTitleSearch).Take(MaxTitleSearches).ToList();
+        var found = await LookUpAsync(searched, (special, token) => FindByTitleAsync(special, series.Title, token), ct);
+        foreach (var (special, (film, error)) in searched.Zip(found))
         {
-            if (searches++ >= MaxTitleSearches)
+            if (error is not null)
             {
-                break;
-            }
-
-            try
-            {
-                if (await FindByTitleAsync(special, series.Title, ct) is { } film)
-                {
-                    special.MovieMatch = SpecialMovieMatch.TitleAndRuntime;
-                    special.MovieTmdbId = film.TmdbId;
-                    special.MovieImdbId = film.ImdbId;
-                    special.MovieTitle = film.Title;
-                    special.MovieYear = film.Year;
-                }
-            }
-            catch (Exception ex) when (ex is HttpRequestException || (ex is TaskCanceledException && !ct.IsCancellationRequested))
-            {
-                logger.LogWarning(ex, "{Series}: TMDB search for special S00E{Episode:00} failed; retried next refresh", series.Title, special.EpisodeNumber);
+                logger.LogWarning(error, "{Series}: TMDB search for special S00E{Episode:00} failed; retried next refresh", series.Title, special.EpisodeNumber);
                 fresh.Remove(special);
                 continue;
+            }
+
+            if (film is not null)
+            {
+                special.MovieMatch = SpecialMovieMatch.TitleAndRuntime;
+                special.MovieTmdbId = film.TmdbId;
+                special.MovieImdbId = film.ImdbId;
+                special.MovieTitle = film.Title;
+                special.MovieYear = film.Year;
             }
 
             special.MovieCheckedAt = Now;
@@ -109,21 +106,41 @@ public sealed class SeriesFilmService(
     private async Task NameFilmsAsync(string seriesTitle, List<Episode> specials, CancellationToken ct)
     {
         var unnamed = specials.Where(e => SeriesFilmDetection.IsCandidate(e) && e.MovieTmdbId is not null && e.MovieTitle is null).Take(MaxTitleSearches).ToList();
-        foreach (var special in unnamed)
+        var found = await LookUpAsync(unnamed, (special, token) => movies.GetMovieAsync(special.MovieTmdbId!.Value, token), ct);
+        foreach (var (special, (film, error)) in unnamed.Zip(found))
+        {
+            if (error is not null)
+            {
+                logger.LogDebug(error, "{Series}: TMDB film {TmdbId} not read; named next refresh", seriesTitle, special.MovieTmdbId);
+            }
+            else if (film is not null)
+            {
+                special.MovieTitle = film.Title;
+                special.MovieYear = film.Year;
+            }
+        }
+    }
+
+    /// <summary>
+    /// Each special's film, or why TMDB could not be asked, in the order of <paramref name="specials"/>. The lookups run
+    /// side by side, so <paramref name="lookup"/> must neither change the special nor touch the database.
+    /// </summary>
+    private static async Task<(MovieMetadata? Film, Exception? Error)[]> LookUpAsync(
+        List<Episode> specials, Func<Episode, CancellationToken, Task<MovieMetadata?>> lookup, CancellationToken ct)
+    {
+        var results = new (MovieMetadata? Film, Exception? Error)[specials.Count];
+        await Parallel.ForEachAsync(Enumerable.Range(0, specials.Count), new ParallelOptions { MaxDegreeOfParallelism = ParallelLookups, CancellationToken = ct }, async (i, token) =>
         {
             try
             {
-                if (await movies.GetMovieAsync(special.MovieTmdbId!.Value, ct) is { } film)
-                {
-                    special.MovieTitle = film.Title;
-                    special.MovieYear = film.Year;
-                }
+                results[i] = (await lookup(specials[i], token), null);
             }
             catch (Exception ex) when (ex is HttpRequestException || (ex is TaskCanceledException && !ct.IsCancellationRequested))
             {
-                logger.LogDebug(ex, "{Series}: TMDB film {TmdbId} not read; named next refresh", seriesTitle, special.MovieTmdbId);
+                results[i] = (null, ex);
             }
-        }
+        });
+        return results;
     }
 
     private async Task<MovieMetadata?> FindByTitleAsync(Episode special, string seriesTitle, CancellationToken ct)
