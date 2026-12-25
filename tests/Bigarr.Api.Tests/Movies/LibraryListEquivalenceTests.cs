@@ -1,3 +1,4 @@
+using System.Text;
 using System.Text.Json;
 using Bigarr.Api.Features.Movies;
 using Bigarr.Api.Features.Search;
@@ -12,8 +13,10 @@ using Bigarr.Domain.Acquisition;
 using Bigarr.Domain.Library;
 using Bigarr.Domain.Movies;
 using Bigarr.Domain.Quality;
+using Microsoft.AspNetCore.Http.Json;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Options;
 
 namespace Bigarr.Api.Tests.Movies;
 
@@ -143,11 +146,12 @@ public sealed class LibraryListEquivalenceTests
         var services = scope.ServiceProvider;
         var reference = new ReferenceQuery(services.GetRequiredService<BigarrDbContext>(), services.GetRequiredService<CustomFormatScorer>(), services.GetRequiredService<TimeProvider>());
         var expected = await reference.ListAsync(CancellationToken.None);
-        var actual = await services.GetRequiredService<MovieSummaryQuery>().ListAsync(CancellationToken.None);
+        var answer = await services.GetRequiredService<MovieListMemory>().GetAsync(services.GetRequiredService<MovieSummaryQuery>().ListAsync, CancellationToken.None);
 
-        // The records hold lists, compared by reference: compare what the endpoint would send.
-        Assert.Equal(JsonSerializer.Serialize(expected), JsonSerializer.Serialize(actual));
-        return actual;
+        // Byte for byte what the endpoint would send.
+        var json = services.GetRequiredService<IOptions<JsonOptions>>().Value.SerializerOptions;
+        Assert.Equal(JsonSerializer.Serialize(expected, json), Encoding.UTF8.GetString(answer.Json.Span));
+        return JsonSerializer.Deserialize<List<MovieSummary>>(answer.Json.Span, json)!;
     }
 
     /// <summary>Files the library list judges by their formats: managed, in the scored profile, at the cutoff quality.</summary>

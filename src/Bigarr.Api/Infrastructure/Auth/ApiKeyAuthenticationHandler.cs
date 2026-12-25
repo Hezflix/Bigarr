@@ -51,9 +51,13 @@ public sealed class ApiKeyAuthenticationHandler(
         var now = TimeProvider.GetUtcNow().UtcDateTime;
         if (key.LastUsedAt is null || now - key.LastUsedAt.Value > LastUsedThrottle)
         {
-            await db.ApiKeys
-                .Where(k => k.Id == key.Id)
-                .ExecuteUpdateAsync(s => s.SetProperty(k => k.LastUsedAt, now), Context.RequestAborted);
+            // Apart: an app that polls writes this every minute, and nothing kept in memory reads the keys.
+            await Context.RequestServices.GetRequiredService<DataVersion>().WriteApartAsync(
+                db,
+                () => db.ApiKeys
+                    .Where(k => k.Id == key.Id)
+                    .ExecuteUpdateAsync(s => s.SetProperty(k => k.LastUsedAt, now), Context.RequestAborted),
+                Context.RequestAborted);
         }
 
         var principal = BigarrPrincipal.ForUser(key.User, Scheme.Name, key);

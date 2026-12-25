@@ -77,7 +77,10 @@ public sealed class MovieSummaryQuery(BigarrDbContext db, CustomFormatScorer sco
             .ToListAsync(ct);
         var playsByMovie = plays.ToLookup(p => p.MovieId);
 
-        var summaries = rows.Select(row =>
+        // After a restart no file is remembered, and matching them all one after the other takes seconds: half the cores
+        // share it. Each film is worked out from what was read above, without the database.
+        var threads = matches.Count == 0 ? Math.Clamp(Environment.ProcessorCount / 2, 1, 4) : 1;
+        var summaries = rows.AsParallel().AsOrdered().WithDegreeOfParallelism(threads).WithCancellation(ct).Select(row =>
         {
             // The availability rules only read the status and the release dates.
             var movie = new Movie
