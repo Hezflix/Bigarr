@@ -1,8 +1,10 @@
+using System.Buffers;
 using System.Globalization;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using System.Text.RegularExpressions;
+using System.Text.Unicode;
 using Microsoft.Extensions.Options;
 
 namespace Bigarr.Api.Infrastructure.Logging;
@@ -30,7 +32,7 @@ public sealed record AppLogFile(string Name, long Size, DateOnly Date);
 /// <see cref="RetentionDays"/> days, and at most <see cref="MaxBytesPerDay"/> a day: when the day's file reaches half
 /// of it, it becomes <c>bigarr-yyyy-MM-dd.1.log</c> (replacing the previous one) and a fresh file starts, so a noisy day
 /// keeps its latest lines and never fills the disk. Writes go straight to the file (flushed each time) so a crash loses nothing and a
-/// read right after a run sees it; reads scan the files newest first. A failing disk never takes the app down: the entry
+/// read right after a run sees it; reads scan the files backwards, newest first, no further than they need. A failing disk never takes the app down: the entry
 /// is dropped and the console still has it.
 /// </summary>
 public sealed partial class AppLogStore(IOptions<BigarrOptions> options, TimeProvider time) : IDisposable
@@ -45,6 +47,9 @@ public sealed partial class AppLogStore(IOptions<BigarrOptions> options, TimePro
 
     /// <summary>The most a query returns, whatever it asks.</summary>
     public const int MaxLimit = 1000;
+
+    /// <summary>How much of a file a query reads at a time, from its end.</summary>
+    public const int BlockSize = 64 * 1024;
 
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web)
     {
@@ -152,8 +157,9 @@ public sealed partial class AppLogStore(IOptions<BigarrOptions> options, TimePro
     }
 
     /// <summary>The entries matching the query, newest first, and whether older ones match too.</summary>
-    public (List<AppLogEntry> Entries, bool More) Query(AppLogQuery query)
+    public (List<AppLogEntry> Entries, bool More) Query(AppLogQuery query, CancellationToken cancellationToken = default)
     {
+        var filter = new LineFilter(query);
         var limit = Math.Clamp(query.Limit, 1, MaxLimit);
         var found = new List<AppLogEntry>(Math.Min(limit, 256));
         foreach (var file in Files())
@@ -163,7 +169,7 @@ public sealed partial class AppLogStore(IOptions<BigarrOptions> options, TimePro
                 continue;
             }
 
-            foreach (var entry in ReadNewestFirst(Path.Combine(Directory, file.Name)))
+            foreach (var entry in ReadNewestFirst(Path.Combine(Directory, file.Name), filter, cancellationToken))
             {
                 if (!Matches(entry, query))
                 {
@@ -192,30 +198,145 @@ public sealed partial class AppLogStore(IOptions<BigarrOptions> options, TimePro
             || entry.Category.Contains(query.Search, StringComparison.OrdinalIgnoreCase)
             || (entry.Exception?.Contains(query.Search, StringComparison.OrdinalIgnoreCase) ?? false));
 
-    private static IEnumerable<AppLogEntry> ReadNewestFirst(string path)
+    /// <summary>
+    /// The file's entries from its end, a block at a time, without the lines <paramref name="filter"/> rules out. What is
+    /// appended after the start is not read, and a file rolled over or pruned meanwhile is still read to its start.
+    /// </summary>
+    public static IEnumerable<AppLogEntry> ReadNewestFirst(string path, LineFilter filter, CancellationToken cancellationToken)
     {
-        List<string> lines;
+        FileStream stream;
         try
         {
-            using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
-            using var reader = new StreamReader(stream, Encoding.UTF8);
-            lines = [];
-            while (reader.ReadLine() is { } line)
-            {
-                lines.Add(line);
-            }
+            stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, bufferSize: 0);
         }
         catch (FileNotFoundException)
         {
             yield break; // pruned meanwhile
         }
 
-        for (var i = lines.Count - 1; i >= 0; i--)
+        using (stream)
         {
-            if (Parse(lines[i]) is { } entry)
+            // The bytes not returned yet sit at the end of the buffer, from start: a block is read in front of them.
+            var buffer = ArrayPool<byte>.Shared.Rent(BlockSize + 4096);
+            try
             {
-                yield return entry;
+                var position = stream.Length;
+                var start = buffer.Length;
+                while (position > 0)
+                {
+                    cancellationToken.ThrowIfCancellationRequested();
+                    var size = (int)Math.Min(BlockSize, position);
+                    if (start < size)
+                    {
+                        MakeRoom(ref buffer, ref start, size);
+                    }
+
+                    position -= size;
+                    stream.Position = position;
+                    if (stream.ReadAtLeast(buffer.AsSpan(start - size, size), size, throwOnEndOfStream: false) < size)
+                    {
+                        yield break; // truncated meanwhile
+                    }
+
+                    // The line already begun has no line break of its own: only the new block is searched.
+                    var searched = start;
+                    start -= size;
+                    var end = buffer.Length;
+                    while (buffer.AsSpan(start, searched - start).LastIndexOfAny((byte)'\n', (byte)'\r') is >= 0 and var index)
+                    {
+                        searched = start + index;
+                        if (Parse(buffer.AsSpan(searched + 1, end - searched - 1), filter) is { } entry)
+                        {
+                            yield return entry;
+                        }
+
+                        end = searched;
+                    }
+
+                    if (position == 0 && Parse(buffer.AsSpan(start, end - start), filter) is { } first)
+                    {
+                        yield return first;
+                    }
+
+                    // What is left is the end of a line that begins in an earlier block.
+                    buffer.AsSpan(start, end - start).CopyTo(buffer.AsSpan(buffer.Length - (end - start)));
+                    start = buffer.Length - (end - start);
+                }
             }
+            finally
+            {
+                ArrayPool<byte>.Shared.Return(buffer);
+            }
+        }
+    }
+
+    /// <summary>A line longer than the buffer: a buffer at least twice as large, the bytes from start still at its end.</summary>
+    private static void MakeRoom(ref byte[] buffer, ref int start, int size)
+    {
+        var kept = buffer.AsSpan(start);
+        var larger = ArrayPool<byte>.Shared.Rent(Math.Max(buffer.Length * 2, kept.Length + size));
+        kept.CopyTo(larger.AsSpan(larger.Length - kept.Length));
+        start = larger.Length - kept.Length;
+        ArrayPool<byte>.Shared.Return(buffer);
+        buffer = larger;
+    }
+
+    /// <summary>
+    /// Rules lines out on their bytes, before the cost of parsing them. It compares with what <see cref="Write"/> writes
+    /// for the wanted values, so it never drops a line that matches; it may keep one that does not (<see cref="Matches"/> decides).
+    /// </summary>
+    public sealed class LineFilter(AppLogQuery query)
+    {
+        // A line without a level reads as Trace, the lowest: nothing to rule out then.
+        private readonly byte[][] _levels = query.MinLevel == AppLogLevel.Trace
+            ? []
+            : [.. Enum.GetValues<AppLogLevel>().Where(level => level >= query.MinLevel).Select(level => Property("level", level))];
+
+        private readonly byte[]? _task = query.Task is null ? null : Property("task", query.Task);
+        private readonly byte[]? _runId = query.RunId is null ? null : Property("runId", query.RunId);
+
+        public bool MayMatch(ReadOnlySpan<byte> line) =>
+            (_task is null || line.IndexOf(_task) >= 0)
+            && (_runId is null || line.IndexOf(_runId) >= 0)
+            && HasLevel(line);
+
+        private bool HasLevel(ReadOnlySpan<byte> line)
+        {
+            foreach (var level in _levels)
+            {
+                if (line.IndexOf(level) >= 0)
+                {
+                    return true;
+                }
+            }
+
+            return _levels.Length == 0;
+        }
+
+        /// <summary>The property as it is in a line, its value escaped the same way.</summary>
+        private static byte[] Property<T>(string name, T value) =>
+            [.. Encoding.UTF8.GetBytes($"\"{name}\":"), .. JsonSerializer.SerializeToUtf8Bytes(value, Json)];
+    }
+
+    private static AppLogEntry? Parse(ReadOnlySpan<byte> line, LineFilter filter)
+    {
+        if (line.IsEmpty || !filter.MayMatch(line))
+        {
+            return null;
+        }
+
+        if (!Utf8.IsValid(line))
+        {
+            return Parse(Encoding.UTF8.GetString(line)); // damaged text shows with replacement characters
+        }
+
+        try
+        {
+            return JsonSerializer.Deserialize<AppLogEntry>(line, Json);
+        }
+        catch (JsonException)
+        {
+            return null; // a line cut by a crash
         }
     }
 

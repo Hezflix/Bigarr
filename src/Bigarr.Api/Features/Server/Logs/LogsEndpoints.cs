@@ -23,7 +23,7 @@ public static class LogsEndpoints
         var group = app.MapGroup("/api/v1/system/logs").WithTags("System").RequireAuthorization(AuthPolicies.Api);
 
         // level: trace, debug, information (the default), warning, error or critical; the minimum shown.
-        group.MapGet("/", Results<Ok<LogPageResponse>, ProblemHttpResult> (AppLogStore store, string? level, string? search, string? task, DateTime? before, int? limit) =>
+        group.MapGet("/", Results<Ok<LogPageResponse>, ProblemHttpResult> (AppLogStore store, string? level, string? search, string? task, DateTime? before, int? limit, CancellationToken cancellationToken) =>
         {
             var minLevel = AppLogLevel.Information;
             if (level is not null && (!Enum.TryParse(level, ignoreCase: true, out minLevel) || !Enum.IsDefined(minLevel)))
@@ -31,7 +31,7 @@ public static class LogsEndpoints
                 return Failure.Invalid("Unknown log level", $"'{level}' is not one of trace, debug, information, warning, error, critical.").ToProblem();
             }
 
-            var (entries, more) = store.Query(new AppLogQuery(minLevel, search, task, null, before?.ToUniversalTime(), limit ?? 200));
+            var (entries, more) = store.Query(new AppLogQuery(minLevel, search, task, null, before?.ToUniversalTime(), limit ?? 200), cancellationToken);
             return TypedResults.Ok(new LogPageResponse(entries, more));
         });
 
@@ -44,14 +44,14 @@ public static class LogsEndpoints
                 : TypedResults.NotFound());
 
         // A task's last runs, each with everything logged while it ran (Debug included: a run is short and asked for).
-        app.MapGet("/api/v1/system/tasks/{name}/logs", Results<Ok<List<TaskRunLogResponse>>, ProblemHttpResult> (string name, AppLogStore store, TaskRunner runner) =>
+        app.MapGet("/api/v1/system/tasks/{name}/logs", Results<Ok<List<TaskRunLogResponse>>, ProblemHttpResult> (string name, AppLogStore store, TaskRunner runner, CancellationToken cancellationToken) =>
             {
                 if (!runner.Exists(name))
                 {
                     return Failure.NotFound($"Task '{name}'").ToProblem();
                 }
 
-                var (entries, _) = store.Query(new AppLogQuery(AppLogLevel.Trace, Task: name, Limit: AppLogStore.MaxLimit));
+                var (entries, _) = store.Query(new AppLogQuery(AppLogLevel.Trace, Task: name, Limit: AppLogStore.MaxLimit), cancellationToken);
                 var runs = entries
                     .Where(e => e.RunId is not null)
                     .GroupBy(e => e.RunId!, StringComparer.Ordinal)
