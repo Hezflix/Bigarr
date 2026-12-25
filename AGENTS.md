@@ -11,9 +11,5 @@ dotnet test -c Release --no-build
 ```
 
 Several agents often share one small machine. Prefix each heavy command above with `scripts/heavy.sh`: it runs them one at
-a time across every worktree. Waiting for a turn counts towards a command's time limit, so run it in the background. Never
-use it for a server; to try the app by hand, start the build you already have:
-
-```bash
-scripts/heavy.sh dotnet build -c Release && dotnet run --project src/Bigarr.Api -c Release --no-build
-```
+a time across every worktree. Waiting for a turn counts towards a command's time limit, so run it in the background.
+Do not use it to start the app: the queue would wait until the app stops.
