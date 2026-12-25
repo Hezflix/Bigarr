@@ -21,7 +21,7 @@ public sealed class SeriesQueries(BigarrDbContext db, TimeProvider time)
     public async Task<List<SeriesSummary>> ListAsync(CancellationToken ct)
     {
         var series = await db.Series.AsNoTracking()
-            .OrderBy(s => s.SortTitle)
+            .OrderBy(s => s.SortTitle).ThenBy(s => s.Id) // the same list in the same order: its tag depends on it
             .Select(s => new
             {
                 s.Id,
@@ -90,6 +90,7 @@ public sealed class SeriesQueries(BigarrDbContext db, TimeProvider time)
                 .Select(f => f.QualityId)
                 .Distinct()
                 .OrderByDescending(id => profile is null ? -1 : ProfileRanking.RankOf(profile, id))
+                .ThenBy(id => id)
                 .Select(id => qualityNames.GetValueOrDefault(id, $"#{id}"))
                 .ToList();
             var status = downloading.Contains(v.Id) ? VersionStatus.Downloading
