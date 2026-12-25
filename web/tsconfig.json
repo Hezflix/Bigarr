@@ -7,6 +7,9 @@
     "jsx": "react-jsx",
     "strict": true,
     "noEmit": true,
+    // A second check only looks at what changed. The cache lives in node_modules, so it is never committed.
+    "incremental": true,
+    "tsBuildInfoFile": "./node_modules/.cache/tsconfig.tsbuildinfo",
     "skipLibCheck": true,
     "isolatedModules": true,
     "resolveJsonModule": true,
