@@ -1,5 +1,5 @@
 import type { TFunction } from 'i18next'
-import { useEffect, useMemo, useState, type FormEvent } from 'react'
+import { memo, useCallback, useEffect, useMemo, useState, type FormEvent } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link, useNavigate, useParams } from '@tanstack/react-router'
 import { cn } from 'cn'
@@ -92,7 +92,7 @@ export function SeriesDetailPage() {
   const [deleteFiles, setDeleteFiles] = useState(false)
   const [orderOpen, setOrderOpen] = useState(false)
 
-  const invalidate = () => {
+  const invalidate = useCallback(() => {
     void queryClient.invalidateQueries({ queryKey: ['seriesDetail', id] })
     void queryClient.invalidateQueries({ queryKey: ['seriesEpisodes', id] })
     void queryClient.invalidateQueries({ queryKey: ['seriesFiles', id] })
@@ -100,7 +100,7 @@ export function SeriesDetailPage() {
     void queryClient.invalidateQueries({ queryKey: ['seriesOrders', id] })
     void queryClient.invalidateQueries({ queryKey: ['episodes', id] })
     void queryClient.invalidateQueries({ queryKey: ['seriesFilms', id] })
-  }
+  }, [id, queryClient])
 
   // The rescan runs in the background; poll while it is queued or running, refresh what it changed once it ends.
   const rescanStatus = useQuery({
@@ -158,6 +158,8 @@ export function SeriesDetailPage() {
       void queryClient.invalidateQueries({ queryKey: ['episodeFile', id] })
     })
   const shownVersion = loaded ? (loaded.versions.find((v) => v.id === chosenVersion) ?? loaded.versions.find((v) => v.isDefault) ?? loaded.versions[0]) : undefined
+  // The same array until the files or the version change: the seasons skip a render on it.
+  const versionFiles = useMemo(() => files.data?.files.filter((f) => f.versionId === shownVersion?.id), [files.data, shownVersion?.id])
   usePaletteActions(
     loaded ? t('palette.page.series', { title: loaded.title }) : '',
     loaded
@@ -242,7 +244,7 @@ export function SeriesDetailPage() {
   }
 
   const s = detail.data
-  const version = s.versions.find((v) => v.id === chosenVersion) ?? s.versions.find((v) => v.isDefault) ?? s.versions[0]
+  const version = shownVersion
 
   return (
     <>
@@ -348,7 +350,7 @@ export function SeriesDetailPage() {
           series={s}
           version={version}
           episodes={episodes.data}
-          files={files.data?.files.filter((f) => f.versionId === version.id)}
+          files={versionFiles}
           loading={episodes.isPending}
           onChanged={invalidate}
           onSearch={setSearchScope}
@@ -789,7 +791,17 @@ function SeasonList({
   // One sort and one set of columns for every season of every show, kept like the library's view options.
   const me = useQuery({ queryKey: ['me'], queryFn: auth.me })
   const [prefs, updatePrefs] = useSeasonTablePrefs(me.data?.id)
-  const onSort = (key: EpisodeSortKey) => updatePrefs((current) => ({ sort: nextEpisodeSort(current.sort, key) }))
+  // Stable, like every prop of a SeasonBlock: a season renders again only for what it shows.
+  const onSort = useCallback((key: EpisodeSortKey) => updatePrefs((current) => ({ sort: nextEpisodeSort(current.sort, key) })), [updatePrefs])
+  const onToggleOpen = useCallback(
+    (season: number) =>
+      setOpen((current) => {
+        const next = new Set(current ?? (latest === undefined ? [] : [latest]))
+        if (!next.delete(season)) next.add(season)
+        return next
+      }),
+    [latest],
+  )
 
   return (
     <div className="flex flex-col gap-3" data-testid="series-seasons">
@@ -815,14 +827,7 @@ function SeasonList({
           columns={prefs.columns}
           synthetic={synthetic}
           open={opened.has(season.seasonNumber)}
-          onToggleOpen={() =>
-            setOpen(() => {
-              const next = new Set(opened)
-              if (next.has(season.seasonNumber)) next.delete(season.seasonNumber)
-              else next.add(season.seasonNumber)
-              return next
-            })
-          }
+          onToggleOpen={onToggleOpen}
           onChanged={onChanged}
           onSearch={onSearch}
         />
@@ -845,12 +850,13 @@ type SeasonBlockProps = {
   /** A season of the series' order (or the episodes it lacks): flags and search go through its episodes. */
   synthetic: boolean
   open: boolean
-  onToggleOpen: () => void
+  onToggleOpen: (season: number) => void
   onChanged: () => void
   onSearch: (scope: SeriesSearchScope) => void
 }
 
-function SeasonBlock({ series: s, season, version, episodes, files, loading, showAbsolute, sort, onSort, columns, synthetic, open, onToggleOpen, onChanged, onSearch }: SeasonBlockProps) {
+/** Memoised: with many seasons open, opening one must not render the rows of the others. Keep its props stable. */
+const SeasonBlock = memo(function SeasonBlock({ series: s, season, version, episodes, files, loading, showAbsolute, sort, onSort, columns, synthetic, open, onToggleOpen, onChanged, onSearch }: SeasonBlockProps) {
   const { t } = useTranslation()
   const state = season.versions.find((v) => v.versionId === version.id)
   const monitored = state?.monitored ?? false
@@ -883,7 +889,7 @@ function SeasonBlock({ series: s, season, version, episodes, files, loading, sho
           onToggle={() => toggle.mutate()}
           disabled={toggle.isPending}
         />
-        <button type="button" className="flex min-w-0 flex-1 items-center gap-2 text-left" onClick={onToggleOpen} aria-expanded={open}>
+        <button type="button" className="flex min-w-0 flex-1 items-center gap-2 text-left" onClick={() => onToggleOpen(season.seasonNumber)} aria-expanded={open}>
           <ChevronRightIcon className={cn('size-4 shrink-0 transition-transform', open && 'rotate-90')} />
           <span className="font-medium">{name}</span>
           <span className="text-xs text-muted-foreground tabular-nums">{t('seriesDetail.episodeCount', { aired: season.airedEpisodeCount, count: season.episodeCount })}</span>
@@ -961,7 +967,7 @@ function SeasonBlock({ series: s, season, version, episodes, files, loading, sho
       )}
     </Card>
   )
-}
+})
 
 function EpisodeTable({
   series: s,
@@ -995,7 +1001,7 @@ function EpisodeTable({
   const tvdbCode = (e: Episode) => episodeCode(e.seasonNumber, e.episodeNumber)
   const shownCode = (e: Episode) => episodeCode(e.displaySeasonNumber, e.displayEpisodeNumber)
   const automatic = useEpisodeAutomaticSearch(s.id, onChanged)
-  const downloads = useEpisodeDownloads(s.id, version.id)
+  const downloads = useEpisodeDownloads(s.id, version.id, episodes)
   const searchEpisode = (e: Episode) => onSearch({ kind: 'episode', episodeId: e.id, label: alt && !e.notInOrder ? `${shownCode(e)} (TVDB ${tvdbCode(e)})` : tvdbCode(e) })
   const toggle = useMutation({
     mutationFn: ({ episode, monitored }: { episode: Episode; monitored: boolean }) => seriesApi.setEpisodes(s.id, version.id, [episode.id], monitored),

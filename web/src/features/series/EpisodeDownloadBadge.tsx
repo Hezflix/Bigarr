@@ -4,30 +4,31 @@ import { cn } from 'cn'
 import { DownloadIcon } from 'lucide-react'
 import { useMemo } from 'react'
 import { useTranslation } from 'react-i18next'
-import { type Queue, queue as queueApi, type QueueItem } from '@/api/client'
+import { type Episode, type Queue, queue as queueApi, type QueueItem } from '@/api/client'
 import { Badge } from '@/components/ui/badge'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { formatEta, queueStatusStyles } from '@/features/activity/queueDisplay'
-import { downloadLabel, downloadsByEpisode, seriesInQueue } from './episodeDownloads'
+import { downloadLabel, downloadsByEpisode, downloadsCovering, seriesInQueue } from './episodeDownloads'
 
 /**
  * The queue, as the series page reads it. Shares the queue's query (the nav badge, the queue page): every 5 seconds
  * while the series has something in it, to follow the progress; at the nav badge's pace otherwise. A grab or an import
- * refreshes it at once through the server events.
+ * refreshes it at once through the server events. With `select`, the component renders again only when that part changes.
  */
-export function useSeriesQueue(seriesId: number): Queue | undefined {
+export function useSeriesQueue<T = Queue>(seriesId: number, select?: (queue: Queue) => T): T | undefined {
   const query = useQuery({
     queryKey: ['queue'],
     queryFn: queueApi.get,
     refetchInterval: (q) => (seriesInQueue(q.state.data, seriesId) ? 5_000 : 30_000),
+    select,
   })
   return query.data
 }
 
-/** The queue's downloads for a version of a series, by episode. */
-export function useEpisodeDownloads(seriesId: number, versionId: number): Map<number, QueueItem> {
-  const queue = useSeriesQueue(seriesId)
-  return useMemo(() => downloadsByEpisode(queue, seriesId, versionId), [queue, seriesId, versionId])
+/** The queue's downloads for a version of a series, by episode; the progress of a download on none of `episodes` renders nothing. */
+export function useEpisodeDownloads(seriesId: number, versionId: number, episodes: Episode[]): Map<number, QueueItem> {
+  const items = useSeriesQueue(seriesId, (queue) => downloadsCovering(queue, seriesId, versionId, episodes))
+  return useMemo(() => downloadsByEpisode(items && { items }, seriesId, versionId), [items, seriesId, versionId])
 }
 
 /** The episode row's mark that a download covers it: the progress, or what holds it; a link to the queue. */
