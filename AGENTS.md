@@ -9,3 +9,7 @@ dotnet format --verify-no-changes && dotnet build -c Release
 (cd web && bun run gen:api) && git diff --exit-code -- web/src/api/generated
 dotnet test -c Release --no-build
 ```
+
+Several agents often share one small machine. Prefix each heavy command above with `scripts/heavy.sh`: it runs them one at
+a time across every worktree. Waiting for a turn counts towards a command's time limit, so run it in the background.
+Do not use it to start the app: the queue would wait until the app stops.
