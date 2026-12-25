@@ -718,12 +718,19 @@ public sealed class ImportService(
     /// <summary>Title → film in the library → the version whose profile and constraints accept the release (fallback).</summary>
     private async Task<(MovieVersion? Version, string? Reason)> AttributeAsync(Grab grab, ParsedMovieInfo? parsed, QualityModel quality, long size, CancellationToken ct)
     {
-        var movies = await contexts.MoviesWithVersions().ToListAsync(ct);
+        // Match on the bare films, then load versions, profiles and files of the matched one only.
+        var films = await db.Movies.AsNoTracking().OrderBy(m => m.Id).ToListAsync(ct);
         var release = new ReleaseInfo { Guid = grab.DownloadId ?? grab.ReleaseTitle, Title = grab.ReleaseTitle, IndexerName = grab.IndexerName ?? "download client", Size = size };
-        var (movie, reason) = ReleaseMatcher.FindMovie(parsed, release, LibraryIndex.Build(movies));
-        if (movie is null || parsed is null)
+        var (match, reason) = ReleaseMatcher.FindMovie(parsed, release, LibraryIndex.Build(films));
+        if (match is null || parsed is null)
         {
             return (null, reason ?? "Release title could not be parsed");
+        }
+
+        var movie = await contexts.MoviesWithVersions().FirstOrDefaultAsync(m => m.Id == match.Id, ct);
+        if (movie is null)
+        {
+            return (null, $"{match.Title} was removed from the library during the import");
         }
 
         parsed.Quality = quality; // the file name's when the title has none
