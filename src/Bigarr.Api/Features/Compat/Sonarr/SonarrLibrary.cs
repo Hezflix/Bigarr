@@ -230,6 +230,10 @@ public sealed class SonarrLibrary(SeriesService series, BigarrDbContext db, Infr
         return rows.ToDictionary(r => r.Id, r => (r.VersionId, r.EpisodeId));
     }
 
+    /// <summary>The ids of the (version, episode) pairs a predicate matches, for reading the journal by target.</summary>
+    public Task<List<int>> TargetIdsAsync(Expression<Func<EpisodeTarget, bool>> targets, CancellationToken ct) =>
+        db.EpisodeTargets.AsNoTracking().Where(targets).Select(t => t.Id).ToListAsync(ct);
+
     private IQueryable<EpisodeTarget> Targets() =>
         db.EpisodeTargets.AsNoTracking()
             .Include(t => t.Episode)

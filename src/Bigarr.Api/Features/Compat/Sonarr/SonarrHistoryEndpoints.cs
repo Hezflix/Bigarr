@@ -30,10 +30,24 @@ public static class SonarrHistoryEndpoints
     {
         var seriesIds = SonarrEpisodeEndpoints.Ints(http.Query["seriesId"]).Concat(SonarrEpisodeEndpoints.Ints(http.Query["seriesIds"])).ToList();
         var episodeIds = SonarrEpisodeEndpoints.Ints(http.Query["episodeId"]).Concat(SonarrEpisodeEndpoints.Ints(http.Query["episodeIds"])).ToList();
-        var filter = new HistoryFilter(EventTypes: EnumTypes(http.Query["eventType"]), TargetEpisodes: Targets(user.CompatView(), seriesIds, episodeIds));
+        var targets = Targets(user.CompatView(), seriesIds, episodeIds);
+        var filter = new HistoryFilter(EventTypes: EnumTypes(http.Query["eventType"]), TargetEpisodes: targets);
 
         page = Math.Max(1, page);
         pageSize = Math.Clamp(pageSize, 1, 1000);
+        if (episodeIds.Count > 0)
+        {
+            // A few episodes have a few targets: naming them lets the database use the index on the target instead of walking the journal.
+            var targetIds = await library.TargetIdsAsync(targets, ct);
+            if (targetIds.Count == 0)
+            {
+                // An empty id list means "no filter" to the journal, so it must not be asked.
+                return SonarrCompat.Ok(new RadarrPage<SonarrHistoryRecord>(page, pageSize, sortKey, sortDirection, 0, []));
+            }
+
+            filter = filter with { TargetEpisodes = null, VersionIds = targetIds };
+        }
+
         var ascending = sortDirection.StartsWith("asc", StringComparison.OrdinalIgnoreCase);
         var result = await history.PageAsync(filter, page, pageSize, ascending, ct);
         var records = await ToResourcesAsync(result.Events, library, ct);

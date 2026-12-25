@@ -334,6 +334,11 @@ public sealed class SonarrCompatTests(SeriesApiFactory factory) : IClassFixture<
             Assert.Equal(pack.Title, entry.GetProperty("sourceTitle").GetString());
             Assert.Equal(pack.InfoUrl, entry.GetProperty("data").GetProperty("nzbInfoUrl").GetString());
             Assert.Equal(0, (await (await other.GetAsync($"{Api}/history?eventType=1&episodeId={pilotId}")).ReadJsonAsync()).GetProperty("totalRecords").GetInt32());
+
+            // An episode nobody knows has no history: an empty page, not the whole journal.
+            var unknown = await (await bazarr.GetAsync($"{Api}/history?eventType=1&episodeId=99999999")).ReadJsonAsync();
+            Assert.Equal(0, unknown.GetProperty("totalRecords").GetInt32());
+            Assert.Empty(unknown.GetProperty("records").EnumerateArray());
             var imports = await (await bazarr.GetAsync($"{Api}/history?eventType=3&seriesId={version.Id}&pageSize=50")).ReadJsonAsync();
             Assert.Equal(7, imports.GetProperty("totalRecords").GetInt32());
 
