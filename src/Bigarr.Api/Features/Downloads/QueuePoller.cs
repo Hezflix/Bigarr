@@ -145,7 +145,6 @@ public sealed class QueuePoller(
                 {
                     matchedItems.Add((client.Id, item.DownloadId));
                     state.Seen(grab.Id);
-                    grab.LastSeenAt = now;
                     var failure = Advance(grab, item, now, settings, messages);
                     if (failure is not null)
                     {
