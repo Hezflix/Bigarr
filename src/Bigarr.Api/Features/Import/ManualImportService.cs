@@ -70,7 +70,7 @@ public sealed class ManualImportService(BigarrDbContext db, ImportService import
         var library = known is null ? LibraryIndex.Build(await db.Movies.AsNoTracking().OrderBy(m => m.Id).ToListAsync(ct)) : null;
         var definitions = await db.QualityDefinitions.AsNoTracking().ToDictionaryAsync(q => q.Id, ct);
         var calculator = await scorer.CalculatorAsync(ct);
-        var extraExtensions = config.ImportExtraFiles ? ExtraFiles.ParseExtensions(config.ExtraFileExtensions) : null;
+        var extraFolders = config.ImportExtraFiles ? new ExtraFolders(ExtraFiles.ParseExtensions(config.ExtraFileExtensions)) : null;
         var listingRoot = File.Exists(path) ? Path.GetDirectoryName(path)! : path;
 
         var files = File.Exists(path)
@@ -154,7 +154,7 @@ public sealed class ManualImportService(BigarrDbContext db, ImportService import
                 movie is null ? matchReason : null,
                 suggested,
                 options,
-                ListExtras(file.FullName, grab is null ? null : path, extraExtensions, listingRoot)));
+                ListExtras(file.FullName, grab is null ? null : path, extraFolders, listingRoot)));
         }
 
         return Result<ManualImportResponse>.Ok(new ManualImportResponse(path, grab?.Id, releaseTitle, config.TransferMode, rows));
@@ -327,19 +327,19 @@ public sealed class ManualImportService(BigarrDbContext db, ImportService import
     private List<string> ExtraPathsNextTo(string video, MediaManagementConfig config) =>
         !config.ImportExtraFiles
             ? []
-            : ListExtras(video, null, ExtraFiles.ParseExtensions(config.ExtraFileExtensions), Path.GetDirectoryName(video)!).Select(e => e.Path).ToList();
+            : ListExtras(video, null, new ExtraFolders(ExtraFiles.ParseExtensions(config.ExtraFileExtensions)), Path.GetDirectoryName(video)!).Select(e => e.Path).ToList();
 
     /// <summary>What the import would bring with this video; the user keeps or drops each one. Nothing when the setting is off.</summary>
-    private List<ManualImportExtraResponse> ListExtras(string video, string? releasePath, IReadOnlySet<string>? extensions, string listingRoot)
+    private List<ManualImportExtraResponse> ListExtras(string video, string? releasePath, ExtraFolders? folders, string listingRoot)
     {
-        if (extensions is null)
+        if (folders is null)
         {
             return [];
         }
 
         try
         {
-            return ExtraFiles.Find(video, releasePath, extensions)
+            return ExtraFiles.Find(video, releasePath, folders)
                 .Select(c => new ManualImportExtraResponse(
                     c.Source.FullName, Path.GetRelativePath(listingRoot, c.Source.FullName), c.Name.Extension, c.Name.Kind, c.Name.Language, c.Name.Forced, c.Name.HearingImpaired))
                 .ToList();

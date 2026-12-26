@@ -111,6 +111,58 @@ public sealed class ExtraFilesTests(BigarrApiFactory factory) : IClassFixture<Bi
     }
 
     [Fact]
+    public void A_listing_that_reads_a_shared_folder_once_gives_every_video_what_it_gets_alone()
+    {
+        var flat = Directory.CreateDirectory(Path.Combine(_downloads, "listing")).FullName;
+        string[] bases = ["Show.S01E01", "Show.S01E01E02", "show.s01e010", "Film-CD1", "Film-CD2", "Film", "Café", "Cafe\u0301", "CAFÉ!", "\U0001F600 Film", "Film-sample"];
+        foreach (var name in bases)
+        {
+            Touch(flat, name + ".mkv");
+            Touch(flat, name + ".en.srt");
+            Touch(flat, name.ToUpperInvariant() + "_fr.SRT");
+            Touch(flat, name + ".nfo");
+        }
+
+        Touch(flat, "Film.zz.nfo");
+        Touch(flat, "Filming.en.srt");
+        Touch(flat, "unrelated.srt");
+        var alone = Touch(flat, Path.Combine("Alone", "Lone.Film.mkv"));
+        Touch(flat, Path.Combine("Alone", "Subs", "2_English.srt"));
+        var extensions = ExtraFiles.ParseExtensions("srt,nfo");
+        var folders = new ExtraFolders(extensions);
+
+        foreach (var video in Directory.GetFiles(flat, "*.mkv").Append(alone))
+        {
+            foreach (var release in new[] { null, flat, video })
+            {
+                Assert.Equal(Found(ExtraFiles.Find(video, release, extensions)), Found(ExtraFiles.Find(video, release, folders)));
+            }
+        }
+
+        Assert.Equal(
+            ["FILM-CD1_fr.SRT", "FILM-CD2_fr.SRT", "FILM-SAMPLE_fr.SRT", "FILM_fr.SRT", "Film-CD1.en.srt", "Film-CD1.nfo", "Film-CD2.en.srt", "Film-sample.en.srt", "Film.en.srt"],
+            ExtraFiles.Find(Path.Combine(flat, "Film.mkv"), null, folders).Select(c => c.Source.Name));
+        Assert.Equal(["2_English.srt"], ExtraFiles.Find(alone, null, folders).Select(c => c.Source.Name));
+
+        static List<string> Found(List<ExtraCandidate> extras) => extras.Select(c => $"{c.Source.FullName} {c.Name}").ToList();
+    }
+
+    [Fact]
+    public void An_import_sees_the_folder_as_it_is_for_each_file()
+    {
+        var flat = Directory.CreateDirectory(Path.Combine(_downloads, "moving")).FullName;
+        var first = Touch(flat, "First.Film.2001.mkv");
+        var second = Touch(flat, "Second.Film.2002.mkv");
+        var extensions = ExtraFiles.ParseExtensions("srt");
+        Assert.Empty(ExtraFiles.Find(second, null, extensions));
+
+        // The first film left, a subtitle arrived: the second one is now alone in its folder and takes everything.
+        File.Delete(first);
+        Touch(flat, "unrelated.srt");
+        Assert.Equal(["unrelated.srt"], ExtraFiles.Find(second, null, extensions).Select(c => c.Source.Name));
+    }
+
+    [Fact]
     public void Destinations_are_numbered_around_taken_names_and_keep_vobsub_pairs_together()
     {
         var names = new[]

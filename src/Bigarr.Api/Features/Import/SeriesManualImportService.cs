@@ -95,7 +95,7 @@ public sealed class SeriesManualImportService(
         var index = await targetsFactory.IndexAsync(ct);
         var definitions = await db.QualityDefinitions.AsNoTracking().ToDictionaryAsync(q => q.Id, ct);
         var calculator = await scorer.CalculatorAsync(ct);
-        var extraExtensions = config.ImportExtraFiles ? ExtraFiles.ParseExtensions(config.ExtraFileExtensions) : null;
+        var extraFolders = config.ImportExtraFiles ? new ExtraFolders(ExtraFiles.ParseExtensions(config.ExtraFileExtensions)) : null;
         var listingRoot = File.Exists(path) ? Path.GetDirectoryName(path)! : path;
         var releaseTitle = grab?.ReleaseTitle;
         var releaseParsed = releaseTitle is null ? null : SeriesImportService.TryParse(releaseTitle);
@@ -212,7 +212,7 @@ public sealed class SeriesManualImportService(
                 proposed.Select(e => new SeriesManualImportEpisode(e.Id, e.SeasonNumber, e.EpisodeNumber, e.AbsoluteEpisodeNumber, e.Title, hasFile.Contains(e.Id))).ToList(),
                 proposed.Count > 0 ? null : reason,
                 rejections,
-                ListExtras(file.FullName, grab is null ? null : path, extraExtensions, listingRoot)));
+                ListExtras(file.FullName, grab is null ? null : path, extraFolders, listingRoot)));
         }
 
         return Result<SeriesManualImportResponse>.Ok(new SeriesManualImportResponse(path, grab?.Id, releaseTitle, config.TransferMode, rows));
@@ -605,7 +605,7 @@ public sealed class SeriesManualImportService(
     private List<string> ExtraPathsNextTo(string video, MediaManagementConfig config) =>
         !config.ImportExtraFiles
             ? []
-            : ListExtras(video, null, ExtraFiles.ParseExtensions(config.ExtraFileExtensions), Path.GetDirectoryName(video)!).Select(e => e.Path).ToList();
+            : ListExtras(video, null, new ExtraFolders(ExtraFiles.ParseExtensions(config.ExtraFileExtensions)), Path.GetDirectoryName(video)!).Select(e => e.Path).ToList();
 
     /// <summary>Specials linked to a film (S8) take no file from the series side: the film engine imports them.</summary>
     private async Task<string?> FilmOwnedAsync(IEnumerable<int> episodeIds, CancellationToken ct)
@@ -687,16 +687,16 @@ public sealed class SeriesManualImportService(
         return Result<bool>.Ok(true);
     }
 
-    private List<ManualImportExtraResponse> ListExtras(string video, string? releasePath, IReadOnlySet<string>? extensions, string listingRoot)
+    private List<ManualImportExtraResponse> ListExtras(string video, string? releasePath, ExtraFolders? folders, string listingRoot)
     {
-        if (extensions is null)
+        if (folders is null)
         {
             return [];
         }
 
         try
         {
-            return ExtraFiles.Find(video, releasePath, extensions)
+            return ExtraFiles.Find(video, releasePath, folders)
                 .Select(c => new ManualImportExtraResponse(c.Source.FullName, Path.GetRelativePath(listingRoot, c.Source.FullName), c.Name.Extension, c.Name.Kind, c.Name.Language, c.Name.Forced, c.Name.HearingImpaired))
                 .ToList();
         }
