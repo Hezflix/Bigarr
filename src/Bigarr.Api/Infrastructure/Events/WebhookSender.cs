@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using Bigarr.Api.Features.Notifications.Discord;
 using Bigarr.Api.Features.Notifications.Radarr;
 using Bigarr.Api.Infrastructure.Persistence;
@@ -15,16 +16,29 @@ namespace Bigarr.Api.Infrastructure.Events;
 /// endpoint, waits what the receiver asked (Discord's <c>Retry-After</c>), without spending an attempt. A Discord
 /// delivery that gathered several events (a season pack's episodes) posts them as one message. On startup
 /// every pending delivery is due at once: whatever was waiting when the process stopped is replayed.
+/// Each endpoint with something due has its own lane, so one that hangs holds back its own deliveries only. A lane
+/// sends one delivery at a time, in order, and an endpoint never has two: only <see cref="ExecuteAsync"/> starts them.
 /// </summary>
 public sealed class WebhookSender(IServiceScopeFactory scopeFactory, WebhookSignal signal, IOptions<NotificationsOptions> options, TimeProvider time, ILogger<WebhookSender> logger) : BackgroundService
 {
     public const int BatchSize = 50;
 
-    /// <summary>When the earliest rate limit of the last pass ends: the sender looks again then rather than at the next sweep.</summary>
-    private DateTime? _rateLimitedUntil;
+    /// <summary>How many lanes send at the same time; the others wait for a slot.</summary>
+    public const int MaxLanes = 8;
 
-    /// <summary>When the earliest delivery left waiting is due: a gathered Discord message waits seconds, not a sweep.</summary>
-    private DateTime? _nextDue;
+    /// <summary>A lane gives its slot back after this long, so that hanging endpoints cannot keep them all.</summary>
+    private static readonly TimeSpan Turn = TimeSpan.FromSeconds(1);
+
+    /// <summary>The running lanes by endpoint id. A lane removes itself, then has the sender look again.</summary>
+    private readonly ConcurrentDictionary<int, Task> _lanes = new();
+
+    private readonly SemaphoreSlim _slots = new(MaxLanes, MaxLanes);
+
+    /// <summary>SQLite has one writer: lanes take turns to save instead of running into its busy wait.</summary>
+    private readonly SemaphoreSlim _saving = new(1, 1);
+
+    /// <summary>Left free between the saves of two lanes: back to back, they would keep the rest of the app from writing.</summary>
+    private static readonly TimeSpan SaveGap = TimeSpan.FromMilliseconds(2);
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
@@ -40,12 +54,10 @@ public sealed class WebhookSender(IServiceScopeFactory scopeFactory, WebhookSign
             await ReplayPendingAsync(stoppingToken);
             while (!stoppingToken.IsCancellationRequested)
             {
+                DateTime? nextDue = null;
                 try
                 {
-                    while (await SendDueAsync(stoppingToken) == BatchSize)
-                    {
-                        // more may be due
-                    }
+                    nextDue = await StartLanesAsync(stoppingToken);
                 }
                 catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
                 {
@@ -56,27 +68,29 @@ public sealed class WebhookSender(IServiceScopeFactory scopeFactory, WebhookSign
                     logger.LogError(ex, "Webhook sending crashed");
                 }
 
-                await signal.WaitAsync(NextLook(settings), time, stoppingToken);
+                await signal.WaitAsync(NextLook(settings, nextDue), time, stoppingToken);
             }
         }
         catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
         {
             // shutting down
         }
+        finally
+        {
+            // The requests on the wire are cancelled; an outcome already known is still written.
+            await Task.WhenAll(_lanes.Values);
+        }
     }
 
-    private TimeSpan NextLook(NotificationsOptions settings)
+    private TimeSpan NextLook(NotificationsOptions settings, DateTime? nextDue)
     {
         var sweep = TimeSpan.FromSeconds(Math.Max(1, settings.SweepSeconds));
-        DateTime? until = _rateLimitedUntil is { } limited && (_nextDue is not { } due || limited < due) ? limited : _nextDue;
-        _rateLimitedUntil = null;
-        _nextDue = null;
-        if (until is null)
+        if (nextDue is null)
         {
             return sweep;
         }
 
-        var left = until.Value - time.GetUtcNow().UtcDateTime;
+        var left = nextDue.Value - time.GetUtcNow().UtcDateTime;
         return left < TimeSpan.FromSeconds(1) ? TimeSpan.FromSeconds(1) : left < sweep ? left : sweep;
     }
 
@@ -95,7 +109,73 @@ public sealed class WebhookSender(IServiceScopeFactory scopeFactory, WebhookSign
         }
     }
 
-    private async Task<int> SendDueAsync(CancellationToken ct)
+    /// <summary>
+    /// Starts a lane for each endpoint that has something due and none running. Returns when the earliest delivery left
+    /// waiting is due: a rate limit or a gathered Discord message waits seconds, not a sweep.
+    /// </summary>
+    private async Task<DateTime?> StartLanesAsync(CancellationToken ct)
+    {
+        await using var scope = scopeFactory.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<BigarrDbContext>();
+        var now = time.GetUtcNow().UtcDateTime;
+        var pending = db.WebhookDeliveries.AsNoTracking().Where(d => d.DeliveredAt == null && d.NextAttemptAt != null);
+
+        foreach (var endpointId in await pending.Where(d => d.NextAttemptAt <= now).Select(d => d.EndpointId).Distinct().ToListAsync(ct))
+        {
+            if (!_lanes.ContainsKey(endpointId))
+            {
+                // Listed before it runs, so that it cannot remove itself first.
+                var lane = new Task<Task>(() => LaneAsync(endpointId, ct));
+                _lanes[endpointId] = lane.Unwrap();
+                lane.Start(TaskScheduler.Default);
+            }
+        }
+
+        return await pending.Where(d => d.NextAttemptAt > now).MinAsync(d => d.NextAttemptAt, ct);
+    }
+
+    /// <summary>Sends what is due for one endpoint, a turn at a time, until nothing is. Never throws.</summary>
+    private async Task LaneAsync(int endpointId, CancellationToken ct)
+    {
+        var crashed = false;
+        try
+        {
+            bool more;
+            do
+            {
+                await _slots.WaitAsync(ct);
+                try
+                {
+                    more = await SendDueAsync(endpointId, ct);
+                }
+                finally
+                {
+                    _slots.Release();
+                }
+            }
+            while (more);
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
+        {
+            // shutting down
+        }
+        catch (Exception ex)
+        {
+            crashed = true;
+            logger.LogError(ex, "Webhook sending crashed");
+        }
+
+        _lanes.TryRemove(endpointId, out _);
+        if (!crashed)
+        {
+            // Something may have become due since the lane last looked, or wait for less than a sweep. After a crash the
+            // next look is soon enough: looking at once could crash again without end.
+            signal.Notify();
+        }
+    }
+
+    /// <summary>One turn of a lane: a batch, or what a second allows. True when more may be due.</summary>
+    private async Task<bool> SendDueAsync(int endpointId, CancellationToken ct)
     {
         await using var scope = scopeFactory.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<BigarrDbContext>();
@@ -105,21 +185,40 @@ public sealed class WebhookSender(IServiceScopeFactory scopeFactory, WebhookSign
 
         var due = await db.WebhookDeliveries
             .Include(d => d.Event)
-            .Include(d => d.Endpoint)
-            .Where(d => d.DeliveredAt == null && d.NextAttemptAt != null && d.NextAttemptAt <= now)
+            .Where(d => d.EndpointId == endpointId && d.DeliveredAt == null && d.NextAttemptAt != null && d.NextAttemptAt <= now)
             .OrderBy(d => d.Id)
             .Take(BatchSize)
             .ToListAsync(ct);
 
-        var rateLimited = new Dictionary<int, DateTime>();
+        var started = time.GetTimestamp();
+        DateTime? rateLimitedUntil = null;
         List<User>? users = null;
         foreach (var delivery in due)
         {
             ct.ThrowIfCancellationRequested();
-            await AttemptAsync(delivery);
+            if (rateLimitedUntil is not null)
+            {
+                // The endpoint asked to wait: sending the rest now would only be refused again.
+                delivery.NextAttemptAt = rateLimitedUntil;
+            }
+            else if (time.GetElapsedTime(started) >= Turn)
+            {
+                return true;
+            }
+            else if (await db.NotificationEndpoints.AsNoTracking().FirstOrDefaultAsync(e => e.Id == endpointId, ct) is { } endpoint)
+            {
+                // Read for each delivery: one edited or switched off meanwhile counts from the next delivery on.
+                await AttemptAsync(delivery, endpoint);
+            }
+            else
+            {
+                // Deleted, and its deliveries with it.
+                return false;
+            }
 
             // Each outcome is written as soon as it is known, and whatever the shutdown says: a delivery the receiver
             // accepted must never be sent again because a later one in the batch was interrupted or lost its endpoint.
+            await _saving.WaitAsync(CancellationToken.None);
             try
             {
                 await db.SaveChangesAsync(CancellationToken.None);
@@ -129,13 +228,18 @@ public sealed class WebhookSender(IServiceScopeFactory scopeFactory, WebhookSign
                 // The endpoint was deleted while its delivery was on the wire; the row went with it.
                 db.Entry(delivery).State = EntityState.Detached;
             }
+            finally
+            {
+                if (_lanes.Count > 1)
+                {
+                    await Task.Delay(SaveGap, CancellationToken.None);
+                }
+
+                _saving.Release();
+            }
         }
 
-        // Seen after the batch, so a delivery the batch pushed back (a rate limit) counts with its new time.
-        _nextDue = await db.WebhookDeliveries.AsNoTracking()
-            .Where(d => d.DeliveredAt == null && d.NextAttemptAt != null && d.NextAttemptAt > now)
-            .MinAsync(d => d.NextAttemptAt, ct);
-        return due.Count;
+        return due.Count == BatchSize;
 
         // The events a gathered delivery carries, its first one included, in order; those purged meanwhile are left out.
         async Task<List<(string Type, string Payload)>> GatheredAsync(WebhookDelivery delivery)
@@ -146,7 +250,7 @@ public sealed class WebhookSender(IServiceScopeFactory scopeFactory, WebhookSign
         }
 
         // Read when sent, not when the event happened: a user who sets their Discord id or changes their opt-ins counts
-        // from the next message on, and a disabled one is never mentioned. Loaded once per batch, only for messages that mention.
+        // from the next message on, and a disabled one is never mentioned. Loaded once per turn, only for messages that mention.
         async Task<DiscordContext> DiscordContextAsync(WebhookDelivery delivery)
         {
             var parsed = EventJson.Deserialize(delivery.EventType, delivery.Event.Payload);
@@ -159,15 +263,8 @@ public sealed class WebhookSender(IServiceScopeFactory scopeFactory, WebhookSign
             return new DiscordContext(settings.ApplicationUrl, Mentions.For(parsed, users));
         }
 
-        async Task AttemptAsync(WebhookDelivery delivery)
+        async Task AttemptAsync(WebhookDelivery delivery, NotificationEndpoint endpoint)
         {
-            if (rateLimited.TryGetValue(delivery.EndpointId, out var until))
-            {
-                // The endpoint asked to wait: sending the rest now would only be refused again.
-                delivery.NextAttemptAt = until;
-                return;
-            }
-
             var attemptAt = time.GetUtcNow().UtcDateTime;
             if (signal.TakeRetry(delivery.Id))
             {
@@ -178,18 +275,18 @@ public sealed class WebhookSender(IServiceScopeFactory scopeFactory, WebhookSign
             delivery.Attempts++;
             delivery.LastAttemptAt = attemptAt;
 
-            if (!delivery.Endpoint.Enabled)
+            if (!endpoint.Enabled)
             {
                 delivery.NextAttemptAt = null;
                 delivery.LastError = "Endpoint is disabled.";
                 return;
             }
 
-            var body = delivery.Endpoint.Format switch
+            var body = endpoint.Format switch
             {
                 WebhookFormat.Radarr => RadarrWebhook.Body(delivery.EventType, delivery.Event.Payload, delivery.VersionId, settings.ApplicationUrl),
-                WebhookFormat.Discord when delivery.GroupedEventIds is { Count: > 0 } => DiscordWebhook.Body(await GatheredAsync(delivery), delivery.Endpoint.Discord, await DiscordContextAsync(delivery)),
-                WebhookFormat.Discord => DiscordWebhook.Body(delivery.EventType, delivery.Event.Payload, delivery.Endpoint.Discord, await DiscordContextAsync(delivery)),
+                WebhookFormat.Discord when delivery.GroupedEventIds is { Count: > 0 } => DiscordWebhook.Body(await GatheredAsync(delivery), endpoint.Discord, await DiscordContextAsync(delivery)),
+                WebhookFormat.Discord => DiscordWebhook.Body(delivery.EventType, delivery.Event.Payload, endpoint.Discord, await DiscordContextAsync(delivery)),
                 WebhookFormat.Sonarr => Features.Notifications.Sonarr.SonarrWebhook.Body(delivery.EventType, delivery.Event.Payload, delivery.VersionId, settings.ApplicationUrl),
                 _ => WebhookClient.Body(delivery.EventType, delivery.EventId, delivery.Event.Payload, delivery.Event.CreatedAt, settings.ApplicationUrl),
             };
@@ -197,7 +294,7 @@ public sealed class WebhookSender(IServiceScopeFactory scopeFactory, WebhookSign
             {
                 // The endpoint switched format after the delivery was created, to one that has nothing for this event.
                 delivery.NextAttemptAt = null;
-                delivery.LastError = delivery.Endpoint.Format switch
+                delivery.LastError = endpoint.Format switch
                 {
                     WebhookFormat.Discord => "The Discord format posts nothing for this event.",
                     WebhookFormat.Sonarr => "Sonarr's webhook format has nothing for this event.",
@@ -206,14 +303,14 @@ public sealed class WebhookSender(IServiceScopeFactory scopeFactory, WebhookSign
                 return;
             }
 
-            var result = await client.SendAsync(delivery.Endpoint, delivery.EventType, body, delivery.Id.ToString(), ct);
+            var result = await client.SendAsync(endpoint, delivery.EventType, body, delivery.Id.ToString(), ct);
             delivery.LastStatusCode = result.StatusCode;
             if (result.Success)
             {
                 delivery.DeliveredAt = attemptAt;
                 delivery.NextAttemptAt = null;
                 delivery.LastError = null;
-                logger.LogDebug("Webhook {Endpoint} accepted {EventType} #{EventId} in {Elapsed} ms", delivery.Endpoint.Name, delivery.EventType, delivery.EventId, (int)result.Elapsed.TotalMilliseconds);
+                logger.LogDebug("Webhook {Endpoint} accepted {EventType} #{EventId} in {Elapsed} ms", endpoint.Name, delivery.EventType, delivery.EventId, (int)result.Elapsed.TotalMilliseconds);
                 return;
             }
 
@@ -224,7 +321,7 @@ public sealed class WebhookSender(IServiceScopeFactory scopeFactory, WebhookSign
                 // retrying past, so the delivery is due again now, counter at zero, instead of waiting or giving up.
                 delivery.Attempts = 0;
                 delivery.NextAttemptAt = attemptAt;
-                logger.LogInformation("Webhook {Endpoint} failed on {EventType} #{EventId} while a retry was asked: sending again", delivery.Endpoint.Name, delivery.EventType, delivery.EventId);
+                logger.LogInformation("Webhook {Endpoint} failed on {EventType} #{EventId} while a retry was asked: sending again", endpoint.Name, delivery.EventType, delivery.EventId);
                 return;
             }
 
@@ -234,21 +331,21 @@ public sealed class WebhookSender(IServiceScopeFactory scopeFactory, WebhookSign
                 var longest = settings.RetryDelay(int.MaxValue);
                 delivery.Attempts--;
                 delivery.NextAttemptAt = attemptAt + (wait < TimeSpan.FromSeconds(1) ? TimeSpan.FromSeconds(1) : wait > longest ? longest : wait);
-                rateLimited[delivery.EndpointId] = delivery.NextAttemptAt.Value;
-                _rateLimitedUntil = _rateLimitedUntil is { } earliest && earliest < delivery.NextAttemptAt ? earliest : delivery.NextAttemptAt;
-                logger.LogInformation("Webhook {Endpoint} is rate limited on {EventType} #{EventId}: {Error}. Next try at {Next:u}", delivery.Endpoint.Name, delivery.EventType, delivery.EventId, result.Error, delivery.NextAttemptAt);
+                rateLimitedUntil = delivery.NextAttemptAt;
+                logger.LogInformation("Webhook {Endpoint} is rate limited on {EventType} #{EventId}: {Error}. Next try at {Next:u}", endpoint.Name, delivery.EventType, delivery.EventId, result.Error, delivery.NextAttemptAt);
                 return;
             }
 
             if (delivery.Attempts >= Math.Max(1, settings.MaxAttempts))
             {
                 delivery.NextAttemptAt = null;
-                logger.LogWarning("Webhook {Endpoint} gave up on {EventType} #{EventId} after {Attempts} attempt(s): {Error}", delivery.Endpoint.Name, delivery.EventType, delivery.EventId, delivery.Attempts, result.Error);
+                logger.LogWarning("Webhook {Endpoint} gave up on {EventType} #{EventId} after {Attempts} attempt(s): {Error}", endpoint.Name, delivery.EventType, delivery.EventId, delivery.Attempts, result.Error);
             }
             else
             {
-                delivery.NextAttemptAt = attemptAt + settings.RetryDelay(delivery.Attempts);
-                logger.LogWarning("Webhook {Endpoint} failed on {EventType} #{EventId} (attempt {Attempts}): {Error}. Next try at {Next:u}", delivery.Endpoint.Name, delivery.EventType, delivery.EventId, delivery.Attempts, result.Error, delivery.NextAttemptAt);
+                var delay = settings.RetryDelay(delivery.Attempts);
+                delivery.NextAttemptAt = attemptAt + (delay < TimeSpan.FromSeconds(1) ? TimeSpan.FromSeconds(1) : delay);
+                logger.LogWarning("Webhook {Endpoint} failed on {EventType} #{EventId} (attempt {Attempts}): {Error}. Next try at {Next:u}", endpoint.Name, delivery.EventType, delivery.EventId, delivery.Attempts, result.Error, delivery.NextAttemptAt);
             }
         }
     }
