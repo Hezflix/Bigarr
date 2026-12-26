@@ -90,6 +90,8 @@ public sealed class PlexIdentityProvider(
     /// <summary>
     /// Whether the account behind <paramref name="token"/> reaches one of the Plex servers set up in Bigarr: false when
     /// none is set up, null when it cannot be told (no server gave its id, or plex.tv did not answer the resources).
+    /// The servers are asked side by side and the first one plex.tv lists settles it: no other answer can take the access
+    /// away. Without such a server every answer is waited for, and a server's silence never gives access.
     /// </summary>
     private async Task<bool?> ServerAccessAsync(string token, CancellationToken ct)
     {
@@ -101,35 +103,55 @@ public sealed class PlexIdentityProvider(
             return false;
         }
 
-        var machineIds = new HashSet<string>(StringComparer.Ordinal);
-        foreach (var server in servers)
-        {
-            try
-            {
-                if (await plex.MachineIdentifierAsync(server, ct) is { Length: > 0 } id)
-                {
-                    machineIds.Add(id);
-                }
-            }
-            catch (MediaServerException ex)
-            {
-                logger.LogWarning("Plex {Server} did not give its id, so access to it cannot be checked: {Error}", server.Name, ex.Message);
-            }
-        }
-
-        if (machineIds.Count == 0)
-        {
-            return null;
-        }
-
+        using var asking = CancellationTokenSource.CreateLinkedTokenSource(ct);
         try
         {
-            var reachable = await plexTv.ServersAsync(token, ct);
-            return reachable.Any(machineIds.Contains);
+            var asked = servers.Select(s => MachineIdentifierAsync(s, asking.Token)).ToList();
+            List<string>? reachable = null;
+            await foreach (var answer in Task.WhenEach(asked))
+            {
+                if (!answer.IsCompletedSuccessfully || await answer is not { Length: > 0 } id)
+                {
+                    continue;
+                }
+
+                try
+                {
+                    reachable ??= await plexTv.ServersAsync(token, ct);
+                }
+                catch (MediaServerException ex)
+                {
+                    logger.LogWarning("plex.tv did not list the account's servers: {Error}", ex.Message);
+                    return null;
+                }
+
+                if (reachable.Contains(id, StringComparer.Ordinal))
+                {
+                    return true;
+                }
+            }
+
+            // Throws what was not a server's plain failure, such as the browser gone.
+            await Task.WhenAll(asked);
+            return reachable is null ? null : false;
+        }
+        finally
+        {
+            // The servers still silent are no longer needed.
+            await asking.CancelAsync();
+        }
+    }
+
+    /// <summary>The server's id; null when it does not give it.</summary>
+    private async Task<string?> MachineIdentifierAsync(MediaServer server, CancellationToken ct)
+    {
+        try
+        {
+            return await plex.MachineIdentifierAsync(server, ct);
         }
         catch (MediaServerException ex)
         {
-            logger.LogWarning("plex.tv did not list the account's servers: {Error}", ex.Message);
+            logger.LogWarning("Plex {Server} did not give its id, so access to it cannot be checked: {Error}", server.Name, ex.Message);
             return null;
         }
     }
