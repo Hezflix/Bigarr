@@ -70,7 +70,7 @@ builder.Services.Configure<BigarrOptions>(builder.Configuration.GetSection(Bigar
 builder.Services.AddSingleton<AppLogStore>();
 builder.Services.AddSingleton<ILoggerProvider, AppLogProvider>();
 builder.Services.AddBigarrPersistence(builder.Configuration);
-builder.Services.AddBigarrAuthentication();
+builder.Services.AddBigarrAuthentication(builder.Configuration);
 builder.Services.Configure<SignInOptions>(builder.Configuration.GetSection(SignInOptions.Section));
 builder.Services.AddSingleton<SignInThrottle>();
 builder.Services.Configure<SameOriginOptions>(builder.Configuration.GetSection(SameOriginOptions.Section));

@@ -2,6 +2,7 @@ using Bigarr.Domain.Auth;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 
@@ -9,8 +10,15 @@ namespace Bigarr.Api.Infrastructure.Auth;
 
 public static class AuthenticationExtensions
 {
-    public static IServiceCollection AddBigarrAuthentication(this IServiceCollection services)
+    public static IServiceCollection AddBigarrAuthentication(this IServiceCollection services, IConfiguration configuration)
     {
+        // The keys that seal the session cookies live next to the database. By default they go to the home directory,
+        // which a new container starts without, or nowhere when the container's user has none: everyone was signed out.
+        var options = configuration.GetSection(BigarrOptions.Section).Get<BigarrOptions>() ?? new BigarrOptions();
+        services.AddDataProtection()
+            .SetApplicationName("Bigarr")
+            .PersistKeysToFileSystem(new DirectoryInfo(options.SessionKeysDirectory));
+
         services.AddScoped<IPasswordHasher<User>, PasswordHasher<User>>();
         services.AddSingleton<SessionStamps>();
         services.AddSingleton<External.ExternalSignInFlows>();

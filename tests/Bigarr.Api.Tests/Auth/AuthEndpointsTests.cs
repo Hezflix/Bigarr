@@ -42,6 +42,32 @@ public sealed class AuthEndpointsTests(BigarrApiFactory factory) : IClassFixture
     }
 
     [Fact]
+    public async Task A_session_outlives_a_restart_on_the_same_config_directory()
+    {
+        var configDirectory = Path.Combine(Path.GetTempPath(), $"bigarr-session-restart-{Guid.NewGuid():N}");
+        string cookie;
+        using (var first = new ConfiguredBigarrApiFactory(configDirectory, null, deleteOnDispose: false))
+        {
+            var login = await first.CreateAnonymousClient().PostAsJsonAsync(
+                "/api/v1/auth/login",
+                new LoginRequest(BigarrApiFactory.AdminUsername, BigarrApiFactory.AdminPassword));
+            cookie = Assert.Single(login.Headers.GetValues("Set-Cookie")).Split(';')[0];
+        }
+
+        using var second = new ConfiguredBigarrApiFactory(configDirectory, null, deleteOnDispose: true);
+        using var request = new HttpRequestMessage(HttpMethod.Get, "/api/v1/auth/me");
+        request.Headers.Add("Cookie", cookie);
+        Assert.Equal(HttpStatusCode.OK, (await second.CreateAnonymousClient().SendAsync(request)).StatusCode);
+
+        // A machine with a home directory would pass the check above without this: the key must be in the config directory.
+        var key = Assert.Single(Directory.GetFiles(Path.Combine(configDirectory, "keys")));
+        if (!OperatingSystem.IsWindows())
+        {
+            Assert.Equal(UnixFileMode.UserRead | UnixFileMode.UserWrite, File.GetUnixFileMode(key));
+        }
+    }
+
+    [Fact]
     public async Task Login_with_a_wrong_password_is_rejected()
     {
         var response = await factory.CreateClientWithCookies().PostAsJsonAsync(
