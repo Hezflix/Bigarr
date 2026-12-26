@@ -17,9 +17,11 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Skeleton } from '@/components/ui/skeleton'
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
+import { Table, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
+import { CheckRows } from '@/features/mediaChecks/CheckRows'
 import { formatDateTime } from '@/i18n'
+import { userRowKey, userRowSize } from './userRows'
 import { compareUsers, firstDirection, type Sort, type SortKey } from './userSort'
 import { toastError } from '@/lib/toastError'
 
@@ -71,9 +73,9 @@ export function UsersPage() {
                 <TableHead className="w-12" />
               </TableRow>
             </TableHeader>
-            <TableBody>
-              {shown.map((user) => (
-                <TableRow key={user.id} data-user={user.id}>
+            <CheckRows items={shown} rowKey={userRowKey} size={userRowSize} columns={5}>
+              {(user) => (
+                <TableRow data-user={user.id}>
                   <TableCell>
                     <span className="flex items-center gap-2.5">
                       <UserAvatar name={user.name} url={user.thumbUrl} />
@@ -98,8 +100,8 @@ export function UsersPage() {
                     </Button>
                   </TableCell>
                 </TableRow>
-              ))}
-            </TableBody>
+              )}
+            </CheckRows>
           </Table>
         </TableFrame>
       )}
