@@ -37,6 +37,20 @@ export default defineConfig({
   build: {
     outDir: '../src/Bigarr.Api/wwwroot',
     emptyOutDir: true,
+    rolldownOptions: {
+      output: {
+        // Without groups a page needs up to 86 small files, which a browser asks for six at a time over HTTP/1.1. What every
+        // page starts with is split in two, so that a change in our code leaves the libraries in the browser's cache, and
+        // code that three pages or more use is one file.
+        codeSplitting: {
+          groups: [
+            { name: 'vendor', test: /node_modules/, tags: ['$initial'], priority: 3 },
+            { name: 'app', test: /src[\\/](?!main\.tsx)/, tags: ['$initial'], priority: 2 },
+            { name: 'shared', minShareCount: 3, priority: 1 },
+          ],
+        },
+      },
+    },
   },
   server: {
     port: 5173,
