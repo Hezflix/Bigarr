@@ -9,9 +9,9 @@ namespace Bigarr.Api.Infrastructure.Http;
 /// </summary>
 public static class ResponseCompressionExtensions
 {
-    // JSON only: SignalR long polling (octet-stream, text/plain), server-sent events, backups (zip) and covers (jpeg)
+    // JSON only, x-ndjson being a search told line by line (each flush sends its line at once): SignalR long polling (octet-stream, text/plain), server-sent events, backups (zip) and covers (jpeg)
     // are never on this list, so they are never compressed.
-    private static readonly string[] MimeTypes = ["application/json", "application/problem+json"];
+    private static readonly string[] MimeTypes = ["application/json", "application/problem+json", "application/x-ndjson"];
 
     public static IServiceCollection AddBigarrResponseCompression(this IServiceCollection services)
     {

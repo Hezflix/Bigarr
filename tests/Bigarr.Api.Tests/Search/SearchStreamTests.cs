@@ -1,3 +1,4 @@
+using System.IO.Compression;
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
@@ -125,6 +126,31 @@ public sealed class SearchStreamTests
         Assert.Equal(JsonSerializer.Serialize(plain.Releases, Json), JsonSerializer.Serialize(last.Result!.Releases, Json));
         Assert.Equal((plain.IndexersQueried, plain.Query), (last.Result.IndexersQueried, last.Result.Query));
         Assert.Equal(plain.IndexerErrors.Select(e => e.Indexer), last.Result.IndexerErrors.Select(e => e.Indexer));
+    }
+
+    [Theory]
+    [InlineData("br")]
+    [InlineData("gzip")]
+    public async Task A_compressed_search_still_sends_each_line_at_once(string encoding)
+    {
+        var handler = new GatedHandler();
+        using var app = new GatedFactory(handler);
+        var (client, movieId) = await SetupAsync(app, "slow", "quick");
+        using var request = new HttpRequestMessage(HttpMethod.Get, $"/api/v1/search/stream?movieId={movieId}");
+        request.Headers.AcceptEncoding.ParseAdd(encoding);
+
+        using var response = await client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead);
+        Assert.Equal(encoding, Assert.Single(response.Content.Headers.ContentEncoding));
+        var body = await response.Content.ReadAsStreamAsync();
+        await using Stream plain = encoding == "br" ? new BrotliStream(body, CompressionMode.Decompress) : new GZipStream(body, CompressionMode.Decompress);
+        using var reader = new StreamReader(plain);
+
+        // Both read while the slow indexer has not answered.
+        Assert.Equal(["slow", "quick"], (await ReadAsync(reader)).Waiting);
+        Assert.Equal(2, (await ReadAsync(reader)).Releases.Count);
+
+        handler.Gate.SetResult();
+        Assert.Equal(4, (await ReadAsync(reader)).Result!.Releases.Count);
     }
 
     [Fact]
