@@ -2,6 +2,7 @@ using Bigarr.Api.Features.Shadow;
 using Bigarr.Api.Infrastructure.Decision;
 using Bigarr.Api.Infrastructure.Persistence;
 using Bigarr.Api.Infrastructure.Tv;
+using Bigarr.Api.Infrastructure.Xem;
 using Bigarr.Decision;
 using Bigarr.Decision.CustomFormats;
 using Bigarr.Domain.Acquisition;
@@ -271,7 +272,7 @@ public sealed class SeriesTargets
 /// Loads <see cref="SeriesTargets"/>: the series graph, blocklist, active grabs and, in shadow mode, the latest pick of
 /// each target made before the decision (a pick stands in for the file it would have become, as for films).
 /// </summary>
-public sealed class SeriesTargetsFactory(BigarrDbContext db, CustomFormatScorer scorer, IOptions<ShadowOptions> shadow, TimeProvider time)
+public sealed class SeriesTargetsFactory(BigarrDbContext db, CustomFormatScorer scorer, IOptions<ShadowOptions> shadow, TimeProvider time, SceneNumberingWait? numbering = null)
 {
     public IQueryable<Series> SeriesGraph() =>
         db.Series.AsNoTracking()
@@ -347,6 +348,12 @@ public sealed class SeriesTargetsFactory(BigarrDbContext db, CustomFormatScorer 
         if (seriesIds.Count == 0)
         {
             return result;
+        }
+
+        // Releases and files are matched with the scene's numbering: a show just added waits for TheXEM.
+        if (numbering is not null)
+        {
+            await numbering.WhenKnownAsync(seriesIds, ct);
         }
 
         var series = await SeriesGraph().Where(s => seriesIds.Contains(s.Id)).ToListAsync(ct);

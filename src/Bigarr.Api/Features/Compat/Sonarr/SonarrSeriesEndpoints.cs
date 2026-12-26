@@ -172,6 +172,7 @@ public static partial class SonarrSeriesEndpoints
                 return Translate(added.Failure!);
             }
 
+            ct = CancellationToken.None; // the show is saved: its seasons and first search follow, even if the caller has gone
             seriesId = added.Value!.Id;
             versionId = added.Value.Versions.Single().Id;
         }

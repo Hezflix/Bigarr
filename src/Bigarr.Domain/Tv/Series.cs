@@ -94,8 +94,14 @@ public sealed class Series
     /// <summary>TheXEM has a scene ↔ TVDB mapping for this show: releases may number episodes differently from TVDB.</summary>
     public bool UseSceneNumbering { get; set; }
 
-    /// <summary>Last time the XEM mapping was fetched (successfully, mapping or not).</summary>
+    /// <summary>
+    /// Last time the XEM mapping was fetched (successfully, mapping or not); null when it never was. Before
+    /// <see cref="SceneNumberingAskedBefore"/>: the show was just added and TheXEM has not answered yet.
+    /// </summary>
     public DateTime? SceneNumberingRefreshedAt { get; set; }
+
+    /// <summary>The times of <see cref="SceneNumberingRefreshedAt"/> before this one are not dates: TheXEM is being asked.</summary>
+    public static readonly DateTime SceneNumberingAskedBefore = DateTime.UnixEpoch.AddDays(1);
 
     public ICollection<SeriesVersion> Versions { get; set; } = [];
 

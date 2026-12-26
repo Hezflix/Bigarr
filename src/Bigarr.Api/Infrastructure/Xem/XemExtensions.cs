@@ -18,6 +18,8 @@ public static class XemExtensions
         });
         services.AddSingleton<XemMappedIds>();
         services.AddScoped<XemService>();
+        services.AddSingleton<SceneNumberingWait>();
+        services.AddHostedService(sp => sp.GetRequiredService<SceneNumberingWait>());
         return services;
     }
 }
