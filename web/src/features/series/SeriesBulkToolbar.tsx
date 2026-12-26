@@ -12,6 +12,7 @@ import {
   type VersionSelector,
 } from '@/api/client'
 import { BulkDeleteDialog } from '@/features/library/BulkDeleteDialog'
+import { forgetDeleted } from '@/features/library/forgetDeleted'
 import type { BulkReport } from '@/features/library/BulkResults'
 import { BulkActions, BulkBar, BulkMenu, useBulkSelection, useTargetPhrase } from '@/features/library/BulkToolbar'
 import type { VersionName } from '@/features/library/core'
@@ -64,8 +65,9 @@ export function SeriesBulkToolbar({ library, shown, filtered, selected, onSelect
   })
   const onDeleted = (response: SeriesBulkDeleteResponse) => {
     onReport({ action: t('bulk.actions.delete', { target: targetPhrase }), results: response.results })
-    onDeselect(response.results.filter((r) => r.outcome === 'seriesDeleted').map((r) => r.seriesId))
-    invalidate()
+    const gone = response.results.filter((r) => r.outcome === 'seriesDeleted').map((r) => r.seriesId)
+    onDeselect(gone)
+    void forgetDeleted(queryClient, 'series', gone).then(invalidate)
   }
 
   const disabled = count === 0 || update.isPending

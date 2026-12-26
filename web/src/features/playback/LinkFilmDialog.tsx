@@ -75,7 +75,9 @@ function LinkFilmForm({ item, onClose, onLinked }: { item: PlaybackItemRef; onCl
   const save = useMutation({
     mutationFn: (target: number | null) => playback.linkItem(item.id, target, target === null ? null : versionId),
     onSuccess: async (link) => {
-      await Promise.all([queryClient.invalidateQueries({ queryKey: ['playback'] }), queryClient.invalidateQueries({ queryKey: ['movies'] })])
+      // The plays behind the dialog must show the link before it closes; the whole film list can follow.
+      void queryClient.invalidateQueries({ queryKey: ['movies'] })
+      await queryClient.invalidateQueries({ queryKey: ['playback'] })
       toast.success(link.movieId === null ? t('playback.link.unlinked') : t('playback.link.linked', { count: link.plays }))
       onClose()
       onLinked?.()

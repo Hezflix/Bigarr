@@ -20,6 +20,7 @@ import { useShadowMode } from '@/hooks/useShadowMode'
 import { MoviePlays } from '@/features/playback/MoviePlays'
 import { extraSummary } from '@/features/import/extraFiles'
 import { ManualImportDialog } from '@/features/import/ManualImportDialog'
+import { forgetDeleted } from '@/features/library/forgetDeleted'
 import { ProbeButton, ProbeDialog } from '@/features/library/ProbeDialog'
 import { EditMovieFileButton } from '@/features/movies/EditMovieFile'
 import { EditVersionDialog } from '@/features/movies/EditVersionDialog'
@@ -102,10 +103,12 @@ export function MovieDetailPage() {
     onError: (e) => toastError(e, t('common.unexpectedError')),
   })
   const remove = useMutation({
+    mutationKey: ['deleteMovie', id],
     mutationFn: ({ addImportExclusion, files }: { addImportExclusion: boolean; files: boolean }) => movies.remove(id, addImportExclusion, files),
     onSuccess: async () => {
       setDeleteOpen(false)
-      await queryClient.invalidateQueries({ queryKey: ['movies'] })
+      await forgetDeleted(queryClient, 'movie', [id])
+      void queryClient.invalidateQueries({ queryKey: ['movies'] })
       await navigate({ to: '/movies' })
     },
     onError: (e) => toastError(e, t('common.unexpectedError')),
@@ -270,7 +273,10 @@ export function MovieDetailPage() {
         title={t('movie.deleteTitle')}
         description={t('movie.confirmDelete', { title: m.title })}
         confirmLabel={t('movie.delete')}
-        onConfirm={() => remove.mutate({ addImportExclusion: exclude, files: deleteFiles })}
+        onConfirm={() => {
+          // The second click of a double click can come before the button is disabled.
+          if (queryClient.isMutating({ mutationKey: ['deleteMovie', id] }) === 0) remove.mutate({ addImportExclusion: exclude, files: deleteFiles })
+        }}
         disabled={remove.isPending}
       >
         <div className="flex flex-col gap-3">

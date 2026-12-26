@@ -24,6 +24,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { BulkDeleteDialog } from './BulkDeleteDialog'
 import type { BulkReport } from './BulkResults'
 import { targetVersions, type LibraryItem, type VersionName } from './core'
+import { forgetDeleted } from './forgetDeleted'
 import { toastError } from '@/lib/toastError'
 
 type Props = {
@@ -79,8 +80,9 @@ export function BulkToolbar({ library, shown, filtered, selected, onSelect, onDe
   })
   const onDeleted = (response: BulkDeleteResponse) => {
     onReport({ action: t('bulk.actions.delete', { target: targetPhrase }), results: response.results })
-    onDeselect(response.results.filter((r) => r.outcome === 'movieDeleted').map((r) => r.movieId))
-    invalidate()
+    const gone = response.results.filter((r) => r.outcome === 'movieDeleted').map((r) => r.movieId)
+    onDeselect(gone)
+    void forgetDeleted(queryClient, 'movie', gone).then(invalidate)
   }
 
   const busy = update.isPending || search.isPending

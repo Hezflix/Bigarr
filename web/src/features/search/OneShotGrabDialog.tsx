@@ -69,11 +69,9 @@ export function OneShotGrabDialog({ movie, release, defaultProfileId, onClose }:
     },
     onSuccess: async ({ version }) => {
       toast.success(t('oneShot.done', { name: version.name, title: release.title }))
+      for (const queryKey of [['movies'], ['queue'], ['history'], ['search', movie.id]]) void queryClient.invalidateQueries({ queryKey })
+      // The page behind lists the new version before the dialog closes; a new search asks every indexer, so it is not waited for.
       await queryClient.invalidateQueries({ queryKey: ['movie', movie.id] })
-      await queryClient.invalidateQueries({ queryKey: ['movies'] })
-      await queryClient.invalidateQueries({ queryKey: ['queue'] })
-      await queryClient.invalidateQueries({ queryKey: ['history'] })
-      await queryClient.invalidateQueries({ queryKey: ['search', movie.id] })
       onClose()
     },
     onError: (e) => setError(errorMessage(e, t('oneShot.failed'))),
