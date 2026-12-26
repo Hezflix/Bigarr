@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { ALL_MOUNTED, mountedRows, popularSize, type RowSize, seasonGapSize, seasonKey, seasonMixSize, seriesCodecSize, textWidth, widestRows } from '../src/features/mediaChecks/checkRowsModel'
+import { ALL_MOUNTED, lastRows, mountedRows, popularSize, type RowSize, seasonGapSize, seasonKey, seasonMixSize, seriesCodecSize, textWidth, widestRows } from '../src/features/mediaChecks/checkRowsModel'
 
 const size = (...widths: number[]): RowSize => ({ height: 101, widths })
 const series = { title: 'Dark', year: 2017, versionName: '1080p' }
@@ -16,6 +16,12 @@ describe('rows mounted in a check table', () => {
 
   test('keeps a row in use with its neighbours, so Tab goes on from it', () => {
     expect(mountedRows([50], 2000, [], [900])).toEqual([50, 899, 900, 901])
+  })
+
+  test('keeps the last rows, so the bottom of the page is known', () => {
+    expect(mountedRows([0], 2000, lastRows(2000), [])).toEqual([0, ...Array.from({ length: 20 }, (_, i) => 1980 + i)])
+    expect(lastRows(3)).toEqual([2, 1, 0])
+    expect(lastRows(0)).toEqual([])
   })
 
   test('never mounts a row out of the list', () => {
