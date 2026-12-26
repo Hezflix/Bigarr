@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 import { byName, merge, unmerge } from '../src/features/import/mergeParts'
-import { moveToSeason, mostCommon, range, renumber, sharedSeries } from '../src/features/import/seriesImportModel'
+import { moveToSeason, mostCommon, range, renumber, sharedSeries, tick } from '../src/features/import/seriesImportModel'
 
 // Season 1: E01–E03 (ids 11–13); season 2: E01–E10 (ids 201–210).
 const episodes = [
@@ -69,6 +69,38 @@ describe('range', () => {
     expect(range(paths, 'b', 'd')).toEqual(['b', 'c', 'd'])
     expect(range(paths, 'd', 'b')).toEqual(['b', 'c', 'd'])
     expect(range(paths, 'x', 'c')).toEqual(['c'])
+  })
+})
+
+describe('tick', () => {
+  const paths = ['a', 'b', 'c', 'd', 'e']
+  const rows = (...ticked: string[]) => Object.fromEntries(paths.map((p) => [p, { selected: ticked.includes(p), parts: [] as string[], partOf: null as string | null }]))
+  const ticked = (all: ReturnType<typeof rows>) => paths.filter((p) => all[p].selected)
+
+  test('a click turns its own row, every other row stays the same object', () => {
+    const all = rows('a')
+    const next = tick(all, paths, null, 'c')
+    expect(ticked(next)).toEqual(['a', 'c'])
+    for (const p of ['a', 'b', 'd', 'e']) expect(next[p]).toBe(all[p])
+    expect(ticked(tick(next, paths, null, 'a'))).toEqual(['c'])
+  })
+
+  test('shift gives the whole range what the clicked row becomes, either direction', () => {
+    expect(ticked(tick(rows('b'), paths, 'b', 'd'))).toEqual(['b', 'c', 'd'])
+    expect(ticked(tick(rows('a', 'b', 'c', 'd'), paths, 'd', 'b'))).toEqual(['a'])
+  })
+
+  test('a range follows what happened to the other rows since: ticked, merged, unmerged', () => {
+    const merged = merge(tick(tick(rows(), paths, null, 'b'), paths, null, 'c'), ['b', 'c'])
+    const across = tick(merged, paths, 'a', 'e')
+    expect(ticked(across)).toEqual(['a', 'b', 'd', 'e'])
+    expect(across.c).toBe(merged.c)
+    expect(ticked(tick(unmerge(merged, 'b'), paths, 'a', 'e'))).toEqual(paths)
+  })
+
+  test('a range from a row no longer in the table is the clicked row alone', () => {
+    expect(ticked(tick(rows(), paths, 'gone', 'c'))).toEqual(['c'])
+    expect(ticked(tick(merge(rows('a', 'b'), ['a', 'b']), paths, 'b', 'd'))).toEqual(['a', 'd'])
   })
 })
 

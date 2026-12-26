@@ -13,6 +13,8 @@ import { AdminAddDialog } from '@/features/requests/AdminAddDialog'
 
 type Kind = 'movie' | 'series'
 
+type Guess = { title: string | null; year: number | null; first?: number[] }
+
 /** A title found on TMDB (films) or TVDB (series) that the library does not hold yet. */
 type Outside = { key: string; tmdbId: number | null; tvdbId: number | null; title: string; year: number | null; posterUrl: string | null; overview: string | null; detail: string | null }
 
@@ -26,6 +28,24 @@ function useSettled(value: string, ms = 250) {
     return () => clearTimeout(timer)
   }, [value, ms])
   return settled
+}
+
+/** The best guesses for the file. A component of its own: ranking reads the whole library, so only an open picker does it. */
+function Guesses({ items, value, guess, onPick }: { items: GuessCandidate[]; value: number | null; guess: Guess; onPick: (id: number) => void }) {
+  const { t } = useTranslation()
+  const guesses = bestGuesses(items, guess.title, guess.year, 5, guess.first)
+  if (guesses.length === 0) return <p className="px-3 py-3 text-xs text-muted-foreground">{t('titlePicker.noGuess')}</p>
+  return (
+    <CommandGroup heading={t('titlePicker.guesses')}>
+      {guesses.map((c) => (
+        <CommandItem key={c.id} value={`guess-${c.id}`} onSelect={() => onPick(c.id)}>
+          <SparklesIcon className="text-amber-500" />
+          <span className="truncate">{label(c)}</span>
+          {c.id === value && <CheckIcon className="ml-auto" />}
+        </CommandItem>
+      ))}
+    </CommandGroup>
+  )
 }
 
 /**
@@ -46,7 +66,7 @@ export function TitlePicker({
   /** The library's films or series: the current pick's label and the guesses come from it. */
   items: GuessCandidate[]
   value: number | null
-  guess: { title: string | null; year: number | null; first?: number[] }
+  guess: Guess
   onChange: (id: number | null) => void
   testId?: string
   /** The button's text while nothing is picked (the bulk bar's "Series…"). */
@@ -85,7 +105,6 @@ export function TitlePicker({
     retry: false,
   })
 
-  const guesses = bestGuesses(items, guess.title, guess.year, 5, guess.first)
   const found = inLibrary.data?.items ?? []
   const close = () => {
     setOpen(false)
@@ -105,14 +124,6 @@ export function TitlePicker({
     close()
   }
 
-  const libraryItem = (c: GuessCandidate, key: string, sparkle: boolean) => (
-    <CommandItem key={key} value={key} onSelect={() => pick(c.id)}>
-      {sparkle && <SparklesIcon className="text-amber-500" />}
-      <span className="truncate">{label(c)}</span>
-      {c.id === value && <CheckIcon className="ml-auto" />}
-    </CommandItem>
-  )
-
   return (
     <>
       <Popover open={open} onOpenChange={(next) => (next ? setOpen(true) : close())}>
@@ -128,11 +139,7 @@ export function TitlePicker({
             <CommandList className="max-h-80">
               {!searching && (
                 <>
-                  {guesses.length > 0 ? (
-                    <CommandGroup heading={t('titlePicker.guesses')}>{guesses.map((c) => libraryItem(c, `guess-${c.id}`, true))}</CommandGroup>
-                  ) : (
-                    <p className="px-3 py-3 text-xs text-muted-foreground">{t('titlePicker.noGuess')}</p>
-                  )}
+                  <Guesses items={items} value={value} guess={guess} onPick={pick} />
                   <p className="px-3 pb-2 text-xs text-muted-foreground">{t('titlePicker.typeToSearch')}</p>
                 </>
               )}

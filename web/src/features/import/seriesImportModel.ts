@@ -51,3 +51,14 @@ export function range(paths: string[], from: string, to: string): string[] {
   if (a < 0 || b < 0) return [to]
   return paths.slice(Math.min(a, b), Math.max(a, b) + 1)
 }
+
+/**
+ * A click on a row's box: ticks or unticks it, with shift every row from `from` (the last one clicked) to it as well.
+ * Reads the rows as they are now, not as they were when the clicked one last rendered. `paths` is the whole listing: a
+ * file stitched into another is not in the table, so a range passes over it.
+ */
+export function tick<S extends { selected: boolean; partOf: string | null }>(all: Record<string, S>, paths: string[], from: string | null, to: string): Record<string, S> {
+  const selected = !all[to]?.selected
+  const clicked = from === null ? [to] : range(paths.filter((p) => !all[p]?.partOf), from, to)
+  return { ...all, ...Object.fromEntries(clicked.map((p) => [p, { ...all[p], selected }])) }
+}

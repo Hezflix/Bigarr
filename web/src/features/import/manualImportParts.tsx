@@ -1,4 +1,4 @@
-import { type FormEvent, type ReactNode, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { type FormEvent, memo, type ReactNode, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { cn } from 'cn'
 import { CheckIcon, CombineIcon, Loader2Icon } from 'lucide-react'
@@ -218,14 +218,17 @@ export function ImportFileCell({
   )
 }
 
-/** The file's quality, Unknown included: the import keeps what it detected until the user picks another. */
-export function ImportQualityCell({ value, onChange }: { value: number; onChange: (qualityId: number) => void }) {
+/**
+ * The file's quality, Unknown included: the import keeps what it detected until the user picks another. Memoised: its
+ * list of every quality is most of a row, and ticking all the rows leaves it alone. Give it a stable `onChange`.
+ */
+export const ImportQualityCell = memo(function ImportQualityCell({ value, onChange }: { value: number; onChange: (qualityId: number) => void }) {
   return (
     <TableCell className="align-top">
       <QualitySelect value={value} onChange={onChange} allowUnknown size="sm" className="min-w-36" />
     </TableCell>
   )
-}
+})
 
 /**
  * The file's release group, the one the names give until the user types another. `value` null is untouched: the import
