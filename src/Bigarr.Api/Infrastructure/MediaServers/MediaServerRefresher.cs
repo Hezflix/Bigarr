@@ -137,32 +137,61 @@ public sealed class MediaServerRefresher(EventStream stream, IServiceScopeFactor
 
     private async Task WorkAsync(CancellationToken ct)
     {
-        await foreach (var work in _work.Reader.ReadAllAsync(ct))
+        // One lane per server, so a server that hangs holds up only itself. In a lane, refreshes go one at a time in the
+        // order they were queued. A lane ends with its last refresh: there are never more than servers with work left.
+        var lanes = new Dictionary<int, Task>();
+        try
         {
-            bool done;
-            try
+            await foreach (var work in _work.Reader.ReadAllAsync(ct))
             {
-                done = await ProcessAsync(work, ct);
-            }
-            catch (OperationCanceledException) when (ct.IsCancellationRequested)
-            {
-                throw;
-            }
-            catch (Exception ex)
-            {
-                // Nothing may end this loop: it is the only worker, and a faulted one would drop every later refresh in silence.
-                logger.LogError(ex, "Refresh of {Path} on media server {Server} crashed (attempt {Attempt})", work.Path, work.ServerId, work.Attempt + 1);
-                done = false;
-            }
+                foreach (var (serverId, lane) in lanes)
+                {
+                    if (lane.IsCompleted)
+                    {
+                        lanes.Remove(serverId);
+                    }
+                }
 
-            if (done || work.Attempt >= RetryDelays.Length)
-            {
-                continue;
+                lanes[work.ServerId] = RefreshAfterAsync(lanes.GetValueOrDefault(work.ServerId, Task.CompletedTask), work, ct);
             }
-
-            var delay = RetryDelays[work.Attempt];
-            _ = RetryLaterAsync(work with { Attempt = work.Attempt + 1 }, delay, ct);
         }
+        finally
+        {
+            await Task.WhenAll(lanes.Values);
+        }
+    }
+
+    /// <summary>One refresh, once the one before it in the lane is over. Never throws: a faulted lane would lose a refresh in silence.</summary>
+    private async Task RefreshAfterAsync(Task previous, RefreshWork work, CancellationToken ct)
+    {
+        await previous.ConfigureAwait(ConfigureAwaitOptions.ForceYielding);
+        if (ct.IsCancellationRequested)
+        {
+            return;
+        }
+
+        bool done;
+        try
+        {
+            done = await ProcessAsync(work, ct);
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
+        {
+            return;
+        }
+        catch (Exception ex)
+        {
+            logger.LogError(ex, "Refresh of {Path} on media server {Server} crashed (attempt {Attempt})", work.Path, work.ServerId, work.Attempt + 1);
+            done = false;
+        }
+
+        if (done || work.Attempt >= RetryDelays.Length)
+        {
+            return;
+        }
+
+        var delay = RetryDelays[work.Attempt];
+        _ = RetryLaterAsync(work with { Attempt = work.Attempt + 1 }, delay, ct);
     }
 
     private async Task RetryLaterAsync(RefreshWork work, TimeSpan delay, CancellationToken ct)
