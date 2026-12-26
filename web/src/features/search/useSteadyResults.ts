@@ -12,7 +12,7 @@ const lookAgainMs = 200
 export function useSteadyResults<T extends { releases: unknown[] }>(latest: { view: T; partial: boolean } | undefined, results: RefObject<Element | null>) {
   const [shown, setShown] = useState(latest)
   const changed = shown?.view !== latest?.view
-  const holds = changed && latest !== undefined && shown !== undefined && shown.partial && shown.view.releases.length > 0
+  const holds = changed && latest !== undefined && shown?.partial === true && shown.view.releases.length > 0
   useLayoutEffect(() => {
     if (changed && !(holds && isInUse(results.current))) setShown(latest)
   }, [changed, holds, latest, results])
