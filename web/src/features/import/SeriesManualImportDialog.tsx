@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type MouseEvent } from 'react'
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { cn } from 'cn'
 import { ChevronDownIcon, XIcon } from 'lucide-react'
@@ -22,7 +22,7 @@ import { SeasonSelect } from '@/components/SeasonSelect'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { type BulkAction, SeriesBatchBar, SeriesSelectionBar } from '@/features/import/SeriesImportBars'
 import { merge, unmerge } from '@/features/import/mergeParts'
-import { mostCommon, moveToSeason, range, sharedSeries } from '@/features/import/seriesImportModel'
+import { mostCommon, moveToSeason, sharedSeries, tick } from '@/features/import/seriesImportModel'
 import { TitlePicker } from '@/features/import/TitlePicker'
 import { titleFromFileName } from '@/features/import/titleGuess'
 import { VersionSelect } from '@/features/import/VersionSelect'
@@ -41,7 +41,18 @@ const code = (e: { seasonNumber: number; episodeNumber: number }) => episodeCode
 
 const complete = (s: Selection) => s.versionId !== null && s.episodeIds.length > 0
 
+/** The same array on every render while nothing is listed. */
+const noFiles: SeriesManualImportFile[] = []
+
 const defaultVersion = (show: SeriesSummary | undefined) => show?.versions.find((v) => v.isDefault)?.id ?? show?.versions[0]?.id ?? null
+
+/** A row moved to another series: the version the bar holds for it, else the series' default; the file's own episodes only on its own series. */
+function toSeries(file: SeriesManualImportFile, current: Selection, id: number | null, batch: Batch, library: SeriesSummary[]): Selection {
+  const version = id === file.seriesId && file.versionId !== null ? file.versionId : id !== null && id === batch.seriesId ? batch.versionId : defaultVersion(library.find((x) => x.id === id))
+  const episodeIds = id === file.seriesId ? file.episodes.map((e) => e.id) : id === current.seriesId ? current.episodeIds : []
+  const next = { ...current, seriesId: id, versionId: version, episodeIds }
+  return { ...next, selected: current.selected && complete(next) }
+}
 
 /**
  * Manual import for series (Sonarr's interactive import): the files under a path or behind a queued download, each with
@@ -103,18 +114,10 @@ export function SeriesManualImportDialog({ grabId, path: initialPath, seriesId, 
     setResults(null)
   }, [listing.data])
 
-  const listed = listing.data?.files ?? []
+  const listed = listing.data?.files ?? noFiles
   const byPath = (p: string) => listed.find((f) => f.path === p)
   // A file stitched into another row is shown there, not as a row of its own.
   const files = listed.filter((f) => !selections[f.path]?.partOf)
-
-  /** A row moved to another series: the version the bar holds for it, else the series' default; the file's own episodes only on its own series. */
-  const toSeries = (file: SeriesManualImportFile, current: Selection, id: number | null): Selection => {
-    const version = id === file.seriesId && file.versionId !== null ? file.versionId : id !== null && id === batch.seriesId ? batch.versionId : defaultVersion(sortedSeries.find((x) => x.id === id))
-    const episodeIds = id === file.seriesId ? file.episodes.map((e) => e.id) : id === current.seriesId ? current.episodeIds : []
-    const next = { ...current, seriesId: id, versionId: version, episodeIds }
-    return { ...next, selected: current.selected && complete(next) }
-  }
 
   const items: SeriesManualImportItem[] = Object.entries(selections).flatMap(([filePath, s]) =>
     !s.selected || s.partOf !== null || !complete(s) || s.versionId === null
@@ -132,8 +135,18 @@ export function SeriesManualImportDialog({ grabId, path: initialPath, seriesId, 
     invalidate: ['queue', 'series', 'seriesFiles', 'episodes'],
   })
 
-  const update = (filePath: string, patch: Partial<Selection>) => setSelections((s) => ({ ...s, [filePath]: { ...s[filePath], ...patch } }))
-  const open = (key: string) => setOpened((o) => new Set(o).add(key))
+  // Stable, like every prop of an ImportRow: a tick or a key renders its own row, not all of them.
+  const update = useCallback((filePath: string, patch: Partial<Selection>) => setSelections((s) => ({ ...s, [filePath]: { ...s[filePath], ...patch } })), [])
+  const open = useCallback((key: string) => setOpened((o) => new Set(o).add(key)), [])
+  const onUnmerge = useCallback((filePath: string) => setSelections((all) => unmerge(all, filePath)), [])
+  const onTick = useCallback(
+    (filePath: string, shift: boolean) => {
+      const from = shift ? lastTicked.current : null
+      lastTicked.current = filePath
+      setSelections((all) => tick(all, listed.map((f) => f.path), from, filePath))
+    },
+    [listed],
+  )
 
   /** The bar's series: every row that followed the bar (or had none) follows it to the new one. */
   const onBatchSeries = (id: number | null) => {
@@ -143,7 +156,7 @@ export function SeriesManualImportDialog({ grabId, path: initialPath, seriesId, 
         Object.entries(all).map(([p, s]) => {
           const file = byPath(p)
           if (!file || (s.seriesId !== batch.seriesId && s.seriesId !== null)) return [p, s]
-          const moved = toSeries(file, s, id)
+          const moved = toSeries(file, s, id, batch, sortedSeries)
           return [p, id === file.seriesId || version === null ? moved : { ...moved, versionId: version }]
         }),
       ),
@@ -160,12 +173,6 @@ export function SeriesManualImportDialog({ grabId, path: initialPath, seriesId, 
   }
 
   const ticked = files.filter((f) => selections[f.path]?.selected)
-  const onTick = (filePath: string, event: MouseEvent) => {
-    const on = !selections[filePath]?.selected
-    const paths = event.shiftKey && lastTicked.current ? range(files.map((f) => f.path), lastTicked.current, filePath) : [filePath]
-    setSelections((all) => ({ ...all, ...Object.fromEntries(paths.map((p) => [p, { ...all[p], selected: on }])) }))
-    lastTicked.current = filePath
-  }
   const allTicked = files.length > 0 && ticked.length === files.length
   const tickAll = (on: boolean) => setSelections((all) => Object.fromEntries(Object.entries(all).map(([p, s]) => [p, { ...s, selected: on && s.partOf === null }])))
 
@@ -190,7 +197,7 @@ export function SeriesManualImportDialog({ grabId, path: initialPath, seriesId, 
           if (!paths.has(p) || !file) return [p, s]
           switch (action.kind) {
             case 'series':
-              return [p, { ...toSeries(file, s, action.seriesId), selected: true }]
+              return [p, { ...toSeries(file, s, action.seriesId, batch, sortedSeries), selected: true }]
             case 'season': {
               const moved = moveToSeason(s.episodeIds, episodes, action.season)
               return [p, moved === null ? s : { ...s, episodeIds: moved }]
@@ -211,9 +218,6 @@ export function SeriesManualImportDialog({ grabId, path: initialPath, seriesId, 
       ),
     )
   }
-
-  const batchShow = sortedSeries.find((x) => x.id === batch.seriesId)
-  const versionName = (show: SeriesSummary | undefined, id: number | null) => show?.versions.find((v) => v.id === id)?.name
 
   return (
     <Dialog open onOpenChange={(next) => !next && onClose()}>
@@ -267,86 +271,22 @@ export function SeriesManualImportDialog({ grabId, path: initialPath, seriesId, 
                   {files.map((file) => {
                     const selection = selections[file.path]
                     if (!selection) return null
-                    const show = sortedSeries.find((s) => s.id === selection.seriesId)
-                    const result = results?.find((r) => r.path === file.path)
-                    const ownSeries = selection.seriesId !== batch.seriesId || opened.has(`${file.path}:series`)
-                    const ownVersion = selection.seriesId !== batch.seriesId || selection.versionId !== batch.versionId || opened.has(`${file.path}:version`)
                     return (
-                      <TableRow key={file.path} data-testid="series-manual-import-file" className={cn(!selection.selected && 'text-muted-foreground', selection.selected && 'bg-primary/5')}>
-                        <TableCell className="align-top">
-                          <Checkbox checked={selection.selected} onClick={(e) => onTick(file.path, e)} aria-label={t('manualImport.select')} />
-                        </TableCell>
-                        <ImportFileCell
-                          file={file}
-                          selected={selection.selected}
-                          extras={selection.extras}
-                          onExtras={(extras) => update(file.path, { extras })}
-                          extrasLabel={t('seriesImport.extras', { count: file.extras.length })}
-                          result={result}
-                          className="max-w-[22rem]"
-                        >
-                          {selection.parts.length > 0 && <MergedParts parts={selection.parts.map((p) => byPath(p)?.relativePath ?? p)} onUnmerge={() => setSelections((all) => unmerge(all, file.path))} testId="series-manual-import" />}
-                          {file.rejections.length > 0 && selection.seriesId === file.seriesId && (
-                            <ReasonList reasons={file.rejections} temporary className="mt-1 max-w-[20rem] text-xs" />
-                          )}
-                        </ImportFileCell>
-                        <ImportQualityCell value={selection.qualityId} onChange={(qualityId) => update(file.path, { qualityId })} />
-                        <ImportReleaseGroupCell value={selection.releaseGroup} detected={file.releaseGroup} onChange={(releaseGroup) => update(file.path, { releaseGroup })} fileName={file.relativePath} />
-                        <TableCell className="align-top">
-                          {ownSeries ? (
-                            <span className="flex items-start gap-1">
-                              <TitlePicker
-                                kind="series"
-                                items={sortedSeries}
-                                value={selection.seriesId}
-                                guess={{ title: titleFromFileName(file.name), year: null, first: batch.seriesId === null ? [] : [batch.seriesId] }}
-                                testId="series-manual-import-series"
-                                onChange={(id) => update(file.path, toSeries(file, selection, id))}
-                              />
-                              {batch.seriesId !== null && selection.seriesId !== batch.seriesId && (
-                                <Button type="button" variant="ghost" size="icon" className="size-8" onClick={() => update(file.path, toSeries(file, selection, batch.seriesId))} aria-label={t('seriesImport.batch.reset')} title={t('seriesImport.batch.reset')}>
-                                  <XIcon />
-                                </Button>
-                              )}
-                            </span>
-                          ) : (
-                            <FollowsBar onOther={() => open(`${file.path}:series`)} testId="series-manual-import-series-same" />
-                          )}
-                          {/* The mapper's word on its own guess only: a row that now follows the bar is past it. */}
-                          {file.matchReason && selection.episodeIds.length === 0 && selection.seriesId === file.seriesId && (
-                            <span className="mt-1 block max-w-64 text-xs text-muted-foreground" data-testid="series-manual-import-reason">
-                              {file.matchReason}
-                            </span>
-                          )}
-                        </TableCell>
-                        <TableCell className="align-top">
-                          {ownVersion ? (
-                            <span className="flex items-start gap-1">
-                              <VersionSelect versions={show?.versions} value={selection.versionId} onChange={(versionId) => update(file.path, { versionId })} placeholder={t('manualImport.noVersion')} />
-                              {selection.seriesId === batch.seriesId && selection.versionId !== batch.versionId && (
-                                <Button type="button" variant="ghost" size="icon" className="size-8" onClick={() => update(file.path, { versionId: batch.versionId })} aria-label={t('seriesImport.batch.reset')} title={t('seriesImport.batch.reset')}>
-                                  <XIcon />
-                                </Button>
-                              )}
-                            </span>
-                          ) : (
-                            <FollowsBar label={versionName(batchShow, batch.versionId)} onOther={() => open(`${file.path}:version`)} testId="series-manual-import-version-same" />
-                          )}
-                        </TableCell>
-                        <TableCell className="align-top">
-                          {selection.seriesId === null ? (
-                            <span className="text-xs text-muted-foreground">{t('common.none')}</span>
-                          ) : (
-                            <EpisodePicker
-                              key={selection.seriesId}
-                              seriesId={selection.seriesId}
-                              value={selection.episodeIds}
-                              proposed={file}
-                              onChange={(ids) => update(file.path, { episodeIds: ids, selected: ids.length > 0 && selection.versionId !== null ? true : selection.selected })}
-                            />
-                          )}
-                        </TableCell>
-                      </TableRow>
+                      <ImportRow
+                        key={file.path}
+                        file={file}
+                        selection={selection}
+                        batch={batch}
+                        library={sortedSeries}
+                        listed={listed}
+                        result={results?.find((r) => r.path === file.path)}
+                        seriesOpened={opened.has(`${file.path}:series`)}
+                        versionOpened={opened.has(`${file.path}:version`)}
+                        onTick={onTick}
+                        onUpdate={update}
+                        onOpen={open}
+                        onUnmerge={onUnmerge}
+                      />
                     )
                   })}
                 </TableBody>
@@ -371,6 +311,109 @@ export function SeriesManualImportDialog({ grabId, path: initialPath, seriesId, 
     </Dialog>
   )
 }
+
+type ImportRowProps = {
+  file: SeriesManualImportFile
+  selection: Selection
+  batch: Batch
+  library: SeriesSummary[]
+  /** Every file of the listing: the names of the parts stitched after this one. */
+  listed: SeriesManualImportFile[]
+  result: SeriesManualImportResult | undefined
+  /** The user asked for this row's own series, or version, while still equal to the bar's. */
+  seriesOpened: boolean
+  versionOpened: boolean
+  onTick: (path: string, shift: boolean) => void
+  onUpdate: (path: string, patch: Partial<Selection>) => void
+  onOpen: (key: string) => void
+  onUnmerge: (path: string) => void
+}
+
+/** Memoised: with hundreds of files, a change to one row must not render the others. Keep its props stable. */
+const ImportRow = memo(function ImportRow({ file, selection, batch, library, listed, result, seriesOpened, versionOpened, onTick, onUpdate, onOpen, onUnmerge }: ImportRowProps) {
+  const { t } = useTranslation()
+  const onQuality = useCallback((qualityId: number) => onUpdate(file.path, { qualityId }), [onUpdate, file.path])
+  const show = library.find((s) => s.id === selection.seriesId)
+  const ownSeries = selection.seriesId !== batch.seriesId || seriesOpened
+  const ownVersion = selection.seriesId !== batch.seriesId || selection.versionId !== batch.versionId || versionOpened
+  return (
+    <TableRow data-testid="series-manual-import-file" className={cn(!selection.selected && 'text-muted-foreground', selection.selected && 'bg-primary/5')}>
+      <TableCell className="align-top">
+        <Checkbox checked={selection.selected} onClick={(e) => onTick(file.path, e.shiftKey)} aria-label={t('manualImport.select')} />
+      </TableCell>
+      <ImportFileCell
+        file={file}
+        selected={selection.selected}
+        extras={selection.extras}
+        onExtras={(extras) => onUpdate(file.path, { extras })}
+        extrasLabel={t('seriesImport.extras', { count: file.extras.length })}
+        result={result}
+        className="max-w-[22rem]"
+      >
+        {selection.parts.length > 0 && <MergedParts parts={selection.parts.map((p) => listed.find((f) => f.path === p)?.relativePath ?? p)} onUnmerge={() => onUnmerge(file.path)} testId="series-manual-import" />}
+        {file.rejections.length > 0 && selection.seriesId === file.seriesId && (
+          <ReasonList reasons={file.rejections} temporary className="mt-1 max-w-[20rem] text-xs" />
+        )}
+      </ImportFileCell>
+      <ImportQualityCell value={selection.qualityId} onChange={onQuality} />
+      <ImportReleaseGroupCell value={selection.releaseGroup} detected={file.releaseGroup} onChange={(releaseGroup) => onUpdate(file.path, { releaseGroup })} fileName={file.relativePath} />
+      <TableCell className="align-top">
+        {ownSeries ? (
+          <span className="flex items-start gap-1">
+            <TitlePicker
+              kind="series"
+              items={library}
+              value={selection.seriesId}
+              guess={{ title: titleFromFileName(file.name), year: null, first: batch.seriesId === null ? [] : [batch.seriesId] }}
+              testId="series-manual-import-series"
+              onChange={(id) => onUpdate(file.path, toSeries(file, selection, id, batch, library))}
+            />
+            {batch.seriesId !== null && selection.seriesId !== batch.seriesId && (
+              <Button type="button" variant="ghost" size="icon" className="size-8" onClick={() => onUpdate(file.path, toSeries(file, selection, batch.seriesId, batch, library))} aria-label={t('seriesImport.batch.reset')} title={t('seriesImport.batch.reset')}>
+                <XIcon />
+              </Button>
+            )}
+          </span>
+        ) : (
+          <FollowsBar onOther={() => onOpen(`${file.path}:series`)} testId="series-manual-import-series-same" />
+        )}
+        {/* The mapper's word on its own guess only: a row that now follows the bar is past it. */}
+        {file.matchReason && selection.episodeIds.length === 0 && selection.seriesId === file.seriesId && (
+          <span className="mt-1 block max-w-64 text-xs text-muted-foreground" data-testid="series-manual-import-reason">
+            {file.matchReason}
+          </span>
+        )}
+      </TableCell>
+      <TableCell className="align-top">
+        {ownVersion ? (
+          <span className="flex items-start gap-1">
+            <VersionSelect versions={show?.versions} value={selection.versionId} onChange={(versionId) => onUpdate(file.path, { versionId })} placeholder={t('manualImport.noVersion')} />
+            {selection.seriesId === batch.seriesId && selection.versionId !== batch.versionId && (
+              <Button type="button" variant="ghost" size="icon" className="size-8" onClick={() => onUpdate(file.path, { versionId: batch.versionId })} aria-label={t('seriesImport.batch.reset')} title={t('seriesImport.batch.reset')}>
+                <XIcon />
+              </Button>
+            )}
+          </span>
+        ) : (
+          <FollowsBar label={library.find((s) => s.id === batch.seriesId)?.versions.find((v) => v.id === batch.versionId)?.name} onOther={() => onOpen(`${file.path}:version`)} testId="series-manual-import-version-same" />
+        )}
+      </TableCell>
+      <TableCell className="align-top">
+        {selection.seriesId === null ? (
+          <span className="text-xs text-muted-foreground">{t('common.none')}</span>
+        ) : (
+          <EpisodePicker
+            key={selection.seriesId}
+            seriesId={selection.seriesId}
+            value={selection.episodeIds}
+            proposed={file}
+            onChange={(ids) => onUpdate(file.path, { episodeIds: ids, selected: ids.length > 0 && selection.versionId !== null ? true : selection.selected })}
+          />
+        )}
+      </TableCell>
+    </TableRow>
+  )
+})
 
 /** A cell that follows the bar: what it holds, muted, and a way to give this row its own. */
 function FollowsBar({ label, onOther, testId }: { label?: string; onOther: () => void; testId?: string }) {

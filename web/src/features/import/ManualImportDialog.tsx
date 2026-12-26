@@ -1,10 +1,10 @@
-import { useEffect, useMemo, useState } from 'react'
+import { memo, useCallback, useEffect, useMemo, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { cn } from 'cn'
 import { CombineIcon } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { TableFrame } from '@/components/TableFrame'
-import { manualImport, movies, type ManualImportFile, type ManualImportItem, type ManualImportResult } from '@/api/client'
+import { manualImport, movies, type ManualImportFile, type ManualImportItem, type ManualImportResult, type MovieSummary } from '@/api/client'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
@@ -23,6 +23,9 @@ import { approvedStyle } from '@/features/search/releaseTable'
  * this one into a single file (CD2…); `partOf`: the row this file was stitched into (it leaves the table).
  */
 type Selection = { selected: boolean; movieId: number | null; versionId: number | null; qualityId: number; extras: string[]; releaseGroup: string | null; parts: string[]; partOf: string | null }
+
+/** The same array on every render while nothing is listed. */
+const noFiles: ManualImportFile[] = []
 
 /**
  * Manual import: the files under a path or behind a queued download, each with the film, version and
@@ -87,9 +90,11 @@ export function ManualImportDialog({ grabId, path: initialPath, movieId: forMovi
     invalidate: ['queue', 'movies', 'movie', 'unmapped', 'rootFolders'],
   })
 
-  const update = (filePath: string, patch: Partial<Selection>) => setSelections((s) => ({ ...s, [filePath]: { ...s[filePath], ...patch } }))
+  // Stable, like every prop of an ImportRow: a tick or a key renders its own row, not all of them.
+  const update = useCallback((filePath: string, patch: Partial<Selection>) => setSelections((s) => ({ ...s, [filePath]: { ...s[filePath], ...patch } })), [])
+  const onUnmerge = useCallback((filePath: string) => setSelections((all) => unmerge(all, filePath)), [])
 
-  const listed = listing.data?.files ?? []
+  const listed = listing.data?.files ?? noFiles
   // A file stitched into another row is shown there, not as a row of its own.
   const files = listed.filter((f) => !selections[f.path]?.partOf)
   // Ticked files bound for one version would replace each other one by one: the parts of one film (CD1, CD2), most likely.
@@ -162,66 +167,17 @@ export function ManualImportDialog({ grabId, path: initialPath, movieId: forMovi
                 {files.map((file) => {
                   const selection = selections[file.path]
                   if (!selection) return null
-                  const movie = sortedMovies.find((m) => m.id === selection.movieId)
-                  const result = results?.find((r) => r.path === file.path)
                   return (
-                    <TableRow key={file.path} data-testid="manual-import-file" className={cn(!selection.selected && 'text-muted-foreground')}>
-                      <TableCell className="align-top">
-                        <Checkbox
-                          checked={selection.selected}
-                          onCheckedChange={(v) => update(file.path, { selected: v === true })}
-                          aria-label={t('manualImport.select')}
-                          disabled={selection.versionId === null}
-                        />
-                      </TableCell>
-                      <ImportFileCell
-                        file={file}
-                        edition={file.edition}
-                        selected={selection.selected}
-                        extras={selection.extras}
-                        onExtras={(extras) => update(file.path, { extras })}
-                        extrasLabel={t('manualImport.extras', { count: file.extras.length })}
-                        extrasTestId="manual-import-extras"
-                        result={result}
-                        className="max-w-[24rem]"
-                      >
-                        {selection.parts.length > 0 && (
-                          <MergedParts parts={selection.parts.map((p) => listed.find((f) => f.path === p)?.relativePath ?? p)} onUnmerge={() => setSelections((all) => unmerge(all, file.path))} testId="manual-import" />
-                        )}
-                      </ImportFileCell>
-                      <ImportQualityCell value={selection.qualityId} onChange={(qualityId) => update(file.path, { qualityId })} />
-                      <ImportReleaseGroupCell value={selection.releaseGroup} detected={file.releaseGroup} onChange={(releaseGroup) => update(file.path, { releaseGroup })} fileName={file.relativePath} />
-                      <TableCell className="align-top">
-                        <TitlePicker
-                          kind="movie"
-                          items={sortedMovies}
-                          value={selection.movieId}
-                          guess={{ title: file.parsedTitle, year: file.parsedYear }}
-                          testId="manual-import-movie"
-                          onChange={(movieId) => {
-                            const target = sortedMovies.find((m) => m.id === movieId)
-                            const defaultVersion = movieId === file.movieId ? file.versionId : (target?.versions.find((x) => x.isDefault)?.id ?? target?.versions[0]?.id ?? null)
-                            update(file.path, { movieId, versionId: defaultVersion, selected: defaultVersion !== null })
-                          }}
-                        />
-                        {selection.movieId === null && (
-                          <span className="mt-1 block max-w-64 text-xs text-muted-foreground">
-                            {file.matchReason ?? t('manualImport.noMovie')} {t('manualImport.noMovieHint')}
-                          </span>
-                        )}
-                      </TableCell>
-                      <TableCell className="align-top">
-                        <VersionSelect
-                          versions={movie?.versions}
-                          value={selection.versionId}
-                          onChange={(versionId) => update(file.path, { versionId, selected: true })}
-                          placeholder={t('manualImport.noVersion')}
-                        />
-                      </TableCell>
-                      <TableCell className="min-w-[12rem] align-top whitespace-normal">
-                        <Verdict file={file} movieId={selection.movieId} versionId={selection.versionId} />
-                      </TableCell>
-                    </TableRow>
+                    <ImportRow
+                      key={file.path}
+                      file={file}
+                      selection={selection}
+                      library={sortedMovies}
+                      listed={listed}
+                      result={results?.find((r) => r.path === file.path)}
+                      onUpdate={update}
+                      onUnmerge={onUnmerge}
+                    />
                   )
                 })}
               </TableBody>
@@ -245,6 +201,83 @@ export function ManualImportDialog({ grabId, path: initialPath, movieId: forMovi
     </Dialog>
   )
 }
+
+type ImportRowProps = {
+  file: ManualImportFile
+  selection: Selection
+  library: MovieSummary[]
+  /** Every file of the listing: the names of the parts stitched after this one. */
+  listed: ManualImportFile[]
+  result: ManualImportResult | undefined
+  onUpdate: (path: string, patch: Partial<Selection>) => void
+  onUnmerge: (path: string) => void
+}
+
+/** Memoised: with hundreds of files, a change to one row must not render the others. Keep its props stable. */
+const ImportRow = memo(function ImportRow({ file, selection, library, listed, result, onUpdate, onUnmerge }: ImportRowProps) {
+  const { t } = useTranslation()
+  const onQuality = useCallback((qualityId: number) => onUpdate(file.path, { qualityId }), [onUpdate, file.path])
+  const movie = library.find((m) => m.id === selection.movieId)
+  return (
+    <TableRow data-testid="manual-import-file" className={cn(!selection.selected && 'text-muted-foreground')}>
+      <TableCell className="align-top">
+        <Checkbox
+          checked={selection.selected}
+          onCheckedChange={(v) => onUpdate(file.path, { selected: v === true })}
+          aria-label={t('manualImport.select')}
+          disabled={selection.versionId === null}
+        />
+      </TableCell>
+      <ImportFileCell
+        file={file}
+        edition={file.edition}
+        selected={selection.selected}
+        extras={selection.extras}
+        onExtras={(extras) => onUpdate(file.path, { extras })}
+        extrasLabel={t('manualImport.extras', { count: file.extras.length })}
+        extrasTestId="manual-import-extras"
+        result={result}
+        className="max-w-[24rem]"
+      >
+        {selection.parts.length > 0 && (
+          <MergedParts parts={selection.parts.map((p) => listed.find((f) => f.path === p)?.relativePath ?? p)} onUnmerge={() => onUnmerge(file.path)} testId="manual-import" />
+        )}
+      </ImportFileCell>
+      <ImportQualityCell value={selection.qualityId} onChange={onQuality} />
+      <ImportReleaseGroupCell value={selection.releaseGroup} detected={file.releaseGroup} onChange={(releaseGroup) => onUpdate(file.path, { releaseGroup })} fileName={file.relativePath} />
+      <TableCell className="align-top">
+        <TitlePicker
+          kind="movie"
+          items={library}
+          value={selection.movieId}
+          guess={{ title: file.parsedTitle, year: file.parsedYear }}
+          testId="manual-import-movie"
+          onChange={(movieId) => {
+            const target = library.find((m) => m.id === movieId)
+            const defaultVersion = movieId === file.movieId ? file.versionId : (target?.versions.find((x) => x.isDefault)?.id ?? target?.versions[0]?.id ?? null)
+            onUpdate(file.path, { movieId, versionId: defaultVersion, selected: defaultVersion !== null })
+          }}
+        />
+        {selection.movieId === null && (
+          <span className="mt-1 block max-w-64 text-xs text-muted-foreground">
+            {file.matchReason ?? t('manualImport.noMovie')} {t('manualImport.noMovieHint')}
+          </span>
+        )}
+      </TableCell>
+      <TableCell className="align-top">
+        <VersionSelect
+          versions={movie?.versions}
+          value={selection.versionId}
+          onChange={(versionId) => onUpdate(file.path, { versionId, selected: true })}
+          placeholder={t('manualImport.noVersion')}
+        />
+      </TableCell>
+      <TableCell className="min-w-[12rem] align-top whitespace-normal">
+        <Verdict file={file} movieId={selection.movieId} versionId={selection.versionId} />
+      </TableCell>
+    </TableRow>
+  )
+})
 
 /** The engine's opinion for the suggested film only: once the user picks another film there is nothing to show. */
 function Verdict({ file, movieId, versionId }: { file: ManualImportFile; movieId: number | null; versionId: number | null }) {
