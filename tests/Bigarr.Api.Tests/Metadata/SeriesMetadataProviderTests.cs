@@ -313,7 +313,7 @@ public sealed class SeriesMetadataProviderTests
     private static SeriesMetadataProvider Provider(Stub stub)
     {
         var tmdbOptions = Options.Create(new MetadataOptions { ApiKey = "tmdb-test-key" });
-        var tmdbHttp = new HttpClient(new TmdbAuthHandler(tmdbOptions) { InnerHandler = stub }) { BaseAddress = new Uri("https://api.themoviedb.org/3/") };
+        var tmdbHttp = new HttpClient(new TmdbAuthHandler(tmdbOptions, new TmdbTraffic(TimeProvider.System)) { InnerHandler = stub }) { BaseAddress = new Uri("https://api.themoviedb.org/3/") };
         var (tvdb, _) = Tvdb(stub);
         return new SeriesMetadataProvider(
             tvdb,
