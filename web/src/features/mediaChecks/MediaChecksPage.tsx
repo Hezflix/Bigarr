@@ -13,13 +13,15 @@ import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Skeleton } from '@/components/ui/skeleton'
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
+import { Table, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { AutomaticSearchButton, InteractiveSearchButton, InteractiveSearchIcon } from '@/features/search/SearchButtons'
 import { SeasonAlignDialog } from '@/features/series/SeasonAlignDialog'
 import { toastEpisodeSearch } from '@/features/series/useEpisodeAutomaticSearch'
 import { WantedTitle } from '@/features/wanted/wantedTable'
 import { episodeCode } from '@/lib/episodeCode'
 import { formatBytes } from '@/i18n'
+import { CheckRows } from './CheckRows'
+import { popularKey, popularSize, seasonGapSize, seasonKey, seasonMixSize, seriesCodecKey, seriesCodecSize } from './checkRowsModel'
 import {
   codecLabel,
   episodeRanges,
@@ -148,11 +150,9 @@ function SeriesCodecs() {
             <TableHead className="w-0 text-right">{t('mediaChecks.actions')}</TableHead>
           </TableRow>
         </TableHeader>
-        <TableBody>
-          {sorted.map((item) => (
-            <SeriesCodecRow key={item.series.versionId} item={item} onSearch={ask} />
-          ))}
-        </TableBody>
+        <CheckRows items={sorted} rowKey={seriesCodecKey} size={seriesCodecSize} columns={SERIES_CODEC_COLUMNS.length + 1}>
+          {(item) => <SeriesCodecRow item={item} onSearch={ask} />}
+        </CheckRows>
       </Table>
       {dialog}
     </CheckTable>
@@ -181,11 +181,9 @@ function SeasonGaps() {
             <TableHead className="w-0 text-right">{t('mediaChecks.actions')}</TableHead>
           </TableRow>
         </TableHeader>
-        <TableBody>
-          {sorted.map((item) => (
-            <SeasonGapRow key={`${item.series.versionId}-${item.seasonNumber}`} item={item} onSearch={ask} />
-          ))}
-        </TableBody>
+        <CheckRows items={sorted} rowKey={seasonKey} size={seasonGapSize} columns={SEASON_GAP_COLUMNS.length + 1}>
+          {(item) => <SeasonGapRow item={item} onSearch={ask} />}
+        </CheckRows>
       </Table>
       {dialog}
     </CheckTable>
@@ -357,11 +355,9 @@ function SeasonMixTable({ items, mode }: { items: SeasonMix[]; mode: 'codec' | '
             <TableHead className="w-0 text-right">{t('mediaChecks.actions')}</TableHead>
           </TableRow>
         </TableHeader>
-        <TableBody>
-          {sorted.map((item) => (
-            <SeasonMixRow key={`${item.series.versionId}-${item.seasonNumber}`} item={item} mode={mode} onSearch={ask} />
-          ))}
-        </TableBody>
+        <CheckRows items={sorted} rowKey={seasonKey} size={seasonMixSize} columns={SEASON_MIX_COLUMNS.length + 1}>
+          {(item) => <SeasonMixRow item={item} mode={mode} onSearch={ask} />}
+        </CheckRows>
       </Table>
       {dialog}
     </>
@@ -544,11 +540,9 @@ function PopularFilms() {
               <TableHead className="w-0 text-right">{t('mediaChecks.actions')}</TableHead>
             </TableRow>
           </TableHeader>
-          <TableBody>
-            {sorted.map((item) => (
-              <PopularRow key={item.versionId} item={item} />
-            ))}
-          </TableBody>
+          <CheckRows items={sorted} rowKey={popularKey} size={popularSize} columns={POPULAR_COLUMNS.length + 1}>
+            {(item) => <PopularRow item={item} />}
+          </CheckRows>
         </Table>
       </CheckTable>
     </>
