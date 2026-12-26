@@ -62,6 +62,9 @@ export function widestRows(sizes: readonly RowSize[]): number[] {
   return [...new Set(widest)]
 }
 
+/** The indexes of the last rows, about as many as a window shows. */
+export const lastRows = (count: number) => Array.from({ length: Math.min(20, count) }, (_, i) => count - 1 - i)
+
 /**
  * The indexes to mount, in order: the rows near the viewport, the `always` ones, and the rows in use with the row
  * before and after each, so that Tab goes on from one even after it was scrolled away.
