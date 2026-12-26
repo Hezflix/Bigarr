@@ -31,9 +31,9 @@ public sealed class ScriptedFeedClient : IIndexerClient
 
     public Task<IndexerCapabilities> GetCapabilitiesAsync(Indexer indexer, CancellationToken cancellationToken) => Task.FromResult(IndexerCapabilities.Everything);
 
-    public Task<IReadOnlyList<ReleaseInfo>> SearchAsync(Indexer indexer, MovieSearchCriteria criteria, CancellationToken cancellationToken) => Task.FromResult<IReadOnlyList<ReleaseInfo>>([]);
+    public Task<IReadOnlyList<ReleaseInfo>> SearchAsync(Indexer indexer, MovieSearchCriteria criteria, CancellationToken cancellationToken, Action<IReadOnlyList<ReleaseInfo>>? answered = null) => Task.FromResult<IReadOnlyList<ReleaseInfo>>([]);
 
-    public Task<IReadOnlyList<ReleaseInfo>> SearchSeriesAsync(Indexer indexer, SeriesSearchCriteria criteria, Func<CancellationToken, Task> pace, CancellationToken cancellationToken) => Task.FromResult<IReadOnlyList<ReleaseInfo>>([]);
+    public Task<IReadOnlyList<ReleaseInfo>> SearchSeriesAsync(Indexer indexer, SeriesSearchCriteria criteria, Func<CancellationToken, Task> pace, CancellationToken cancellationToken, Action<IReadOnlyList<ReleaseInfo>>? answered = null) => Task.FromResult<IReadOnlyList<ReleaseInfo>>([]);
 
     public Task<IReadOnlyList<ReleaseInfo>> FetchRecentAsync(Indexer indexer, CancellationToken cancellationToken) => Task.FromResult(Films(indexer));
 

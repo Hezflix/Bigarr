@@ -30,7 +30,7 @@ public sealed class IndexerGatewayTests
         public Task<IndexerCapabilities> GetCapabilitiesAsync(Indexer indexer, CancellationToken cancellationToken) =>
             Task.FromResult(IndexerCapabilities.Everything);
 
-        public Task<IReadOnlyList<ReleaseInfo>> SearchAsync(Indexer indexer, MovieSearchCriteria criteria, CancellationToken cancellationToken)
+        public Task<IReadOnlyList<ReleaseInfo>> SearchAsync(Indexer indexer, MovieSearchCriteria criteria, CancellationToken cancellationToken, Action<IReadOnlyList<ReleaseInfo>>? answered = null)
         {
             Calls++;
             return Task.FromResult(script.Dequeue()());
@@ -39,7 +39,7 @@ public sealed class IndexerGatewayTests
         public Task<IReadOnlyList<ReleaseInfo>> FetchRecentAsync(Indexer indexer, CancellationToken cancellationToken) => SearchAsync(indexer, Criteria, cancellationToken);
 
         /// <summary>A series search of three requests (ids, then two titles), each paced by the gateway.</summary>
-        public async Task<IReadOnlyList<ReleaseInfo>> SearchSeriesAsync(Indexer indexer, SeriesSearchCriteria criteria, Func<CancellationToken, Task> pace, CancellationToken cancellationToken)
+        public async Task<IReadOnlyList<ReleaseInfo>> SearchSeriesAsync(Indexer indexer, SeriesSearchCriteria criteria, Func<CancellationToken, Task> pace, CancellationToken cancellationToken, Action<IReadOnlyList<ReleaseInfo>>? answered = null)
         {
             for (var i = 0; i < 3; i++)
             {

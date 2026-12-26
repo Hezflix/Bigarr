@@ -49,7 +49,7 @@ public sealed partial class TorznabClient(IHttpClientFactory httpClientFactory, 
 
     public void ForgetCapabilities(Indexer indexer) => _capabilities.TryRemove(CacheKey(indexer), out _);
 
-    public async Task<IReadOnlyList<ReleaseInfo>> SearchAsync(Indexer indexer, MovieSearchCriteria criteria, CancellationToken cancellationToken)
+    public async Task<IReadOnlyList<ReleaseInfo>> SearchAsync(Indexer indexer, MovieSearchCriteria criteria, CancellationToken cancellationToken, Action<IReadOnlyList<ReleaseInfo>>? answered = null)
     {
         ArgumentNullException.ThrowIfNull(criteria);
 
@@ -58,7 +58,9 @@ public sealed partial class TorznabClient(IHttpClientFactory httpClientFactory, 
         foreach (var query in BuildSearchQueries(capabilities, criteria))
         {
             using var step = IndexerRequestTrace.Step(query.ContainsKey("q") ? "Title" : "IDs");
-            foreach (var release in await FeedAsync(indexer, query, indexer.Categories, cancellationToken))
+            var found = await FeedAsync(indexer, query, indexer.Categories, cancellationToken);
+            answered?.Invoke(found);
+            foreach (var release in found)
             {
                 releases.TryAdd(release.Guid, release);
             }
@@ -74,7 +76,7 @@ public sealed partial class TorznabClient(IHttpClientFactory httpClientFactory, 
         return await FeedAsync(indexer, query, indexer.Categories, cancellationToken);
     }
 
-    public async Task<IReadOnlyList<ReleaseInfo>> SearchSeriesAsync(Indexer indexer, SeriesSearchCriteria criteria, Func<CancellationToken, Task> pace, CancellationToken cancellationToken)
+    public async Task<IReadOnlyList<ReleaseInfo>> SearchSeriesAsync(Indexer indexer, SeriesSearchCriteria criteria, Func<CancellationToken, Task> pace, CancellationToken cancellationToken, Action<IReadOnlyList<ReleaseInfo>>? answered = null)
     {
         ArgumentNullException.ThrowIfNull(criteria);
         ArgumentNullException.ThrowIfNull(pace);
@@ -89,7 +91,9 @@ public sealed partial class TorznabClient(IHttpClientFactory httpClientFactory, 
             {
                 using var step = IndexerRequestTrace.Step(tierIndex == 0 ? request.Step : $"Fallback: {request.Step}");
                 await pace(cancellationToken);
-                foreach (var release in await FeedAsync(indexer, request.Parameters, request.Categories, cancellationToken))
+                var found = await FeedAsync(indexer, request.Parameters, request.Categories, cancellationToken);
+                answered?.Invoke(found);
+                foreach (var release in found)
                 {
                     releases.TryAdd(release.Guid, release);
                 }
