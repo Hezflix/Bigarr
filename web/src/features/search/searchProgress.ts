@@ -40,3 +40,10 @@ export function withProgress(running: RunningSearch | null, line: SearchProgress
  */
 export const isInUse = (results: Element | null): boolean =>
   results !== null && (results.matches(':hover') || results.querySelector(':focus-visible, [aria-expanded="true"][aria-haspopup]') !== null)
+
+/**
+ * After this pointer event, whether a finger is on these results or was last lifted from them (a swipe ends in a cancel).
+ * The browser sets `:hover` only when the finger lifts, and a row must not move between the press and the click either.
+ */
+export const isTouched = (results: Pick<Element, 'contains'> | null, event: Pick<PointerEvent, 'type' | 'pointerType' | 'target'>): boolean =>
+  event.type === 'pointerdown' && event.pointerType !== 'mouse' && results?.contains(event.target as Node) === true

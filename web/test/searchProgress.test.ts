@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 import type { Release, SearchProgress, SearchResult } from '../src/api/client'
 import { readSearch } from '../src/api/searchStream'
-import { type RunningSearch, withProgress } from '../src/features/search/searchProgress'
+import { isTouched, type RunningSearch, withProgress } from '../src/features/search/searchProgress'
 
 const release = (guid: string) => ({ guid, indexerId: 1, title: guid }) as unknown as Release
 const line = (waiting: string[], arrived: [number, string][] = [], failed: string[] = []): SearchProgress => ({
@@ -68,5 +68,22 @@ describe('the lines of a search', () => {
   test('that stop before the complete answer are a failed search', async () => {
     const cut = answer([`${JSON.stringify(line(['A']))}\n`, last.slice(0, 40)])
     await expect(readSearch(cut, () => undefined)).rejects.toThrow('connection was lost')
+  })
+})
+
+describe('a finger on the results', () => {
+  const row = {} as Node
+  const results = { contains: (node: Node | null) => node === row }
+  const after = (type: string, target: Node, pointerType = 'touch') => isTouched(results, { type, target, pointerType })
+
+  test('holds them from the press, until a swipe or a press elsewhere', () => {
+    expect(after('pointerdown', row)).toBe(true)
+    expect(after('pointercancel', row)).toBe(false)
+    expect(after('pointerdown', {} as Node)).toBe(false)
+  })
+
+  test('is not a mouse, which hovers, and needs results', () => {
+    expect(after('pointerdown', row, 'mouse')).toBe(false)
+    expect(isTouched(null, { type: 'pointerdown', target: row, pointerType: 'touch' })).toBe(false)
   })
 })
