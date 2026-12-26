@@ -116,7 +116,7 @@ public sealed class SeriesSearchService(BigarrDbContext db, SeriesTargetsFactory
 
         var trace = IndexerRequestTrace.Start(includeQueries);
         var stopwatch = Stopwatch.StartNew();
-        var (found, results) = await WholeSeriesSearch.QueryAsync(indexers, criteria, gateway, ct);
+        var (found, results) = await WholeSeriesSearch.QueryAsync(indexers, criteria, gateway, ct, keepFound: true);
         var calculator = await scorer.CalculatorAsync(ct);
         var minimumSeeders = indexers.ToDictionary(i => i.Id, i => i.MinimumSeeders);
         var index = await targetsFactory.IndexForAsync(targets, ct);
@@ -139,7 +139,7 @@ public sealed class SeriesSearchService(BigarrDbContext db, SeriesTargetsFactory
             {
                 var seasonEpisodes = targets.Episodes.Where(e => e.SeasonNumber == season).ToList();
                 using var step = IndexerRequestTrace.Step($"Season {season} (series fallback)");
-                var (more, moreResults) = await WholeSeriesSearch.QueryAsync(indexers, SeriesSearchCriteriaBuilder.ForSeason(series, season, seasonEpisodes, targets.SceneNames), gateway, ct);
+                var (more, moreResults) = await WholeSeriesSearch.QueryAsync(indexers, SeriesSearchCriteriaBuilder.ForSeason(series, season, seasonEpisodes, targets.SceneNames), gateway, ct, keepFound: true);
                 results.AddRange(moreResults.Where(r => r.Error is not null && results.All(e => e.Indexer.Id != r.Indexer.Id || e.Error is null)));
                 releases.AddRange(more.Where(r => seen.Add((r.IndexerId, r.Guid))).Select(release => Evaluate(release, targets, index, searchScope, versionId, minimumSeeders.GetValueOrDefault(release.IndexerId), calculator)));
             }
@@ -162,7 +162,7 @@ public sealed class SeriesSearchService(BigarrDbContext db, SeriesTargetsFactory
             {
                 var seen = found.Select(r => (r.IndexerId, r.Guid)).ToHashSet();
                 using var step = IndexerRequestTrace.Step($"Order fallback ({series.Ordering})");
-                var (more, moreResults) = await WholeSeriesSearch.QueryAsync(indexers, orderCriteria, gateway, ct);
+                var (more, moreResults) = await WholeSeriesSearch.QueryAsync(indexers, orderCriteria, gateway, ct, keepFound: true);
                 results.AddRange(moreResults.Where(r => r.Error is not null && results.All(e => e.Indexer.Id != r.Indexer.Id || e.Error is null)));
                 all.AddRange(more.Where(r => seen.Add((r.IndexerId, r.Guid))));
             }

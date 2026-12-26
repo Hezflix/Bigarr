@@ -1,11 +1,16 @@
+using System.Text.Json;
 using Bigarr.Api.Infrastructure.Auth;
 using Microsoft.AspNetCore.Http.HttpResults;
+using Microsoft.AspNetCore.Http.Json;
+using Microsoft.Extensions.Options;
 
 namespace Bigarr.Api.Features.Search;
 
 public static class SearchEndpoints
 {
     public const int MaxQueryLength = 200;
+
+    private const string JsonLines = "application/x-ndjson";
 
     public static IEndpointRouteBuilder MapSearch(this IEndpointRouteBuilder app)
     {
@@ -18,19 +23,48 @@ public static class SearchEndpoints
         group.MapGet("/", async Task<Results<Ok<SearchResponse>, ValidationProblem, ProblemHttpResult>> (
             int? movieId, int? versionId, string? query, InteractiveSearchService search, CancellationToken ct, bool includeQueries = false, int[]? indexerIds = null) =>
         {
-            if (movieId is null or <= 0)
+            if (InvalidFilmSearch(movieId, query) is { } invalid)
             {
-                return TypedResults.ValidationProblem(new Dictionary<string, string[]> { ["movieId"] = ["A movie id is required."] });
+                return TypedResults.ValidationProblem(invalid);
             }
 
-            if (query?.Trim().Length > MaxQueryLength)
-            {
-                return TypedResults.ValidationProblem(new Dictionary<string, string[]> { ["query"] = [$"The search text is limited to {MaxQueryLength} characters."] });
-            }
-
-            var result = await search.SearchAsync(movieId.Value, versionId, query, ct, includeQueries, indexerIds);
+            var result = await search.SearchAsync(movieId!.Value, versionId, query, ct, includeQueries, indexerIds);
             return result.IsSuccess ? TypedResults.Ok(result.Value!) : result.Failure!.ToProblem();
         });
+
+        // The same search told as it goes, for the film page: one JSON object per line, what each indexer brought as soon as
+        // it answers, then the complete answer. The indexers get the same requests; a client that leaves cancels them.
+        group.MapGet("/stream", async Task<Results<EmptyHttpResult, ValidationProblem, ProblemHttpResult>> (
+            int? movieId, int? versionId, string? query, InteractiveSearchService search, HttpResponse response, IOptions<JsonOptions> json, CancellationToken ct, bool includeQueries = false, int[]? indexerIds = null) =>
+        {
+            if (InvalidFilmSearch(movieId, query) is { } invalid)
+            {
+                return TypedResults.ValidationProblem(invalid);
+            }
+
+            var result = await search.SearchAsync(movieId!.Value, versionId, query, ct, includeQueries, indexerIds, WriteAsync);
+            if (!result.IsSuccess)
+            {
+                return result.Failure!.ToProblem(); // refused before any indexer was asked, so nothing is written yet
+            }
+
+            await WriteAsync(new SearchProgressResponse([], [], [], result.Value!));
+            return TypedResults.Empty;
+
+            async Task WriteAsync(SearchProgressResponse line)
+            {
+                if (!response.HasStarted)
+                {
+                    response.ContentType = JsonLines;
+                    response.Headers.CacheControl = "no-cache,no-store";
+                    response.Headers["X-Accel-Buffering"] = "no"; // nginx would hold the lines back
+                }
+
+                await JsonSerializer.SerializeAsync(response.Body, line, json.Value.SerializerOptions, ct);
+                await response.WriteAsync("\n", ct);
+                await response.Body.FlushAsync(ct);
+            }
+        }).Produces<SearchProgressResponse>(StatusCodes.Status200OK, JsonLines);
 
         // Interactive search for a series: an episode (episodeId), a season (season) or the whole series (neither), judged
         // by every version of the series (or one). A query replaces the show's ids and titles with the user's own text.
@@ -185,6 +219,11 @@ public static class SearchEndpoints
 
         return app;
     }
+
+    private static Dictionary<string, string[]>? InvalidFilmSearch(int? movieId, string? query) =>
+        movieId is null or <= 0 ? new Dictionary<string, string[]> { ["movieId"] = ["A movie id is required."] }
+        : query?.Trim().Length > MaxQueryLength ? new Dictionary<string, string[]> { ["query"] = [$"The search text is limited to {MaxQueryLength} characters."] }
+        : null;
 
     internal static bool TryParseFilter(string? filter, out WantedFilter? kind)
     {

@@ -21,8 +21,8 @@ public sealed class IndexerGateway(IEnumerable<IIndexerClient> clients, TimeProv
     private readonly Dictionary<IndexerImplementation, IIndexerClient> _clients = clients.ToDictionary(c => c.Implementation);
     private readonly ConcurrentDictionary<int, RuntimeState> _states = new();
 
-    public Task<IReadOnlyList<ReleaseInfo>> SearchAsync(Indexer indexer, MovieSearchCriteria criteria, CancellationToken cancellationToken) =>
-        ExecuteAsync(indexer, (client, ct) => client.SearchAsync(indexer, criteria, ct), cancellationToken);
+    public Task<IReadOnlyList<ReleaseInfo>> SearchAsync(Indexer indexer, MovieSearchCriteria criteria, CancellationToken cancellationToken, Action<IReadOnlyList<ReleaseInfo>>? answered = null) =>
+        ExecuteAsync(indexer, (client, ct) => client.SearchAsync(indexer, criteria, ct, answered), cancellationToken);
 
     public Task<IReadOnlyList<ReleaseInfo>> FetchRecentAsync(Indexer indexer, CancellationToken cancellationToken) =>
         ExecuteAsync(indexer, (client, ct) => client.FetchRecentAsync(indexer, ct), cancellationToken);
@@ -31,11 +31,11 @@ public sealed class IndexerGateway(IEnumerable<IIndexerClient> clients, TimeProv
     /// A series search can take several requests (ids, then titles; "Title 05" per scene name for anime): each one waits
     /// for its own slot of the indexer's rate limit, and a failure backs the whole indexer off as usual.
     /// </summary>
-    public Task<IReadOnlyList<ReleaseInfo>> SearchSeriesAsync(Indexer indexer, SeriesSearchCriteria criteria, CancellationToken cancellationToken)
+    public Task<IReadOnlyList<ReleaseInfo>> SearchSeriesAsync(Indexer indexer, SeriesSearchCriteria criteria, CancellationToken cancellationToken, Action<IReadOnlyList<ReleaseInfo>>? answered = null)
     {
         var interval = TimeSpan.FromSeconds(Math.Max(0, indexer.RateLimitSeconds));
         var state = State(indexer.Id);
-        return ExecuteAsync(indexer, (client, ct) => client.SearchSeriesAsync(indexer, criteria, token => WaitAsync(indexer, state, interval, token), ct), cancellationToken, paced: false);
+        return ExecuteAsync(indexer, (client, ct) => client.SearchSeriesAsync(indexer, criteria, token => WaitAsync(indexer, state, interval, token), ct, answered), cancellationToken, paced: false);
     }
 
     /// <summary>The capabilities (cached by the client), paced and backed off like any request.</summary>

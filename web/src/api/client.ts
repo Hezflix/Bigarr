@@ -1,4 +1,5 @@
 import type { components } from './generated/schema'
+import { readSearch } from './searchStream'
 
 /** The API's contracts, generated from its OpenAPI document (bun run gen:api). */
 type Schemas = components['schemas']
@@ -15,6 +16,19 @@ export class ApiError extends Error {
   }
 }
 
+async function errorOf(response: Response): Promise<ApiError> {
+  let problem: Problem | undefined
+  let message = response.statusText
+  try {
+    problem = (await response.json()) as Problem
+    message = problem.detail ?? problem.title ?? message
+    if (problem.errors) message = Object.values(problem.errors).flat().join(' ')
+  } catch {
+    /* not a problem document */
+  }
+  return new ApiError(response.status, message || `HTTP ${response.status}`, problem)
+}
+
 /** Thin fetch wrapper for the v1 API. The session cookie rides along automatically. */
 async function api<T>(path: string, init?: RequestInit): Promise<T> {
   const response = await fetch(path, {
@@ -23,18 +37,7 @@ async function api<T>(path: string, init?: RequestInit): Promise<T> {
     headers: { 'Content-Type': 'application/json', ...init?.headers },
   })
 
-  if (!response.ok) {
-    let problem: Problem | undefined
-    let message = response.statusText
-    try {
-      problem = (await response.json()) as Problem
-      message = problem.detail ?? problem.title ?? message
-      if (problem.errors) message = Object.values(problem.errors).flat().join(' ')
-    } catch {
-      /* not a problem document */
-    }
-    throw new ApiError(response.status, message || `HTTP ${response.status}`, problem)
-  }
+  if (!response.ok) throw await errorOf(response)
 
   const isJson = response.headers.get('content-type')?.includes('application/json') ?? false
   if (response.status === 204 || !isJson) {
@@ -618,7 +621,10 @@ export type VersionDecision = Schemas['VersionDecisionResponse']
 
 export type Release = Schemas['ReleaseResponse']
 
-type SearchResult = Schemas['SearchResponse']
+export type SearchResult = Schemas['SearchResponse']
+
+/** What the indexers brought since the previous line of a running search; the last line carries the complete answer. */
+export type SearchProgress = Schemas['SearchProgressResponse']
 
 /** One request sent to an indexer during an interactive search ("Show queries"), its URL redacted by the server. */
 export type IndexerQueryRequest = Schemas['IndexerRequestResponse']
@@ -633,14 +639,19 @@ export type AutomaticSearchResult = Schemas['AutomaticSearchResult']
 type SearchOptions = { versionId?: number; query?: string; includeQueries?: boolean; indexerIds?: number[] }
 
 export const search = {
-  /** Interactive search for the film, judged by every version (or one); `query` replaces its ids and titles with a text. */
-  movie: (movieId: number, options: SearchOptions = {}) => {
+  /**
+   * Interactive search for the film, judged by every version (or one); `query` replaces its ids and titles with a text.
+   * `onProgress` gets each line as the indexers answer; the promise is the complete answer. Aborting stops the indexers' requests.
+   */
+  movie: async (movieId: number, options: SearchOptions, signal: AbortSignal, onProgress: (line: SearchProgress) => void): Promise<SearchResult> => {
     const params = new URLSearchParams({ movieId: String(movieId) })
     if (options.versionId) params.set('versionId', String(options.versionId))
     if (options.query?.trim()) params.set('query', options.query.trim())
     if (options.includeQueries) params.set('includeQueries', 'true')
     for (const id of options.indexerIds ?? []) params.append('indexerIds', String(id))
-    return api<SearchResult>(`/api/v1/search?${params}`)
+    const response = await fetch(`/api/v1/search/stream?${params}`, { credentials: 'same-origin', signal })
+    if (!response.ok) throw await errorOf(response)
+    return readSearch(response, onProgress)
   },
   /** Interactive search for a series: an episode, a season (packs and singles together) or the whole series. */
   series: (seriesId: number, scope: { episodeId?: number; season?: number; orderSeason?: boolean }, options: SearchOptions = {}) => {

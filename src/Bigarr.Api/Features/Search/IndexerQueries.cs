@@ -17,6 +17,13 @@ public static class IndexerQueries
     /// </summary>
     public static readonly TimeSpan PerIndexerTimeout = TimeSpan.FromSeconds(90);
 
+    /// <summary>How often a search tells what arrived: a burst of answers is one step, not one per indexer.</summary>
+    public static readonly TimeSpan ProgressInterval = TimeSpan.FromMilliseconds(500);
+
+    /// <summary>
+    /// A failed indexer brings nothing, even when some of its requests were answered: what a feed pass or an automatic
+    /// search needs, since either would act on half an answer as if it were the whole one.
+    /// </summary>
     public static async Task<IndexerQueryResult[]> RunAsync(
         IReadOnlyList<Indexer> indexers,
         Func<Indexer, CancellationToken, Task<IReadOnlyList<ReleaseInfo>>> query,
@@ -25,23 +32,100 @@ public static class IndexerQueries
         ArgumentNullException.ThrowIfNull(indexers);
         ArgumentNullException.ThrowIfNull(query);
 
-        return await Task.WhenAll(indexers.Select(async indexer =>
+        return await Task.WhenAll(indexers.Select(indexer => AskAsync(indexer, query, () => [], ct)));
+    }
+
+    /// <summary>
+    /// For a user who reads the list and its errors: a failed indexer brings its error and the releases it had already
+    /// found, which <paramref name="query"/> hands over as its requests are answered.
+    /// </summary>
+    /// <param name="arrived">
+    /// Told what came in while other indexers are still being asked: once at the start with nothing, then the new results
+    /// and the indexers still asked. Never told the last ones, which are the end of the search. One call at a time.
+    /// </param>
+    public static async Task<IndexerQueryResult[]> RunKeepingFoundAsync(
+        IReadOnlyList<Indexer> indexers,
+        Func<Indexer, Action<IReadOnlyList<ReleaseInfo>>, CancellationToken, Task<IReadOnlyList<ReleaseInfo>>> query,
+        CancellationToken ct,
+        Func<IReadOnlyList<IndexerQueryResult>, IReadOnlyList<Indexer>, Task>? arrived = null)
+    {
+        ArgumentNullException.ThrowIfNull(indexers);
+        ArgumentNullException.ThrowIfNull(query);
+
+        using var stop = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        var asked = indexers.Select(indexer =>
         {
-            using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
-            timeout.CancelAfter(PerIndexerTimeout);
-            try
+            var found = new Dictionary<string, ReleaseInfo>(StringComparer.Ordinal);
+            void Keep(IReadOnlyList<ReleaseInfo> releases)
             {
-                return new IndexerQueryResult(indexer, await query(indexer, timeout.Token), null);
+                foreach (var release in releases)
+                {
+                    found.TryAdd(release.Guid, release);
+                }
             }
-            catch (IndexerException ex)
+
+            return AskAsync(indexer, (i, token) => query(i, Keep, token), () => found.Values.ToList(), stop.Token);
+        }).ToArray();
+        var all = Task.WhenAll(asked);
+        if (arrived is null)
+        {
+            return await all;
+        }
+
+        try
+        {
+            await arrived([], indexers);
+            var told = new bool[asked.Length];
+            while (true)
             {
-                return new IndexerQueryResult(indexer, [], ex);
+                await Task.WhenAny(asked.Where((_, i) => !told[i]));
+                var done = asked.Select(a => a.IsCompleted).ToArray();
+                if (done.All(d => d))
+                {
+                    return await all;
+                }
+
+                var results = new List<IndexerQueryResult>();
+                for (var i = 0; i < asked.Length; i++)
+                {
+                    if (done[i] && !told[i])
+                    {
+                        told[i] = true;
+                        results.Add(await asked[i]);
+                    }
+                }
+
+                await arrived(results, indexers.Where((_, i) => !done[i]).ToList());
+                await Task.WhenAny(all, Task.Delay(ProgressInterval, stop.Token));
             }
-            catch (OperationCanceledException) when (!ct.IsCancellationRequested)
-            {
-                return new IndexerQueryResult(indexer, [], new IndexerException(IndexerFailureKind.Unreachable, $"No answer within {PerIndexerTimeout.TotalSeconds:0} seconds."));
-            }
-        }));
+        }
+        catch
+        {
+            await stop.CancelAsync(); // nobody reads the answers any more
+            throw;
+        }
+    }
+
+    private static async Task<IndexerQueryResult> AskAsync(
+        Indexer indexer,
+        Func<Indexer, CancellationToken, Task<IReadOnlyList<ReleaseInfo>>> query,
+        Func<IReadOnlyList<ReleaseInfo>> foundBeforeFailure,
+        CancellationToken ct)
+    {
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        timeout.CancelAfter(PerIndexerTimeout);
+        try
+        {
+            return new IndexerQueryResult(indexer, await query(indexer, timeout.Token), null);
+        }
+        catch (IndexerException ex)
+        {
+            return new IndexerQueryResult(indexer, foundBeforeFailure(), ex);
+        }
+        catch (OperationCanceledException) when (!ct.IsCancellationRequested)
+        {
+            return new IndexerQueryResult(indexer, foundBeforeFailure(), new IndexerException(IndexerFailureKind.Unreachable, $"No answer within {PerIndexerTimeout.TotalSeconds:0} seconds."));
+        }
     }
 }
 

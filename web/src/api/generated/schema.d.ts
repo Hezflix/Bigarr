@@ -6991,6 +6991,56 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/search/stream": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: {
+                    movieId?: number;
+                    versionId?: number;
+                    query?: string;
+                    includeQueries?: boolean;
+                    indexerIds?: number[];
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/x-ndjson": components["schemas"]["SearchProgressResponse"];
+                    };
+                };
+                /** @description Bad Request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["HttpValidationProblemDetails"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/wanted": {
         parameters: {
             query?: never;
@@ -12005,6 +12055,11 @@ export interface components {
             fourK?: null | boolean;
             seasons?: null | number[];
         };
+        ArrivedReleaseResponse: {
+            /** Format: int32 */
+            index: number;
+            release: components["schemas"]["ReleaseResponse"];
+        };
         AssignUnmatchedRequest: {
             episodeIds: number[];
             /** @default false */
@@ -15446,6 +15501,12 @@ export interface components {
             lastError: null | string;
             /** Format: date-time */
             nextRunAt: null | string;
+        };
+        SearchProgressResponse: {
+            waiting: string[];
+            releases: components["schemas"]["ArrivedReleaseResponse"][];
+            indexerErrors: components["schemas"]["IndexerErrorResponse"][];
+            result: null | components["schemas"]["SearchResponse"];
         };
         SearchResponse: {
             /** Format: int32 */

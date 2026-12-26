@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { cn } from 'cn'
-import { CopyPlusIcon, PencilLineIcon } from 'lucide-react'
+import { CopyPlusIcon, LoaderCircleIcon, PencilLineIcon } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { TableFrame } from '@/components/TableFrame'
 import { queue, search, type Movie, type Release, type Version } from '@/api/client'
@@ -40,6 +40,9 @@ import {
 } from '@/features/search/releaseTable'
 import { versionFits } from '@/features/search/rejectionReasons'
 import { PickBadges, pickedRowClass, PicksBanner, releaseKey, useFlashRow } from '@/features/search/releasePicks'
+import { pickKey } from '@/features/search/searchIndexers'
+import { type RunningSearch, withProgress } from '@/features/search/searchProgress'
+import { useSteadyResults } from '@/features/search/useSteadyResults'
 import { formatDateTime } from '@/i18n'
 import { toastError } from '@/lib/toastError'
 
@@ -71,13 +74,27 @@ export function InteractiveSearch({ movie, runRequest = 0 }: { movie: Movie; /**
   const { t } = useTranslation()
   const queryClient = useQueryClient()
   const [showQueries, setShowQueries] = useShowQueries()
+  const runKey = (search: SubmittedSearch | null) => `${movie.id}|${pickKey(search?.ids)}|${search?.text ?? ''}`
+  // What the indexers have brought while others are still being asked.
+  const [running, setRunning] = useState<RunningSearch | null>(null)
   // Text '' is the film's own search (ids and titles), anything else the user's text.
   const searchRun = useSearchRun({
     keyPrefix: ['search', movie.id],
-    fetch: (submitted) => search.movie(movie.id, { query: submitted?.text || undefined, includeQueries: showQueries, indexerIds: submitted?.ids }),
+    fetch: (submitted, context) => {
+      const run = { key: runKey(submitted), text: submitted?.text ?? '' }
+      setRunning(null)
+      return search.movie(movie.id, { query: run.text || undefined, includeQueries: showQueries, indexerIds: submitted?.ids }, context.signal, (line) =>
+        setRunning((current) => withProgress(current, line, run)),
+      )
+    },
     initial: () => cachedSearch(queryClient, movie.id),
   })
   const { submitted, text, setText, query, isSubmitted, run } = searchRun
+  // A first search shows what has arrived. A repeated one keeps the previous complete list until the new one is complete.
+  const progress = !query.data && submitted && running?.key === runKey(submitted) ? running : null
+  const latest = query.data ? { view: query.data, partial: false } : progress && progress.waiting.length < progress.asked ? { view: progress.view, partial: true } : undefined
+  const results = useRef<HTMLDivElement>(null)
+  const { shown, behind, showLatest } = useSteadyResults(latest, results)
   const [sort, onSort] = useReleaseSort<SortKey>()
   const [oneShot, setOneShot] = useState<{ release: Release; profileId: number } | null>(null)
   const [pending, setPending] = useState<PendingGrab | null>(null)
@@ -94,13 +111,14 @@ export function InteractiveSearch({ movie, runRequest = 0 }: { movie: Movie; /**
     scrollOnResults.current = true
     run(text.trim())
   }, [runRequest])
-  // The page is often too short to bring the section to the top before the results arrive: scroll again once they do.
+  // The page is often too short to bring the section to the top before the results arrive: scroll again once the first do.
+  const nothingYet = query.isFetching && !(shown?.partial && shown.view.releases.length > 0)
   const scrollOnResults = useRef(false)
   useEffect(() => {
-    if (query.isFetching || !scrollOnResults.current) return
+    if (nothingYet || !scrollOnResults.current) return
     scrollOnResults.current = false
     section.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })
-  }, [query.isFetching])
+  }, [nothingYet])
 
   const versionById = new Map(movie.versions.map((v) => [v.id, v]))
   const defaultVersion = movie.versions.find((v) => v.isDefault) ?? movie.versions[0]
@@ -114,7 +132,8 @@ export function InteractiveSearch({ movie, runRequest = 0 }: { movie: Movie; /**
       await queryClient.invalidateQueries({ queryKey: ['movies'] })
       await queryClient.invalidateQueries({ queryKey: ['queue'] })
       await queryClient.invalidateQueries({ queryKey: ['history'] })
-      await query.refetch()
+      // While the first search still runs, its complete list will tell of this grab.
+      if (query.data) await query.refetch()
       setFlash(releaseKey(release))
     },
     onError: (e) => toastError(e, t('search.grabFailed')),
@@ -134,7 +153,7 @@ export function InteractiveSearch({ movie, runRequest = 0 }: { movie: Movie; /**
     setPending({ title: release.title, version: versionById.get(versionId)?.name ?? '', reasons, go })
   }
 
-  const data = query.data
+  const data = shown?.view
   const releases = data ? sortReleases(data.releases, sort, commonComparators) : []
   const fitsOf = (release: Release) => versionFits(release.versions, release.matchesMovie ? [] : release.rejections.map((r) => t('search.notThisFilm', { reason: r.reason })), t('search.reasons.release'))
 
@@ -156,12 +175,16 @@ export function InteractiveSearch({ movie, runRequest = 0 }: { movie: Movie; /**
 
       {submitted === null && <p className="text-sm text-muted-foreground">{t('search.hint')}</p>}
 
+      {(progress || behind) && (
+        <SearchProgressLine running={query.isFetching ? progress : null} failed={query.isError} more={behind && latest ? latest.view.releases.length - (data?.releases.length ?? 0) : null} onShow={showLatest} />
+      )}
+
       {query.isFetching && !data && <SearchSkeleton />}
 
-      <ErrorAlert error={query.error} fallback={t('search.failed')} />
+      {!data && <ErrorAlert error={query.error} fallback={t('search.failed')} />}
 
       {data && (
-        <>
+        <div ref={results} className="flex flex-col gap-3">
           {data.query && (
             <p className="text-sm" data-testid="search-text-note">
               {t('search.textResults', { query: data.query })}{' '}
@@ -183,11 +206,13 @@ export function InteractiveSearch({ movie, runRequest = 0 }: { movie: Movie; /**
 
           <IndexerErrors errors={data.indexerErrors} />
 
-          {showQueries && <SearchQueriesPanel queries={data.queries} />}
+          {showQueries && !shown?.partial && <SearchQueriesPanel queries={data.queries} />}
 
           <PicksBanner releases={releases} onShow={setFlash} />
 
-          {releases.length === 0 ? (
+          {releases.length === 0 && shown?.partial && query.isFetching ? (
+            <SearchSkeleton />
+          ) : releases.length === 0 ? (
             <p className="text-sm text-muted-foreground">{t('search.noResults')}</p>
           ) : (
             <TableFrame className="max-h-[32rem] overflow-y-auto">
@@ -217,7 +242,9 @@ export function InteractiveSearch({ movie, runRequest = 0 }: { movie: Movie; /**
           )}
 
           <p className="text-xs text-muted-foreground">{t('search.grabHint')}</p>
-        </>
+
+          <ErrorAlert error={query.error} fallback={t('search.failed')} />
+        </div>
       )}
 
       <GrabConfirmDialog pending={pending} onClose={() => setPending(null)} />
@@ -232,6 +259,30 @@ export function InteractiveSearch({ movie, runRequest = 0 }: { movie: Movie; /**
       )}
       {oneShot && <OneShotGrabDialog movie={movie} release={oneShot.release} defaultProfileId={oneShot.profileId} onClose={() => setOneShot(null)} />}
     </section>
+  )
+}
+
+/**
+ * Above a list that is not complete: who is still being asked, and the way to what the list holds back while the user is
+ * on it. One line of a fixed height, so the rows below never move because of it.
+ */
+function SearchProgressLine({ running, failed, more, onShow }: { running: RunningSearch | null; failed: boolean; /** Releases held back; null when none is. */ more: number | null; onShow: () => void }) {
+  const { t } = useTranslation()
+  const text = running
+    ? t('search.waitingFor', { answered: running.asked - running.waiting.length, asked: running.asked, names: running.waiting.join(', ') })
+    : t(failed ? 'search.stoppedEarly' : 'search.allAnswered')
+  return (
+    <div className="flex h-8 items-center gap-2 text-sm" data-testid="search-progress">
+      {running && <LoaderCircleIcon className="size-4 shrink-0 animate-spin text-muted-foreground" aria-hidden="true" />}
+      <p className="min-w-0 truncate" title={text} role="status">
+        {text}
+      </p>
+      {more !== null && (
+        <Button type="button" variant="outline" size="sm" className="shrink-0" title={t('search.heldHint')} onClick={onShow} data-testid="search-show-latest">
+          {more > 0 ? t('search.showMore', { count: more }) : t('search.showLatest')}
+        </Button>
+      )}
+    </div>
   )
 }
 

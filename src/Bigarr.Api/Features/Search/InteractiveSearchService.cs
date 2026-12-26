@@ -25,7 +25,11 @@ public sealed class InteractiveSearchService(BigarrDbContext db, TargetContextFa
     /// <summary>Searches the film by its ids and titles, or by <paramref name="query"/> when the user typed one.</summary>
     /// <param name="includeQueries">Report what each indexer was asked (the "Show queries" view).</param>
     /// <param name="indexerIds">Only these indexers, for this one search; null or empty asks every enabled one.</param>
-    public async Task<Result<SearchResponse>> SearchAsync(int movieId, int? versionId, string? query, CancellationToken ct, bool includeQueries = false, IReadOnlyCollection<int>? indexerIds = null)
+    /// <param name="progress">
+    /// Told what each indexer brought while others are still being asked. The result does not depend on it: once every
+    /// indexer has answered, the whole list is judged again on the film as it then is (something may have been grabbed).
+    /// </param>
+    public async Task<Result<SearchResponse>> SearchAsync(int movieId, int? versionId, string? query, CancellationToken ct, bool includeQueries = false, IReadOnlyCollection<int>? indexerIds = null, Func<SearchProgressResponse, Task>? progress = null)
     {
         var movie = await contexts.MoviesWithVersions().FirstOrDefaultAsync(m => m.Id == movieId, ct);
         if (movie is null)
@@ -57,31 +61,17 @@ public sealed class InteractiveSearchService(BigarrDbContext db, TargetContextFa
 
         var trace = IndexerRequestTrace.Start(includeQueries);
         var stopwatch = Stopwatch.StartNew();
-        var results = await IndexerQueries.RunAsync(indexers, (indexer, token) => gateway.SearchAsync(indexer, criteria, token), ct);
+        var results = await IndexerQueries.RunKeepingFoundAsync(
+            indexers,
+            (indexer, answered, token) => gateway.SearchAsync(indexer, criteria, token, answered),
+            ct,
+            progress is null ? null : ProgressTo(progress, movie, versions, indexers, ct));
         logger.LogInformation("Interactive search for {Movie}{Query}: {Releases} release(s) from {Indexers} indexer(s) in {Elapsed} ms",
             movie.Title, query is null ? string.Empty : $" by text '{query}'", results.Sum(r => r.Releases.Count), indexers.Count, stopwatch.ElapsedMilliseconds);
 
-        var targets = await contexts.BuildForGrabAsync(movie, versions, ct);
-        var calculator = await scorer.CalculatorAsync(ct);
-        var picks = await ReleasePicks.LoadAsync(db, movie, ct);
-        var minimumSeeders = indexers.ToDictionary(i => i.Id, i => i.MinimumSeeders);
-
-        // Ranking: quality, then custom format score, then indexer priority, then seeders.
-        var releases = results
-            .SelectMany(r => r.Releases)
-            .Select(release => Evaluate(release, movie, targets, minimumSeeders.GetValueOrDefault(release.IndexerId), calculator) with { Picks = picks.For(release.IndexerId, release.Guid, release.InfoHash, release.Title) })
-            .OrderByDescending(r => r.MatchesMovie)
-            .ThenByDescending(r => r.Versions.Any(v => v.Approved))
-            .ThenByDescending(r => ReleaseRanking.WeightOf(r.QualityId))
-            .ThenByDescending(r => r.Versions.Count == 0 ? 0 : r.Versions.Max(v => v.CustomFormatScore))
-            .ThenByDescending(r => r.RevisionVersion)
-            .ThenBy(r => r.IndexerPriority)
-            .ThenByDescending(r => r.Seeders ?? 0)
-            .ToList();
-
-        var errors = results.Where(r => r.Error is not null)
-            .Select(r => new IndexerErrorResponse(r.Indexer.Id, r.Indexer.Name, r.Error!.Kind, r.Error.Message))
-            .ToList();
+        var judge = await JudgeAsync(movie, versions, indexers, ct);
+        var releases = Rank(results.SelectMany(r => r.Releases).Select(judge));
+        var errors = ErrorsOf(results);
 
         var queries = trace is null
             ? null
@@ -89,6 +79,59 @@ public sealed class InteractiveSearchService(BigarrDbContext db, TargetContextFa
 
         return Result<SearchResponse>.Ok(new SearchResponse(movie.Id, time.GetUtcNow().UtcDateTime, indexers.Count, releases, errors, query, queries));
     }
+
+    /// <summary>
+    /// Judges each batch as it arrives and says where its releases go in the list so far: ranked like the final list,
+    /// equal releases in the indexers' order, not in the order they answered.
+    /// </summary>
+    private Func<IReadOnlyList<IndexerQueryResult>, IReadOnlyList<Indexer>, Task> ProgressTo(
+        Func<SearchProgressResponse, Task> progress, Movie movie, List<MovieVersion> versions, List<Indexer> indexers, CancellationToken ct)
+    {
+        Func<ReleaseInfo, ReleaseResponse>? judge = null;
+        var soFar = new Dictionary<int, List<ReleaseResponse>>();
+        return async (arrived, waiting) =>
+        {
+            var added = new HashSet<ReleaseResponse>(ReferenceEqualityComparer.Instance);
+            foreach (var result in arrived.Where(r => r.Releases.Count > 0))
+            {
+                judge ??= await JudgeAsync(movie, versions, indexers, ct);
+                soFar[result.Indexer.Id] = result.Releases.Select(judge).ToList();
+                added.UnionWith(soFar[result.Indexer.Id]);
+            }
+
+            var ranked = Rank(indexers.SelectMany(i => soFar.GetValueOrDefault(i.Id) ?? []));
+            await progress(new SearchProgressResponse(
+                waiting.Select(i => i.Name).ToList(),
+                ranked.Select((release, index) => new ArrivedReleaseResponse(index, release)).Where(r => added.Contains(r.Release)).ToList(),
+                ErrorsOf(arrived)));
+        };
+    }
+
+    /// <summary>What judges a release for the film's versions as they are now.</summary>
+    private async Task<Func<ReleaseInfo, ReleaseResponse>> JudgeAsync(Movie movie, List<MovieVersion> versions, List<Indexer> indexers, CancellationToken ct)
+    {
+        var targets = await contexts.BuildForGrabAsync(movie, versions, ct);
+        var calculator = await scorer.CalculatorAsync(ct);
+        var picks = await ReleasePicks.LoadAsync(db, movie, ct);
+        var minimumSeeders = indexers.ToDictionary(i => i.Id, i => i.MinimumSeeders);
+        return release => Evaluate(release, movie, targets, minimumSeeders.GetValueOrDefault(release.IndexerId), calculator) with { Picks = picks.For(release.IndexerId, release.Guid, release.InfoHash, release.Title) };
+    }
+
+    /// <summary>Quality, then custom format score, then indexer priority, then seeders; equal releases keep their order.</summary>
+    private static List<ReleaseResponse> Rank(IEnumerable<ReleaseResponse> releases) => releases
+        .OrderByDescending(r => r.MatchesMovie)
+        .ThenByDescending(r => r.Versions.Any(v => v.Approved))
+        .ThenByDescending(r => ReleaseRanking.WeightOf(r.QualityId))
+        .ThenByDescending(r => r.Versions.Count == 0 ? 0 : r.Versions.Max(v => v.CustomFormatScore))
+        .ThenByDescending(r => r.RevisionVersion)
+        .ThenBy(r => r.IndexerPriority)
+        .ThenByDescending(r => r.Seeders ?? 0)
+        .ToList();
+
+    private static List<IndexerErrorResponse> ErrorsOf(IEnumerable<IndexerQueryResult> results) => results
+        .Where(r => r.Error is not null)
+        .Select(r => new IndexerErrorResponse(r.Indexer.Id, r.Indexer.Name, r.Error!.Kind, r.Error.Message))
+        .ToList();
 
     /// <summary>What the indexers are asked: title, year, ids and every alternative title the metadata knows.</summary>
     public static MovieSearchCriteria CriteriaFor(Movie movie)

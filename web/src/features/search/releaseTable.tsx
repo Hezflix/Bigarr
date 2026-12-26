@@ -1,5 +1,5 @@
 import { useEffect, useState, type FormEvent, type ReactNode } from 'react'
-import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { type QueryFunctionContext, useQuery, useQueryClient } from '@tanstack/react-query'
 import { cn } from 'cn'
 import type { TFunction } from 'i18next'
 import { CheckIcon, ChevronDownIcon, ClockIcon, DownloadIcon, ExternalLinkIcon, XIcon } from 'lucide-react'
@@ -369,7 +369,8 @@ export function useSearchRun<T>({
   startOnReady = false,
 }: {
   keyPrefix: readonly unknown[]
-  fetch: (submitted: SubmittedSearch | null) => Promise<T>
+  /** Reading the context's `signal` makes the search stop when its page is left. */
+  fetch: (submitted: SubmittedSearch | null, context: QueryFunctionContext) => Promise<T>
   initial?: () => SubmittedSearch | null
   startOnReady?: boolean
 }) {
@@ -383,7 +384,7 @@ export function useSearchRun<T>({
   const [text, setText] = useState(submitted?.text ?? '')
   const query = useQuery({
     queryKey: [...keyPrefix, submitted?.text ?? '', pickKey(submitted?.ids)],
-    queryFn: () => fetch(submitted),
+    queryFn: (context) => fetch(submitted, context),
     enabled: submitted !== null,
     staleTime: Number.POSITIVE_INFINITY,
     retry: false,

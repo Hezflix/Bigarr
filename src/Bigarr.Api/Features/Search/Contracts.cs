@@ -86,3 +86,19 @@ public sealed record SearchResponse(
     string? Query = null,
     /// <summary>What each indexer was asked (<c>includeQueries=true</c> only), URLs redacted.</summary>
     List<IndexerQueryReport>? Queries = null);
+
+/// <summary>
+/// One line of a search told as it goes (<c>/api/v1/search/stream</c>). The first line only names the indexers asked, the
+/// last one only carries <see cref="Result"/>, the same answer as <c>/api/v1/search</c>.
+/// </summary>
+public sealed record SearchProgressResponse(
+    /// <summary>The indexers still being asked, by name.</summary>
+    List<string> Waiting,
+    /// <summary>The releases new on this line, in the order of the list: inserted one after the other, each lands on its index.</summary>
+    List<ArrivedReleaseResponse> Releases,
+    /// <summary>The indexers that failed since the previous line.</summary>
+    List<IndexerErrorResponse> IndexerErrors,
+    /// <summary>The complete answer, on the last line only. It replaces everything before it.</summary>
+    SearchResponse? Result = null);
+
+public sealed record ArrivedReleaseResponse(int Index, ReleaseResponse Release);

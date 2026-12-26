@@ -48,29 +48,35 @@ public static class WholeSeriesSearch
     }
 
     /// <summary>Every indexer, every criterion, the releases deduplicated per indexer and guid.</summary>
+    /// <param name="keepFound">Keep what an indexer found before it failed (<see cref="IndexerQueries.RunKeepingFoundAsync"/>): interactive search only.</param>
     public static async Task<(List<ReleaseInfo> Releases, List<IndexerQueryResult> Results)> QueryAsync(
         IReadOnlyList<Indexer> indexers,
         IReadOnlyList<SeriesSearchCriteria> criteria,
         IndexerGateway gateway,
-        CancellationToken ct)
+        CancellationToken ct,
+        bool keepFound = false)
     {
         ArgumentNullException.ThrowIfNull(gateway);
 
-        var results = await IndexerQueries.RunAsync(indexers, async (indexer, token) =>
+        var results = keepFound
+            ? await IndexerQueries.RunKeepingFoundAsync(indexers, AskAsync, ct)
+            : await IndexerQueries.RunAsync(indexers, (indexer, token) => AskAsync(indexer, null, token), ct);
+        return (results.SelectMany(r => r.Releases).ToList(), results.ToList());
+
+        async Task<IReadOnlyList<ReleaseInfo>> AskAsync(Indexer indexer, Action<IReadOnlyList<ReleaseInfo>>? answered, CancellationToken token)
         {
             var found = new Dictionary<string, ReleaseInfo>(StringComparer.Ordinal);
             foreach (var one in criteria)
             {
                 using var step = IndexerRequestTrace.Step(one.Step);
-                foreach (var release in await gateway.SearchSeriesAsync(indexer, one, token))
+                foreach (var release in await gateway.SearchSeriesAsync(indexer, one, token, answered))
                 {
                     found.TryAdd(release.Guid, release);
                 }
             }
 
-            return (IReadOnlyList<ReleaseInfo>)found.Values.ToList();
-        }, ct);
-        return (results.SelectMany(r => r.Releases).ToList(), results.ToList());
+            return found.Values.ToList();
+        }
     }
 }
 

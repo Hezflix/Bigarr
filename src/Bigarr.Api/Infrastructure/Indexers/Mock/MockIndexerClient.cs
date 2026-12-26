@@ -83,7 +83,7 @@ public sealed partial class MockIndexerClient(TimeProvider time) : IIndexerClien
         IndexerRequestTrace.Record(indexer, parameters, categories, Torznab.TorznabClient.BuildUrl(endpoint, parameters, categories), 200, TimeSpan.Zero, results, null);
     }
 
-    public Task<IReadOnlyList<ReleaseInfo>> SearchSeriesAsync(Indexer indexer, SeriesSearchCriteria criteria, Func<CancellationToken, Task> pace, CancellationToken cancellationToken)
+    public Task<IReadOnlyList<ReleaseInfo>> SearchSeriesAsync(Indexer indexer, SeriesSearchCriteria criteria, Func<CancellationToken, Task> pace, CancellationToken cancellationToken, Action<IReadOnlyList<ReleaseInfo>>? answered = null)
     {
         ArgumentNullException.ThrowIfNull(indexer);
         ArgumentNullException.ThrowIfNull(criteria);
@@ -118,7 +118,7 @@ public sealed partial class MockIndexerClient(TimeProvider time) : IIndexerClien
         return Task.FromResult<IReadOnlyList<ReleaseInfo>>(MockSeriesReleases.Recent(indexer, time.GetUtcNow()));
     }
 
-    public Task<IReadOnlyList<ReleaseInfo>> SearchAsync(Indexer indexer, MovieSearchCriteria criteria, CancellationToken cancellationToken)
+    public Task<IReadOnlyList<ReleaseInfo>> SearchAsync(Indexer indexer, MovieSearchCriteria criteria, CancellationToken cancellationToken, Action<IReadOnlyList<ReleaseInfo>>? answered = null)
     {
         ArgumentNullException.ThrowIfNull(indexer);
         ArgumentNullException.ThrowIfNull(criteria);
