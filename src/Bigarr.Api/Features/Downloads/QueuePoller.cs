@@ -45,6 +45,9 @@ public sealed class QueuePoller(
     /// <summary>A grab the client does not list yet is given this long before absences count.</summary>
     public static readonly TimeSpan FreshGrabGrace = TimeSpan.FromSeconds(45);
 
+    /// <summary>A server that keeps hanging gets all the time its requests allow once in this many polls.</summary>
+    public const int FullTimeEvery = 10;
+
     /// <summary>
     /// The torrents of a kind still in shadow mode are not Bigarr's to watch: it grabs none there, so whatever sits in that
     /// category was added by hand or by the app it is compared with, and is neither shown, adopted nor imported. Only
@@ -76,18 +79,20 @@ public sealed class QueuePoller(
 
         var clients = await db.DownloadClients.AsNoTracking().Where(c => c.Enabled).OrderBy(c => c.Priority).ThenBy(c => c.Id).ToListAsync(ct);
         var answered = new Dictionary<int, IReadOnlyList<DownloadItem>>();
+        var answers = await AskAsync(clients, ct);
         foreach (var client in clients)
         {
-            try
+            var (items, failure) = answers[client.Id];
+            if (items is not null)
             {
-                answered[client.Id] = OutsideShadow(client, await resolver.For(client).GetItemsAsync(client, ct));
-                state.RecordClient(client.Id, client.Name, null, now);
+                answered[client.Id] = OutsideShadow(client, items);
             }
-            catch (DownloadClientException ex)
+            else
             {
-                logger.LogWarning("Download client {Client} did not answer ({Kind}): {Message}", client.Name, ex.Kind, ex.Message);
-                state.RecordClient(client.Id, client.Name, ex.Message, now);
+                logger.LogWarning("Download client {Client} did not answer ({Kind}): {Message}", client.Name, failure!.Kind, failure.Message);
             }
+
+            state.RecordClient(client.Id, client.Name, failure?.Message, now);
         }
 
         await AdoptCompletedAsync(answered, clientsById: clients.ToDictionary(c => c.Id), now, ct);
@@ -255,6 +260,72 @@ public sealed class QueuePoller(
         var ordered = rows.OrderByDescending(r => r.Tracked).ThenByDescending(r => r.AddedAt).ToList();
         return state.Publish(new QueueResponse(now, now + settings.PollInterval, (int)settings.PollInterval.TotalSeconds, 0, ordered, state.ClientStatuses()));
     }
+
+    /// <summary>
+    /// Asks every client for its downloads, side by side so that a slow one does not hold up the others. Only the requests
+    /// overlap: nothing here touches the database, and the answers are used in turn, once all are in. Clients on one
+    /// server are asked in turn: they share its session.
+    /// </summary>
+    private async Task<Dictionary<int, ClientAnswer>> AskAsync(List<DownloadClient> clients, CancellationToken ct)
+    {
+        var servers = await Task.WhenAll(clients.GroupBy(c => c.BaseUrl, StringComparer.OrdinalIgnoreCase).Select(async server =>
+        {
+            var answers = new List<(int ClientId, ClientAnswer Answer)>();
+            foreach (var client in server)
+            {
+                answers.Add((client.Id, await AskAsync(client, ct)));
+            }
+
+            return answers;
+        }));
+        return servers.SelectMany(s => s).ToDictionary(a => a.ClientId, a => a.Answer);
+    }
+
+    /// <summary>
+    /// A client gets all the time its requests allow, unless its server hung at the last poll: then only
+    /// <see cref="DownloadsOptions.HungClientSeconds"/>, but all of it again every <see cref="FullTimeEvery"/> polls, for a
+    /// server that is back but slow. A request cut short is a failed one, and its answer is never used.
+    /// </summary>
+    private async Task<ClientAnswer> AskAsync(DownloadClient client, CancellationToken ct)
+    {
+        var limit = options.Value.HungClientTimeout;
+        var cutShort = state.Hangs(client.BaseUrl) % FullTimeEvery != 0;
+        var started = time.GetTimestamp();
+        using var request = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        if (cutShort)
+        {
+            request.CancelAfter(limit);
+        }
+
+        try
+        {
+            var items = await resolver.For(client).GetItemsAsync(client, request.Token);
+            state.NotHung(client.BaseUrl);
+            return new ClientAnswer(items, null);
+        }
+        catch (OperationCanceledException ex) when (cutShort && request.IsCancellationRequested && !ct.IsCancellationRequested)
+        {
+            state.CountHang(client.BaseUrl);
+            return new ClientAnswer(null, new DownloadClientException(DownloadClientFailureKind.Unreachable, $"{client.Name} did not answer within {limit.TotalSeconds:0} seconds.", ex));
+        }
+        catch (DownloadClientException ex)
+        {
+            // One that fails at once (stopped, wrong password) holds nobody up.
+            if (time.GetElapsedTime(started) >= limit)
+            {
+                state.CountHang(client.BaseUrl);
+            }
+            else
+            {
+                state.NotHung(client.BaseUrl);
+            }
+
+            return new ClientAnswer(null, ex);
+        }
+    }
+
+    /// <summary>What one client answered to a poll: its downloads, or why there are none to go by.</summary>
+    private sealed record ClientAnswer(IReadOnlyList<DownloadItem>? Items, DownloadClientException? Failure);
 
     /// <summary>
     /// A completed torrent of our category without a grab row (added by hand, or from a wiped database) gets one, in
