@@ -215,15 +215,16 @@ public sealed partial class SeriesService(BigarrDbContext db, ISeriesMetadataPro
             return Failure.Conflict("Series already in the library", $"{series.Title} was added concurrently.");
         }
 
+        ct = CancellationToken.None; // the show is saved: what belongs to it follows, even if the caller has gone
+
         if (numberLater)
         {
             // Most answers and refusals come at once: the add then ends with them, its next writes not competing with theirs.
-            await Task.WhenAny(numbering!.Start(series.Id, [version.Id]), Task.Delay(SceneNumberingWait.Grace, CancellationToken.None));
+            await Task.WhenAny(numbering!.Start(series.Id, [version.Id]), Task.Delay(SceneNumberingWait.Grace, ct));
         }
 
-        // The show is saved: its event follows, even if the caller has gone.
         outbox.Publish(new Bigarr.Domain.Events.SeriesAdded(Bigarr.Domain.Events.SeriesRef.From(series), Bigarr.Domain.Events.SeriesVersionRef.From(version)) { OccurredAt = Now });
-        await db.SaveChangesAsync(CancellationToken.None);
+        await db.SaveChangesAsync(ct);
         logger.LogInformation("Added series {Title} ({Source}): {Episodes} episodes, monitor {Monitor}", series.Title, found.Source, series.Episodes.Count, request.Monitor);
         await DetectFilmsAsync(series, ct);
         return Result<Series>.Ok(series);
