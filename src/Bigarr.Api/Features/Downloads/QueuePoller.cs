@@ -98,16 +98,8 @@ public sealed class QueuePoller(
                         || g.State == GrabState.Importing || g.State == GrabState.ImportFailed || g.State == GrabState.DownloadFailed)
             .ToListAsync(ct);
         var versionIds = grabs.SelectMany(g => g.Targets.Select(t => t.TargetId)).Distinct().ToList();
-        var versions = await db.MovieVersions.AsNoTracking().Include(v => v.Movie).Include(v => v.QualityProfile).Where(v => versionIds.Contains(v.Id)).ToDictionaryAsync(v => v.Id, ct);
-        var episodeTargets = await db.EpisodeTargets.AsNoTracking()
-            .Include(t => t.Episode)
-            .Include(t => t.Version).ThenInclude(v => v.Series)
-            .Include(t => t.Version).ThenInclude(v => v.RootFolder)
-            .Include(t => t.Version).ThenInclude(v => v.QualityProfile)
-            .Include(t => t.Version).ThenInclude(v => v.Tags)
-            .AsSplitQuery()
-            .Where(t => versionIds.Contains(t.Id))
-            .ToDictionaryAsync(t => t.Id, ct);
+        var versions = await db.MovieVersions.AsNoTracking().Include(v => v.Movie).Include(v => v.QualityProfile).Where(v => EF.Parameter(versionIds).Contains(v.Id)).ToDictionaryAsync(v => v.Id, ct);
+        var episodeTargets = await EpisodeTargetsAsync(versionIds, ct);
         var clientsById = clients.ToDictionary(c => c.Id);
 
         var rows = new List<QueueItemResponse>();
@@ -207,11 +199,8 @@ public sealed class QueuePoller(
         }
 
         // Torrents of our category that Bigarr never grabbed (added by hand, or from a wiped database).
-        var knownIds = await db.Grabs.AsNoTracking()
-            .Where(g => g.DownloadId != null && (g.State == GrabState.Imported || g.State == GrabState.Ignored || g.State == GrabState.Removed))
-            .Select(g => g.DownloadId!)
-            .ToListAsync(ct);
-        var hidden = knownIds.ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var unmatched = answered.SelectMany(a => a.Value.Where(i => !matchedItems.Contains((a.Key, i.DownloadId))).Select(i => i.DownloadId)).ToList();
+        var hidden = await KnownAsync(db.Grabs.Where(g => g.State == GrabState.Imported || g.State == GrabState.Ignored || g.State == GrabState.Removed), unmatched, ct);
         foreach (var (clientId, items) in answered)
         {
             var client = clientsById[clientId];
@@ -268,7 +257,7 @@ public sealed class QueuePoller(
             return;
         }
 
-        var known = (await db.Grabs.AsNoTracking().Where(g => g.DownloadId != null).Select(g => g.DownloadId!).ToListAsync(ct)).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var known = await KnownAsync(db.Grabs, completed.Select(c => c.Item.DownloadId), ct);
         var adopted = new List<Grab>();
         foreach (var (clientId, item) in completed.Where(c => !known.Contains(c.Item.DownloadId)))
         {
@@ -301,6 +290,54 @@ public sealed class QueuePoller(
                 imports.TryEnqueue(grab.Id);
             }
         }
+    }
+
+    /// <summary>
+    /// Which of these downloads have a grab among <paramref name="grabs"/>, whatever the case of their ids (hashes, so
+    /// SQLite's ASCII NOCASE is enough). Only theirs are read: a library's past grabs number in the tens of thousands.
+    /// </summary>
+    private static async Task<HashSet<string>> KnownAsync(IQueryable<Grab> grabs, IEnumerable<string> downloadIds, CancellationToken ct)
+    {
+        var ids = downloadIds.Distinct().ToList();
+        var known = ids.Count == 0
+            ? []
+            : await grabs.Where(g => EF.Parameter(ids).Contains(EF.Functions.Collate(g.DownloadId!, "NOCASE"))).Select(g => g.DownloadId!).ToListAsync(ct);
+        return known.ToHashSet(StringComparer.OrdinalIgnoreCase);
+    }
+
+    /// <summary>
+    /// The episodes among these targets, each with its show's version. The versions are read apart, once each: a season
+    /// pack's episodes share one, and joined to every episode the show would be read and built again for each.
+    /// </summary>
+    private async Task<Dictionary<int, Bigarr.Domain.Tv.EpisodeTarget>> EpisodeTargetsAsync(List<int> targetIds, CancellationToken ct)
+    {
+        var targets = await db.EpisodeTargets.AsNoTracking().Include(t => t.Episode).Where(t => EF.Parameter(targetIds).Contains(t.Id)).ToDictionaryAsync(t => t.Id, ct);
+        if (targets.Count == 0)
+        {
+            return targets;
+        }
+
+        var versionIds = targets.Values.Select(t => t.VersionId).Distinct().ToList();
+        var versions = await db.SeriesVersions.AsNoTracking()
+            .Include(v => v.Series)
+            .Include(v => v.RootFolder)
+            .Include(v => v.QualityProfile)
+            .Include(v => v.Tags)
+            .Where(v => EF.Parameter(versionIds).Contains(v.Id))
+            .ToDictionaryAsync(v => v.Id, ct);
+        foreach (var target in targets.Values)
+        {
+            if (versions.TryGetValue(target.VersionId, out var version))
+            {
+                target.Version = version;
+            }
+            else
+            {
+                targets.Remove(target.Id); // deleted between the two reads, and its episodes with it
+            }
+        }
+
+        return targets;
     }
 
     /// <summary>The download state machine, driven by what the client reports. Returns the failure reason when the download just failed.</summary>
