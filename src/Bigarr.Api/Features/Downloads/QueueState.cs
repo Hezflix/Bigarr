@@ -16,6 +16,7 @@ public sealed class QueueState(IOptions<DownloadsOptions> options)
     private readonly ConcurrentDictionary<Guid, Channel<QueueResponse>> _subscribers = new();
     private readonly ConcurrentDictionary<int, int> _misses = new();
     private readonly ConcurrentDictionary<int, ClientHealth> _clients = new();
+    private readonly ConcurrentDictionary<string, int> _hangs = new(StringComparer.OrdinalIgnoreCase);
     private readonly ConcurrentDictionary<int, DateTime> _stalledSince = new();
     private readonly ConcurrentDictionary<int, DateTime> _erroredSince = new();
     private readonly Channel<bool> _refreshRequests = Channel.CreateBounded<bool>(new BoundedChannelOptions(1) { FullMode = BoundedChannelFullMode.DropWrite });
@@ -51,6 +52,13 @@ public sealed class QueueState(IOptions<DownloadsOptions> options)
     public DateTime ErroredSince(int grabId, DateTime now) => _erroredSince.GetOrAdd(grabId, now);
 
     public void NotErrored(int grabId) => _erroredSince.TryRemove(grabId, out _);
+
+    /// <summary>Requests in a row a client's server left hanging, by its address: a client moved to another one starts afresh.</summary>
+    public int Hangs(string baseUrl) => _hangs.GetValueOrDefault(baseUrl);
+
+    public void CountHang(string baseUrl) => _hangs.AddOrUpdate(baseUrl, 1, (_, hangs) => hangs + 1);
+
+    public void NotHung(string baseUrl) => _hangs.TryRemove(baseUrl, out _);
 
     public void RecordClient(int clientId, string name, string? error, DateTime now)
     {

@@ -13,6 +13,14 @@ public sealed class DownloadsOptions
     /// <summary>A tracked download absent from its client for this many consecutive polls is considered removed by hand.</summary>
     public int RemovedAfterPolls { get; set; } = 3;
 
+    /// <summary>
+    /// How long a poll waits for a client that hung at the previous one, so that it does not hold up the others every
+    /// time. A client that answers gets all the time its requests allow.
+    /// </summary>
+    public int HungClientSeconds { get; set; } = 5;
+
+    public TimeSpan HungClientTimeout => TimeSpan.FromSeconds(Math.Max(1, HungClientSeconds));
+
     /// <summary>Grace period after startup before the first poll.</summary>
     public int InitialDelaySeconds { get; set; } = 5;
 
