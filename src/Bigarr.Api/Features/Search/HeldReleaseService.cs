@@ -69,6 +69,20 @@ public sealed class HeldReleaseService(BigarrDbContext db, GrabService grabs, Ti
     public async Task<int> RecordAsync(int versionId, int seriesId, IReadOnlyCollection<(ReleaseInfo Release, SeriesJudgement Judgement)> releases, string source, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(releases);
+        try
+        {
+            return await RecordOnceAsync(versionId, seriesId, releases, source, ct);
+        }
+        catch (DbUpdateException)
+        {
+            // RSS and a search held the same release at the same moment: the row is there now, refresh it.
+            db.ChangeTracker.Clear();
+            return await RecordOnceAsync(versionId, seriesId, releases, source, ct);
+        }
+    }
+
+    private async Task<int> RecordOnceAsync(int versionId, int seriesId, IReadOnlyCollection<(ReleaseInfo Release, SeriesJudgement Judgement)> releases, string source, CancellationToken ct)
+    {
         var now = time.GetUtcNow().UtcDateTime;
         var guids = releases.Select(r => r.Release.Guid).Distinct().ToList();
         var existing = await db.HeldReleases.Where(h => h.VersionId == versionId && guids.Contains(h.Guid)).ToDictionaryAsync(h => h.Guid, StringComparer.Ordinal, ct);

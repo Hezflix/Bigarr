@@ -134,7 +134,8 @@ public sealed class SeriesWantedAndHeldTests(SeriesApiFactory factory) : IClassF
         try
         {
             // Two releases named by the DVD order: TVDB has no season 6, the order maps them, nothing in them confirms it.
-            await RssAsync(["Breaking.Bad.S06E06.1080p.WEB-DL.DDP5.1.H.264-NTb", "Breaking.Bad.S06E06.720p.HDTV.x264-KILLERS"]);
+            // Several passes at once (RSS beside a search) hold each of them once.
+            await Task.WhenAll(Enumerable.Range(0, 4).Select(_ => Task.Run(() => RssAsync(["Breaking.Bad.S06E06.1080p.WEB-DL.DDP5.1.H.264-NTb", "Breaking.Bad.S06E06.720p.HDTV.x264-KILLERS"]))));
 
             var held = (await client.GetFromJsonAsync<List<HeldReleaseResponse>>($"/api/v1/series/held?seriesId={series.Id}", Json))!;
             Assert.Equal(2, held.Count);

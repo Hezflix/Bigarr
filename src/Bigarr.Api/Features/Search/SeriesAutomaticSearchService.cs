@@ -164,6 +164,7 @@ public sealed class SeriesAutomaticSearchService(
 
     private async Task<SeriesAutomaticSearchResult> SearchOneAsync(int seriesId, int versionId, IReadOnlySet<int>? asked, SearchContext context, CancellationToken ct, IReadOnlySet<int>? align = null, List<SeriesPlannedGrab>? plan = null)
     {
+        var readAt = time.GetUtcNow().UtcDateTime;
         var targets = await targetsFactory.LoadAsync(seriesId, ct);
         var version = targets?.Series.Versions.FirstOrDefault(v => v.Id == versionId);
         if (targets is null || version is null)
@@ -274,7 +275,7 @@ public sealed class SeriesAutomaticSearchService(
                     continue;
                 }
 
-                var grab = await grabs.GrabAsync(request, context.TriggerName, ct);
+                var grab = await grabs.GrabAsync(request, context.TriggerName, ct, readAt);
                 if (!grab.IsSuccess)
                 {
                     var failure = grab.Failure!;
