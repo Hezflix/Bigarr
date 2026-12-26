@@ -55,9 +55,31 @@ public sealed class TmdbAuthHandlerTests
         Assert.Equal(1, inner.Calls);
     }
 
-    private static HttpClient Client(HttpMessageHandler inner)
+    [Fact]
+    public async Task A_429_is_retried_when_asked_and_makes_the_scan_go_one_at_a_time()
     {
-        var handler = new TmdbAuthHandler(Options.Create(new MetadataOptions { ApiKey = "k" })) { InnerHandler = inner };
+        var limited = new HttpResponseMessage(HttpStatusCode.TooManyRequests);
+        limited.Headers.RetryAfter = new(TimeSpan.Zero);
+        var inner = new SequenceHandler([() => limited, () => new HttpResponseMessage(HttpStatusCode.OK)]);
+        var traffic = new TmdbTraffic(TimeProvider.System);
+        using var http = Client(inner, traffic);
+
+        Assert.Equal(HttpStatusCode.OK, (await http.GetAsync("movie/603")).StatusCode);
+        Assert.Equal(2, inner.Calls);
+
+        var turn = new TaskCompletionSource();
+        TmdbTraffic.MarkAsScan(turn.Task);
+        var ahead = http.GetAsync("movie/604");
+        await Task.Delay(200);
+        Assert.Equal(2, inner.Calls);
+
+        turn.SetResult();
+        Assert.Equal(HttpStatusCode.OK, (await ahead).StatusCode);
+    }
+
+    private static HttpClient Client(HttpMessageHandler inner, TmdbTraffic? traffic = null)
+    {
+        var handler = new TmdbAuthHandler(Options.Create(new MetadataOptions { ApiKey = "k" }), traffic ?? new TmdbTraffic(TimeProvider.System)) { InnerHandler = inner };
         return new HttpClient(handler) { BaseAddress = new Uri("https://api.themoviedb.org/3/") };
     }
 

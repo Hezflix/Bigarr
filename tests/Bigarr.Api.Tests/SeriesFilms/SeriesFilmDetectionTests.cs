@@ -185,7 +185,7 @@ public sealed class SeriesFilmDetectionTests
         var auth = new TvdbAuthHandler(tvdbOptions, new TvdbTokenCache(new FixedTimeProvider(Now))) { InnerHandler = stub };
         var tvdb = new TvdbClient(new HttpClient(auth) { BaseAddress = new Uri(tvdbOptions.Value.BaseUrl) }, tvdbOptions, NullLogger<TvdbClient>.Instance);
         var tmdbOptions = Options.Create(new MetadataOptions { ApiKey = "tmdb-test-key" });
-        var tmdbHttp = new HttpClient(new TmdbAuthHandler(tmdbOptions) { InnerHandler = stub }) { BaseAddress = new Uri("https://api.themoviedb.org/3/") };
+        var tmdbHttp = new HttpClient(new TmdbAuthHandler(tmdbOptions, new TmdbTraffic(TimeProvider.System)) { InnerHandler = stub }) { BaseAddress = new Uri("https://api.themoviedb.org/3/") };
         return new SeriesMetadataProvider(tvdb, new TmdbClient(tmdbHttp, tmdbOptions), tvdbOptions, tmdbOptions, NullLogger<SeriesMetadataProvider>.Instance);
     }
 

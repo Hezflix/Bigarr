@@ -35,6 +35,7 @@ public static class MetadataExtensions
         // without a key instead of falling back to the fixtures.
         services.Configure<DiscoverOptions>(configuration.GetSection(DiscoverOptions.Section));
         services.AddMemoryCache();
+        services.AddSingleton<TmdbTraffic>();
         services.AddTransient<TmdbAuthHandler>();
         services.AddHttpClient<TmdbDiscoverClient>(http =>
             {

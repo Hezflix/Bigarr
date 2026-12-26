@@ -1,5 +1,6 @@
 using System.Text.RegularExpressions;
 using Bigarr.Api.Features.Quality;
+using Bigarr.Api.Infrastructure.Metadata.Tmdb;
 using Bigarr.Api.Infrastructure.Persistence;
 using Bigarr.Domain.Library;
 using Bigarr.Domain.Metadata;
@@ -58,14 +59,16 @@ public sealed partial class LibraryScanner(BigarrDbContext db, IMetadataProvider
         progress.FoldersTotal = folders.Count;
         logger.LogInformation("Scanning {Root}: {Count} folder(s)", root.Path, folders.Count);
 
+        await using var ahead = new ScanAhead(folders, LookUpAheadAsync, ct);
         foreach (var folder in folders)
         {
             ct.ThrowIfCancellationRequested();
             progress.CurrentFolder = folder.Name;
+            ahead.Reach(folder);
 
             try
             {
-                await ScanFolderAsync(root, folder, profiles, progress, ct);
+                await ScanFolderAsync(root, folder, profiles, ahead, progress, ct);
             }
             catch (OperationCanceledException) when (ct.IsCancellationRequested)
             {
@@ -74,6 +77,7 @@ public sealed partial class LibraryScanner(BigarrDbContext db, IMetadataProvider
             catch (Exception ex)
             {
                 logger.LogError(ex, "Scan of folder {Folder} failed", folder.FullName);
+                ahead.Failed();
                 db.ChangeTracker.Clear();
                 await UpsertUnmappedAsync(root, folder.Name, 0, UnmappedReason.MetadataError, ex.Message, ct);
                 progress.FolderUnmapped();
@@ -108,7 +112,7 @@ public sealed partial class LibraryScanner(BigarrDbContext db, IMetadataProvider
         return new ScanProfiles(hd, profiles.FirstOrDefault(p => p.Name == QualitySeeder.UhdProfileName)?.Id ?? hd);
     }
 
-    private async Task ScanFolderAsync(RootFolder root, DirectoryInfo folder, ScanProfiles profiles, ScanProgress progress, CancellationToken ct)
+    private async Task ScanFolderAsync(RootFolder root, DirectoryInfo folder, ScanProfiles profiles, ScanAhead ahead, ScanProgress progress, CancellationToken ct)
     {
         // Filesystem order is not stable, and the first file seen becomes the default version: walk the files by path.
         var files = EnumerateVideoFiles(folder).OrderBy(f => Path.GetRelativePath(folder.FullName, f.FullName), StringComparer.Ordinal).ToList();
@@ -127,9 +131,14 @@ public sealed partial class LibraryScanner(BigarrDbContext db, IMetadataProvider
             return;
         }
 
-        var (found, reason, detail) = await ResolveAsync(parsed, folder.Name, ct);
+        var (found, reason, detail) = await ahead.AnswerAsync(folder) ?? await AskAsync(parsed, folder.Name, Task.CompletedTask, ct);
         if (found is null)
         {
+            if (reason == UnmappedReason.MetadataError)
+            {
+                ahead.Failed();
+            }
+
             await UpsertUnmappedAsync(root, folder.Name, files.Count, reason, detail, ct);
             progress.FolderUnmapped();
             return;
@@ -280,6 +289,22 @@ public sealed partial class LibraryScanner(BigarrDbContext db, IMetadataProvider
         Languages = parsedFile?.Languages?.Select(l => l.Name).Where(n => n is not null).Cast<string>().ToList() ?? [],
         OriginalReleaseTitle = Path.GetFileNameWithoutExtension(file.Name),
     };
+
+    /// <summary>
+    /// Which film a coming folder is; null leaves the question to the folder's turn. Several run at once, next to the scan:
+    /// never the database here, and the disk only to see that the folder holds a video, without which nobody is asked.
+    /// </summary>
+    private async Task<FilmLookup?> LookUpAheadAsync(DirectoryInfo folder, Task turn, CancellationToken ct) =>
+        TryParse(folder.Name, isDir: true) is { } parsed && !string.IsNullOrWhiteSpace(parsed.PrimaryMovieTitle) && EnumerateVideoFiles(folder).Any()
+            ? await AskAsync(parsed, folder.Name, turn, ct)
+            : null;
+
+    private async Task<FilmLookup> AskAsync(ParsedMovieInfo parsed, string folderName, Task turn, CancellationToken ct)
+    {
+        TmdbTraffic.MarkAsScan(turn);
+        var (movie, reason, detail) = await ResolveAsync(parsed, folderName, ct);
+        return new FilmLookup(movie, reason, detail);
+    }
 
     private async Task<(MovieMetadata? Movie, UnmappedReason Reason, string? Detail)> ResolveAsync(ParsedMovieInfo parsed, string folderName, CancellationToken ct)
     {

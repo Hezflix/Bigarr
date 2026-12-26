@@ -143,7 +143,7 @@ public sealed class TmdbMetadataProviderTests
         var requests = new List<Uri>();
         var authHeaders = new List<string?>();
         var stub = new StubHandler(routes, requests, authHeaders);
-        var auth = new TmdbAuthHandler(options) { InnerHandler = stub };
+        var auth = new TmdbAuthHandler(options, new TmdbTraffic(TimeProvider.System)) { InnerHandler = stub };
         var http = new HttpClient(auth) { BaseAddress = new Uri("https://api.themoviedb.org/3/") };
         var client = new TmdbClient(http, options);
         var provider = new TmdbMetadataProvider(client, options, new FixedTimeProvider(Now));
