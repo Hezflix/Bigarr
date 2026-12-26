@@ -74,9 +74,8 @@ public sealed class SeriesWantedService(BigarrDbContext db, CustomFormatScorer s
     /// <summary>The wanted rows among <paramref name="targetIds"/> (every one when null), grouped per version for the search queue.</summary>
     public async Task<List<SeriesWantedGroup>> GroupsAsync(IReadOnlyCollection<int>? targetIds, WantedFilter? filter, CancellationToken ct)
     {
-        var list = await ListAsync(filter, null, ct);
-        var rows = targetIds is null ? list.Rows : list.Rows.Where(r => targetIds.Contains(r.Row.TargetId)).ToList();
-        return Group(rows.Select(r => r.Row));
+        var list = await ListAsync(filter, null, ct, targetIds);
+        return Group(list.Rows.Select(r => r.Row));
     }
 
     /// <summary>
@@ -106,7 +105,7 @@ public sealed class SeriesWantedService(BigarrDbContext db, CustomFormatScorer s
             .ThenBy(g => g.VersionId)
             .ToList();
 
-    private async Task<WantedList> ListAsync(WantedFilter? filter, int? seriesId, CancellationToken ct)
+    private async Task<WantedList> ListAsync(WantedFilter? filter, int? seriesId, CancellationToken ct, IReadOnlyCollection<int>? targetIds = null)
     {
         var now = time.GetUtcNow().UtcDateTime;
         var targets = db.EpisodeTargets.AsNoTracking()
@@ -118,6 +117,12 @@ public sealed class SeriesWantedService(BigarrDbContext db, CustomFormatScorer s
         if (seriesId is { } id)
         {
             targets = targets.Where(t => t.Version.SeriesId == id);
+        }
+
+        if (targetIds is not null)
+        {
+            // One parameter however many ids: SQLite takes 32,766 at most.
+            targets = targets.Where(t => EF.Parameter(targetIds).Contains(t.Id));
         }
 
         targets = filter switch
@@ -193,7 +198,8 @@ public sealed class SeriesWantedService(BigarrDbContext db, CustomFormatScorer s
             list.Rows.Add(new WantedRow(row, WantedFilter.CutoffUnmet, score));
         }
 
-        if (filter != WantedFilter.Missing)
+        // Chosen episodes add few entries: the next whole list forgets the deleted files.
+        if (filter != WantedFilter.Missing && targetIds is null)
         {
             matches.Retain((await db.EpisodeFiles.AsNoTracking().Select(f => f.Id).ToListAsync(ct)).ToHashSet());
         }
