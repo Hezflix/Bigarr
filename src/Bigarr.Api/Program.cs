@@ -158,6 +158,7 @@ builder.Services.AddScoped<NotificationService>();
 builder.Services.AddScoped<DiscordPreviewService>();
 builder.Services.AddHostedService(sp => sp.GetRequiredService<LibraryScanRunner>());
 builder.Services.AddScoped<DownloadClientService>();
+builder.Services.AddSingleton<GrabGate>();
 builder.Services.AddScoped<GrabService>();
 
 // Shadow mode (next to Radarr): picks instead of grabs, sightings of what the RSS pass saw.

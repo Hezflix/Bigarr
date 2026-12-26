@@ -130,6 +130,103 @@ public sealed class IndexerGatewayTests
     }
 
     [Fact]
+    public async Task Two_requests_caught_by_one_outage_pause_the_indexer_once_and_a_third_waiting_for_its_slot_is_not_sent()
+    {
+        var hung = new HungClient();
+        var gateway = new IndexerGateway([hung], TimeProvider.System, NullLogger<IndexerGateway>.Instance);
+
+        // RSS and a search wait for the same hung indexer; a third request waits for its slot.
+        var search = gateway.SearchAsync(Indexer(), Criteria, CancellationToken.None);
+        var rss = gateway.FetchRecentAsync(Indexer(), CancellationToken.None);
+        var waiting = gateway.SearchAsync(Indexer(rateLimitSeconds: 2), Criteria, CancellationToken.None);
+        await Task.Delay(100);
+        hung.Gate.SetException(new IndexerException(IndexerFailureKind.Unreachable, "no answer"));
+
+        await Assert.ThrowsAsync<IndexerException>(() => search);
+        await Assert.ThrowsAsync<IndexerException>(() => rss);
+        Assert.Equal(1, gateway.Status(42).Failures);
+        Assert.Equal(IndexerFailureKind.Disabled, (await Assert.ThrowsAsync<IndexerException>(() => waiting)).Kind);
+        Assert.Equal(1, gateway.Status(42).Failures);
+        Assert.Equal(2, hung.Calls);
+    }
+
+    [Fact]
+    public async Task Rss_and_a_search_share_the_pace_and_neither_starves()
+    {
+        var client = new TimedClient();
+        var gateway = new IndexerGateway([client], TimeProvider.System, NullLogger<IndexerGateway>.Instance);
+        var indexer = Indexer(rateLimitSeconds: 1);
+        using var stop = new CancellationTokenSource();
+        var search = Task.Run(async () =>
+        {
+            while (!stop.IsCancellationRequested)
+            {
+                await gateway.SearchAsync(indexer, Criteria, CancellationToken.None);
+            }
+        });
+
+        await Task.Delay(1200); // the search is waiting for its next slot
+        for (var i = 0; i < 2; i++)
+        {
+            await gateway.FetchRecentAsync(indexer, CancellationToken.None);
+        }
+
+        await stop.CancelAsync();
+        await search;
+
+        var calls = client.Calls.ToArray();
+        Assert.All(calls.Zip(calls.Skip(1)), pair => Assert.True(pair.Second.At - pair.First.At >= TimeSpan.FromMilliseconds(950), "two requests closer than the rate limit"));
+        // One slot each in turn: search, search, rss, search, rss.
+        var firstRss = Array.FindIndex(calls, c => c.Rss);
+        Assert.InRange(firstRss, 1, 3);
+        Assert.False(calls[firstRss + 1].Rss);
+        Assert.True(calls[firstRss + 2].Rss);
+    }
+
+    private abstract class FeedClient : IIndexerClient
+    {
+        public IndexerImplementation Implementation => IndexerImplementation.Torznab;
+
+        public Task<IndexerCapabilities> GetCapabilitiesAsync(Indexer indexer, CancellationToken cancellationToken) => Task.FromResult(IndexerCapabilities.Everything);
+
+        public Task<IReadOnlyList<ReleaseInfo>> SearchAsync(Indexer indexer, MovieSearchCriteria criteria, CancellationToken cancellationToken) => AnswerAsync(rss: false);
+
+        public Task<IReadOnlyList<ReleaseInfo>> FetchRecentAsync(Indexer indexer, CancellationToken cancellationToken) => AnswerAsync(rss: true);
+
+        public Task<IReadOnlyList<ReleaseInfo>> SearchSeriesAsync(Indexer indexer, SeriesSearchCriteria criteria, Func<CancellationToken, Task> pace, CancellationToken cancellationToken) => AnswerAsync(rss: false);
+
+        public Task<IReadOnlyList<ReleaseInfo>> FetchRecentSeriesAsync(Indexer indexer, CancellationToken cancellationToken) => AnswerAsync(rss: true);
+
+        protected abstract Task<IReadOnlyList<ReleaseInfo>> AnswerAsync(bool rss);
+    }
+
+    private sealed class HungClient : FeedClient
+    {
+        public TaskCompletionSource<IReadOnlyList<ReleaseInfo>> Gate { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public int Calls { get; private set; }
+
+        protected override Task<IReadOnlyList<ReleaseInfo>> AnswerAsync(bool rss)
+        {
+            Calls++;
+            return Gate.Task;
+        }
+    }
+
+    private sealed class TimedClient : FeedClient
+    {
+        private readonly long _start = Stopwatch.GetTimestamp();
+
+        public System.Collections.Concurrent.ConcurrentQueue<(TimeSpan At, bool Rss)> Calls { get; } = new();
+
+        protected override Task<IReadOnlyList<ReleaseInfo>> AnswerAsync(bool rss)
+        {
+            Calls.Enqueue((Stopwatch.GetElapsedTime(_start), rss));
+            return Task.FromResult<IReadOnlyList<ReleaseInfo>>([]);
+        }
+    }
+
+    [Fact]
     public async Task Test_ignores_the_pause_and_clears_it_on_success()
     {
         var (gateway, client, _) = Create(Fail(), Ok(), Ok());
