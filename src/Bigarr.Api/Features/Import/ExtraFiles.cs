@@ -89,11 +89,16 @@ public static partial class ExtraFiles
     /// folder shared with other films, gives only the siblings named after the video (<c>Movie.en.srt</c> for <c>Movie.mkv</c>).
     /// </summary>
     /// <param name="releasePath">What the download client reported, folder or file. Null when unknown (manual import): the video's own folder is judged.</param>
-    public static List<ExtraCandidate> Find(string video, string? releasePath, IReadOnlySet<string> extensions)
+    public static List<ExtraCandidate> Find(string video, string? releasePath, IReadOnlySet<string> extensions) =>
+        Find(video, releasePath, new ExtraFolders(extensions));
+
+    /// <summary>The same for one video of a listing: <paramref name="folders"/> reads a folder many of them share only once.</summary>
+    public static List<ExtraCandidate> Find(string video, string? releasePath, ExtraFolders folders)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(video);
-        ArgumentNullException.ThrowIfNull(extensions);
+        ArgumentNullException.ThrowIfNull(folders);
 
+        var extensions = folders.Extensions;
         var directory = Path.GetDirectoryName(Path.GetFullPath(video));
         if (extensions.Count == 0 || directory is null || !Directory.Exists(directory))
         {
@@ -102,9 +107,9 @@ public static partial class ExtraFiles
 
         var baseName = Path.GetFileNameWithoutExtension(video);
         var folder = releasePath is null ? directory : Directory.Exists(releasePath) ? Path.GetFullPath(releasePath) : null;
-        var files = folder is not null && HoldsOneFilm(folder, video)
+        var files = folder is not null && PathComparer.Equals(folders.OnlyFilm(folder), Path.GetFullPath(video))
             ? new DirectoryInfo(folder).EnumerateFiles("*", Recursive).Where(f => !InSample(Path.GetRelativePath(folder, f.FullName)))
-            : new DirectoryInfo(directory).EnumerateFiles().Where(f => SharesBaseName(f.Name, baseName));
+            : folders.StartingWith(directory, baseName).Where(name => SharesBaseName(name, baseName)).Select(name => new FileInfo(Path.Join(directory, name)));
 
         var wanted = files.Where(f => extensions.Contains(f.Extension)).OrderBy(f => f.FullName, StringComparer.Ordinal).ToList();
 
@@ -216,14 +221,14 @@ public static partial class ExtraFiles
         return [.. result];
     }
 
-    /// <summary>One video that is not a sample under the folder: the release is this film alone, everything in it goes with it.</summary>
-    private static bool HoldsOneFilm(string folder, string video)
+    /// <summary>The one video under the folder that is not a sample: the release is this film alone, everything in it goes with it. Null with none or several.</summary>
+    internal static string? OnlyFilm(string folder)
     {
         var films = new DirectoryInfo(folder).EnumerateFiles("*", Recursive)
             .Where(f => VideoFiles.IsVideo(f.Name) && !InSample(Path.GetRelativePath(folder, f.FullName)))
             .Take(2)
             .ToList();
-        return films.Count == 1 && PathComparer.Equals(films[0].FullName, Path.GetFullPath(video));
+        return films.Count == 1 ? films[0].FullName : null;
     }
 
     /// <summary><c>Sample/x.srt</c>, <c>movie-sample.srt</c>: what belongs to the sample stays with it.</summary>
@@ -248,4 +253,55 @@ public static partial class ExtraFiles
 
     [GeneratedRegex(@"^(?<name>.+?)(?:[-_. ]+\(?(?<tag>forced|foreign|default|cc|psdh|sdh)\)?)+$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex TrailingTagsRegex();
+}
+
+/// <summary>
+/// The folders <see cref="ExtraFiles.Find(string, string?, ExtraFolders)"/> looked into, each read once. Make one per listing and
+/// drop it with the answer: it does not see what moves on the disk afterwards, so an import never shares one between files.
+/// </summary>
+public sealed class ExtraFolders(IReadOnlySet<string> extensions)
+{
+    private readonly Dictionary<string, string?> _onlyFilms = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, string[]> _names = new(StringComparer.Ordinal);
+
+    public IReadOnlySet<string> Extensions { get; } = extensions ?? throw new ArgumentNullException(nameof(extensions));
+
+    /// <inheritdoc cref="ExtraFiles.OnlyFilm"/>
+    internal string? OnlyFilm(string folder)
+    {
+        if (!_onlyFilms.TryGetValue(folder, out var film))
+        {
+            _onlyFilms[folder] = film = ExtraFiles.OnlyFilm(folder);
+        }
+
+        return film;
+    }
+
+    /// <summary>The names of the side files right in the directory that start with <paramref name="prefix"/>, whatever the case.</summary>
+    internal IEnumerable<string> StartingWith(string directory, string prefix)
+    {
+        if (!_names.TryGetValue(directory, out var names))
+        {
+            // Sorted, so the names that share a prefix follow each other. A folder that cannot be read is not kept: the next video tries again.
+            names = new DirectoryInfo(directory).EnumerateFiles().Where(f => Extensions.Contains(f.Extension)).Select(f => f.Name).ToArray();
+            Array.Sort(names, StringComparer.OrdinalIgnoreCase);
+            _names[directory] = names;
+        }
+
+        var (first, end) = (0, names.Length);
+        while (first < end)
+        {
+            var middle = (first + end) / 2;
+            if (StringComparer.OrdinalIgnoreCase.Compare(names[middle], prefix) < 0)
+            {
+                first = middle + 1;
+            }
+            else
+            {
+                end = middle;
+            }
+        }
+
+        return names.Skip(first).TakeWhile(name => name.StartsWith(prefix, StringComparison.OrdinalIgnoreCase));
+    }
 }
