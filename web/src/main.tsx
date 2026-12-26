@@ -333,6 +333,11 @@ declare module '@tanstack/react-router' {
   }
 }
 
+// The page's own file is asked for together with the session check, not after it. If it fails here, the router asks again.
+for (const { routeId } of router.matchRoutes(router.latestLocation)) {
+  void router.routesById[routeId as keyof typeof router.routesById].options.component?.preload?.()
+}
+
 const root = document.getElementById('root')
 if (!root) throw new Error('index.html has no #root element')
 
