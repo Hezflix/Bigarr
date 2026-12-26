@@ -6,8 +6,11 @@ namespace Bigarr.Api.Infrastructure.Persistence;
 
 public static class PersistenceExtensions
 {
+    private static readonly SqliteLockWait LockWait = new();
+
     public static IServiceCollection AddBigarrPersistence(this IServiceCollection services, IConfiguration configuration)
     {
+        services.ConfigureDbContext<BigarrDbContext>(o => o.AddInterceptors(LockWait));
         var options = configuration.GetSection(BigarrOptions.Section).Get<BigarrOptions>() ?? new BigarrOptions();
         var connectionString = new SqliteConnectionStringBuilder
         {
