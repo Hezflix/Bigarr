@@ -10,10 +10,12 @@ import { Poster } from '@/components/Poster'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
+import { Table, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
+import { CheckRows } from '@/features/mediaChecks/CheckRows'
 import { formatAge, formatBytes, formatDateTime } from '@/i18n'
 import { toastError } from '@/lib/toastError'
+import { heldRowKey, heldRowSize, heldRowSizeInSeries } from './heldRows'
 
 /** Releases RSS or a search matched on a show's alternative order only: Activity → Held for review. */
 export function HeldPage() {
@@ -78,9 +80,9 @@ function HeldReleasesTable({ releases, showSeries }: { releases: HeldRelease[]; 
             <TableHead className="text-right">{t('versions.actions')}</TableHead>
           </TableRow>
         </TableHeader>
-        <TableBody>
-          {releases.map((release) => (
-            <TableRow key={release.id} data-testid={`held-${release.id}`}>
+        <CheckRows items={releases} rowKey={heldRowKey} size={showSeries ? heldRowSize : heldRowSizeInSeries} columns={showSeries ? 6 : 5}>
+          {(release) => (
+            <TableRow data-testid={`held-${release.id}`}>
               {showSeries && (
                 <TableCell className="align-top">
                   <Link to="/series/$seriesId" params={{ seriesId: String(release.seriesId) }} className="flex items-center gap-3 underline-offset-4 hover:underline">
@@ -152,8 +154,8 @@ function HeldReleasesTable({ releases, showSeries }: { releases: HeldRelease[]; 
                 </div>
               </TableCell>
             </TableRow>
-          ))}
-        </TableBody>
+          )}
+        </CheckRows>
       </Table>
     </TableFrame>
   )

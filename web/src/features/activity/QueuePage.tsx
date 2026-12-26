@@ -7,8 +7,7 @@ import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 import { TableFrame } from '@/components/TableFrame'
 import { PageHeader } from '@/components/PageHeader'
-import { queue as queueApi, type Queue, type QueueEpisode, type QueueItem, type StatusMessage } from '@/api/client'
-import { episodeCode } from '@/lib/episodeCode'
+import { queue as queueApi, type Queue, type QueueItem, type StatusMessage } from '@/api/client'
 import { IconAction } from '@/components/IconAction'
 import { ErrorAlert } from '@/components/ErrorAlert'
 import { Alert, AlertDescription } from '@/components/ui/alert'
@@ -29,8 +28,10 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigge
 import { Label } from '@/components/ui/label'
 import { Progress } from '@/components/ui/progress'
 import { Skeleton } from '@/components/ui/skeleton'
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
+import { Table, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
+import { CheckRows } from '@/features/mediaChecks/CheckRows'
+import { code, episodesLabel, importFailure, queueRowKey, queueRowSize } from '@/features/activity/queueRows'
 import { ManualImportDialog } from '@/features/import/ManualImportDialog'
 import { SeriesManualImportDialog } from '@/features/import/SeriesManualImportDialog'
 import { formatBytes, formatDateTime } from '@/i18n'
@@ -207,17 +208,16 @@ export function QueuePage() {
                 <TableHead className="text-right">{t('versions.actions')}</TableHead>
               </TableRow>
             </TableHeader>
-            <TableBody>
-              {q.items.map((item) => (
+            <CheckRows items={q.items} rowKey={queueRowKey} size={queueRowSize} columns={7}>
+              {(item) => (
                 <QueueRow
-                  key={`${item.downloadClientId}:${item.downloadId}`}
                   item={item}
                   onRemove={() => setPendingRemove(item)}
                   onRetryImport={() => item.grabId !== null && retry.mutate(item.grabId)}
                   onManualImport={() => setManualImportFor(item)}
                 />
-              ))}
-            </TableBody>
+              )}
+            </CheckRows>
           </Table>
         </TableFrame>
       )}
@@ -235,21 +235,11 @@ export function QueuePage() {
   )
 }
 
-const code = (e: QueueEpisode) => episodeCode(e.seasonNumber, e.episodeNumber)
-
-/** "S01E05", "S01E01–S01E07 (7)": what a grab covers, compact. */
-function episodesLabel(episodes: QueueEpisode[]) {
-  if (episodes.length === 1) return code(episodes[0])
-  return `${code(episodes[0])}–${code(episodes[episodes.length - 1])} (${episodes.length})`
-}
-
 function QueueRow({ item, onRemove, onRetryImport, onManualImport }: { item: QueueItem; onRemove: () => void; onRetryImport: () => void; onManualImport: () => void }) {
   const { t } = useTranslation()
   const percent = Math.round(item.progress * 100)
   const done = item.status === 'completed'
-  // The import verdict is the row's state: shown once, in red, with its reason under it rather than as a second badge.
-  const failedImport = item.state === 'importFailed' ? item.statusMessages.find((m) => m.title === 'Import failed') : undefined
-  const messages = failedImport ? item.statusMessages.filter((m) => m !== failedImport) : item.statusMessages
+  const { failed: failedImport, messages } = importFailure(item)
 
   return (
     <TableRow data-testid={`queue-item-${item.downloadId}`} data-state={item.state ?? 'untracked'}>

@@ -14,9 +14,12 @@ import { Checkbox } from '@/components/ui/checkbox'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Skeleton } from '@/components/ui/skeleton'
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
+import { Table, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
+import { CheckRows } from '@/features/mediaChecks/CheckRows'
+import { useMdUp } from '@/hooks/useMdUp'
 import { cn } from '@/lib/utils'
 import { FileCompare, FilesCell, type Keep, Plan, planFor } from './SpecialsFilmsFiles'
+import { specialCardSize, specialRowKey, specialRowSize } from './specialsFilmsRows'
 import { toastError } from '@/lib/toastError'
 
 type StateFilter = 'all' | SeriesFilmState
@@ -32,6 +35,7 @@ const FILES_FILTERS: FilesFilter[] = ['all', 'specialHasFile', 'filmHasFile', 'f
  */
 export function SpecialsFilmsPage() {
   const { t } = useTranslation()
+  const table = useMdUp()
   const queryClient = useQueryClient()
   const search = useSearch({ strict: false }) as { files?: FilesFilter }
   const review = useQuery({ queryKey: ['seriesFilmsReview'], queryFn: seriesFilms.review })
@@ -215,9 +219,8 @@ export function SpecialsFilmsPage() {
         <p className="rounded-lg border p-6 text-center text-sm text-muted-foreground" data-testid="specials-films-empty">
           {review.data?.rows.length ? t('specialsFilms.noneShown') : t('specialsFilms.empty')}
         </p>
-      ) : (
-        <>
-        <TableFrame className="hidden md:block">
+      ) : table ? (
+        <TableFrame>
           <Table data-testid="specials-films-table">
             <TableHeader>
               <TableRow>
@@ -229,101 +232,111 @@ export function SpecialsFilmsPage() {
                 <TableHead className="w-40 pr-4" />
               </TableRow>
             </TableHeader>
-            <TableBody>
-              {rows.flatMap((row) => [
-                <TableRow key={row.episodeId} data-testid="specials-films-row" data-state={row.state}>
-                  <TableCell className="pl-4 align-top">{selectBox(row)}</TableCell>
-                  <TableCell className="max-w-0 align-top whitespace-normal">
-                    <span className="block truncate" title={`${row.label} ${row.title}`}>
-                      <span className="tabular-nums text-muted-foreground">{row.label}</span> {row.title}
-                    </span>
-                    {specialMeta(row)}
-                  </TableCell>
-                  <TableCell className="max-w-0 align-top whitespace-normal text-sm">
-                    <FilmCell row={row} />
-                  </TableCell>
-                  <TableCell className="align-top">
-                    <StateBadge row={row} />
-                  </TableCell>
-                  <TableCell className="max-w-0 align-top whitespace-normal">
-                    <FilesCell row={row} keep={keepOf(row)} onKeep={(keep) => setKeep(row, keep)} />
-                  </TableCell>
-                  <TableCell className="py-1 pr-4 text-right align-top whitespace-nowrap">
-                    <Button
-                      type="button"
-                      size="icon-sm"
-                      variant="ghost"
-                      onClick={() => togglePlan(row.episodeId)}
-                      aria-expanded={planOpen.has(row.episodeId)}
-                      aria-label={planLabel(row)}
-                      title={planLabel(row)}
-                      data-testid="specials-films-plan-toggle"
-                    >
-                      <ChevronRightIcon className={planOpen.has(row.episodeId) ? 'rotate-90 transition-transform' : 'transition-transform'} />
-                    </Button>
-                    {actions(row)}
-                  </TableCell>
-                </TableRow>,
-                planOpen.has(row.episodeId) && (
-                  <TableRow key={`${row.episodeId}-plan`} className="bg-muted/30 hover:bg-muted/30" data-testid="specials-films-plan-row">
-                    <TableCell />
-                    <TableCell colSpan={5} className="whitespace-normal pr-4 pb-3">
-                      <span className="block pb-1.5 text-xs font-medium text-muted-foreground">{planLabel(row)}</span>
-                      <Plan steps={planFor(row, keepOf(row))} />
+            <CheckRows items={rows} rowKey={specialRowKey} size={specialRowSize} columns={6}>
+              {(row) => (
+                <>
+                  <TableRow data-testid="specials-films-row" data-state={row.state}>
+                    <TableCell className="pl-4 align-top">{selectBox(row)}</TableCell>
+                    <TableCell className="max-w-0 align-top whitespace-normal">
+                      <span className="block truncate" title={`${row.label} ${row.title}`}>
+                        <span className="tabular-nums text-muted-foreground">{row.label}</span> {row.title}
+                      </span>
+                      {specialMeta(row)}
+                    </TableCell>
+                    <TableCell className="max-w-0 align-top whitespace-normal text-sm">
+                      <FilmCell row={row} />
+                    </TableCell>
+                    <TableCell className="align-top">
+                      <StateBadge row={row} />
+                    </TableCell>
+                    <TableCell className="max-w-0 align-top whitespace-normal">
+                      <FilesCell row={row} keep={keepOf(row)} onKeep={(keep) => setKeep(row, keep)} />
+                    </TableCell>
+                    <TableCell className="py-1 pr-4 text-right align-top whitespace-nowrap">
+                      <Button
+                        type="button"
+                        size="icon-sm"
+                        variant="ghost"
+                        onClick={() => togglePlan(row.episodeId)}
+                        aria-expanded={planOpen.has(row.episodeId)}
+                        aria-label={planLabel(row)}
+                        title={planLabel(row)}
+                        data-testid="specials-films-plan-toggle"
+                      >
+                        <ChevronRightIcon className={planOpen.has(row.episodeId) ? 'rotate-90 transition-transform' : 'transition-transform'} />
+                      </Button>
+                      {actions(row)}
                     </TableCell>
                   </TableRow>
-                ),
-              ])}
-            </TableBody>
+                  {planOpen.has(row.episodeId) && (
+                    <TableRow className="bg-muted/30 hover:bg-muted/30" data-testid="specials-films-plan-row">
+                      <TableCell />
+                      <TableCell colSpan={5} className="whitespace-normal pr-4 pb-3">
+                        <span className="block pb-1.5 text-xs font-medium text-muted-foreground">{planLabel(row)}</span>
+                        <Plan steps={planFor(row, keepOf(row))} />
+                      </TableCell>
+                    </TableRow>
+                  )}
+                </>
+              )}
+            </CheckRows>
           </Table>
         </TableFrame>
-
-        {/* Phones: a card per special, nothing cut short, the plan unfolding inside the card. */}
-        <div className="flex flex-col gap-2 md:hidden" data-testid="specials-films-cards">
+      ) : (
+        // Phones: a card per special, nothing cut short, the plan unfolding inside the card.
+        <div data-testid="specials-films-cards">
           <div className="flex items-center gap-2 px-1 text-sm text-muted-foreground">
             {selectAll}
             <span aria-hidden>{t('specialsFilms.selectAll')}</span>
           </div>
-          {rows.map((row) => (
-            <article key={row.episodeId} className="flex flex-col gap-2 rounded-lg border p-3" data-testid="specials-films-card" data-state={row.state}>
-              <div className="flex items-start gap-2.5">
-                <span className="flex size-4 shrink-0 pt-0.5">{selectBox(row)}</span>
-                <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-                  <span className="text-sm font-medium break-words">
-                    <span className="tabular-nums text-muted-foreground">{row.label}</span> {row.title}
-                  </span>
-                  <span className="flex flex-col text-xs text-muted-foreground">
-                    {seriesLink(row, 'break-words')}
-                    {placement(row) && <span className="tabular-nums">{placement(row)}</span>}
-                  </span>
-                </div>
-                <span className="shrink-0">
-                  <StateBadge row={row} />
-                </span>
-              </div>
-              <div className="pl-6.5 text-sm">
-                <FilmCell row={row} wrap />
-              </div>
-              <div className="ml-6.5 border-t pt-2">
-                <FilesCell row={row} keep={keepOf(row)} onKeep={(keep) => setKeep(row, keep)} wrap />
-              </div>
-              <div className="flex items-center gap-1 pl-5">
-                {actions(row)}
-                <Button type="button" size="sm" variant="ghost" className="ml-auto text-muted-foreground" onClick={() => togglePlan(row.episodeId)} aria-expanded={planOpen.has(row.episodeId)} data-testid="specials-films-card-plan-toggle">
-                  {t('specialsFilms.plan.onDisk')}
-                  <ChevronRightIcon className={cn('transition-transform', planOpen.has(row.episodeId) && 'rotate-90')} />
-                </Button>
-              </div>
-              {planOpen.has(row.episodeId) && (
-                <div className="border-t pt-2">
-                  <span className="block pb-1.5 text-xs font-medium text-muted-foreground">{planLabel(row)}</span>
-                  <Plan steps={planFor(row, keepOf(row))} />
-                </div>
+          {/* A table for the rows' sake only: each card is one, with the gap above it. */}
+          <table role="presentation" className="w-full table-fixed">
+            <CheckRows items={rows} rowKey={specialRowKey} size={specialCardSize} columns={1}>
+              {(row) => (
+                <tr>
+                  <td className="p-0 pt-2">
+                    <article className="flex flex-col gap-2 rounded-lg border p-3" data-testid="specials-films-card" data-state={row.state}>
+                      <div className="flex items-start gap-2.5">
+                        <span className="flex size-4 shrink-0 pt-0.5">{selectBox(row)}</span>
+                        <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+                          <span className="text-sm font-medium break-words">
+                            <span className="tabular-nums text-muted-foreground">{row.label}</span> {row.title}
+                          </span>
+                          <span className="flex flex-col text-xs text-muted-foreground">
+                            {seriesLink(row, 'break-words')}
+                            {placement(row) && <span className="tabular-nums">{placement(row)}</span>}
+                          </span>
+                        </div>
+                        <span className="shrink-0">
+                          <StateBadge row={row} />
+                        </span>
+                      </div>
+                      <div className="pl-6.5 text-sm">
+                        <FilmCell row={row} wrap />
+                      </div>
+                      <div className="ml-6.5 border-t pt-2">
+                        <FilesCell row={row} keep={keepOf(row)} onKeep={(keep) => setKeep(row, keep)} wrap />
+                      </div>
+                      <div className="flex items-center gap-1 pl-5">
+                        {actions(row)}
+                        <Button type="button" size="sm" variant="ghost" className="ml-auto text-muted-foreground" onClick={() => togglePlan(row.episodeId)} aria-expanded={planOpen.has(row.episodeId)} data-testid="specials-films-card-plan-toggle">
+                          {t('specialsFilms.plan.onDisk')}
+                          <ChevronRightIcon className={cn('transition-transform', planOpen.has(row.episodeId) && 'rotate-90')} />
+                        </Button>
+                      </div>
+                      {planOpen.has(row.episodeId) && (
+                        <div className="border-t pt-2">
+                          <span className="block pb-1.5 text-xs font-medium text-muted-foreground">{planLabel(row)}</span>
+                          <Plan steps={planFor(row, keepOf(row))} />
+                        </div>
+                      )}
+                    </article>
+                  </td>
+                </tr>
               )}
-            </article>
-          ))}
+            </CheckRows>
+          </table>
         </div>
-        </>
       )}
       {confirming && (
         <LinkDialog
