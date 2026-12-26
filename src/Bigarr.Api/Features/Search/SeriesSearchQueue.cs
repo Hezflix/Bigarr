@@ -1,5 +1,6 @@
 using System.Collections.Concurrent;
 using System.Threading.Channels;
+using Bigarr.Api.Infrastructure.Xem;
 
 namespace Bigarr.Api.Features.Search;
 
@@ -28,6 +29,14 @@ public sealed class SeriesSearchQueue
         return _pending.TryAdd(request.Key, 0) && _channel.Writer.TryWrite(request);
     }
 
+    /// <summary>Puts a request the runner took back at the end of the line once <paramref name="ready"/> completes; it stays pending meanwhile.</summary>
+    public async Task ReturnAfterAsync(Task ready, SeriesSearchRequest request)
+    {
+        ArgumentNullException.ThrowIfNull(ready);
+        await ready;
+        _channel.Writer.TryWrite(request);
+    }
+
     public int Pending => _pending.Count;
 
     /// <summary>True while the request is waiting or being searched.</summary>
@@ -45,7 +54,7 @@ public sealed class SeriesSearchQueue
 }
 
 /// <summary>Drains <see cref="SeriesSearchQueue"/>.</summary>
-public sealed class SeriesSearchRunner(SeriesSearchQueue queue, IServiceScopeFactory scopeFactory, ILogger<SeriesSearchRunner> logger) : BackgroundService
+public sealed class SeriesSearchRunner(SeriesSearchQueue queue, IServiceScopeFactory scopeFactory, SceneNumberingWait numbering, ILogger<SeriesSearchRunner> logger) : BackgroundService
 {
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
@@ -53,6 +62,14 @@ public sealed class SeriesSearchRunner(SeriesSearchQueue queue, IServiceScopeFac
         {
             await foreach (var request in queue.Reader.ReadAllAsync(stoppingToken))
             {
+                // The search of a show just added waits for its scene numbering, the other searches go on.
+                if (numbering.WaitOf(request.VersionId) is { } known)
+                {
+                    await numbering.RememberSearchAsync(request, stoppingToken);
+                    _ = queue.ReturnAfterAsync(known, request);
+                    continue;
+                }
+
                 try
                 {
                     await using var scope = scopeFactory.CreateAsyncScope();

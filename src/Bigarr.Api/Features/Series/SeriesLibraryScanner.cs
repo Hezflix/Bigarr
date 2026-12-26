@@ -4,6 +4,7 @@ using Bigarr.Api.Features.Library;
 using Bigarr.Api.Features.Quality;
 using Bigarr.Api.Infrastructure.Persistence;
 using Bigarr.Api.Infrastructure.Tv;
+using Bigarr.Api.Infrastructure.Xem;
 using Bigarr.Domain.Library;
 using Bigarr.Domain.Metadata;
 using Bigarr.Domain.Movies;
@@ -24,7 +25,8 @@ public sealed class SeriesLibraryScanner(
     SeriesService seriesService,
     ISeriesMetadataProvider metadata,
     TimeProvider time,
-    ILogger<SeriesLibraryScanner> logger) : IRootFolderScanner
+    ILogger<SeriesLibraryScanner> logger,
+    SceneNumberingWait? numbering = null) : IRootFolderScanner
 {
     // Sonarr's ExcludedExtrasSubFolderRegex and ExcludedSubFoldersRegex. "Specials" is season 0, not an extra.
     private static readonly HashSet<string> ExtrasFolders = new(StringComparer.OrdinalIgnoreCase)
@@ -463,6 +465,14 @@ public sealed class SeriesLibraryScanner(
             logger.LogInformation("{Series}: folder {Folder} of version {Version} is not on disk, skipped", version.Series.Title, folderPath, version.Name);
             db.ChangeTracker.Clear();
             return;
+        }
+
+        if (numbering?.IsWaiting(version.SeriesId) == true)
+        {
+            // Files are matched with the scene's numbering: a show just added waits for TheXEM, then is read again.
+            await numbering.WhenKnownAsync([version.SeriesId], ct);
+            db.ChangeTracker.Clear();
+            version = await db.SeriesVersions.Include(v => v.RootFolder).Include(v => v.Series).FirstAsync(v => v.Id == versionId, ct);
         }
 
         var series = version.Series;

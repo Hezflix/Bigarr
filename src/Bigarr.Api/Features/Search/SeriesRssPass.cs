@@ -278,7 +278,9 @@ public sealed class SeriesRssPass(
 
     private async Task<SeriesTitleIndex> BuildIndexAsync(CancellationToken ct)
     {
+        // A show just added, whose scene numbering TheXEM has not given yet, is not in the library for the feed.
         var series = await db.Series.AsNoTracking()
+            .Where(s => s.SceneNumberingRefreshedAt == null || s.SceneNumberingRefreshedAt >= Domain.Tv.Series.SceneNumberingAskedBefore)
             .Select(s => new { s.Id, s.TvdbId, s.ImdbId, s.Title, s.OriginalTitle, s.Year, s.AlternativeTitles })
             .ToListAsync(ct);
         var tvdbIds = series.Where(s => s.TvdbId != null).Select(s => s.TvdbId!.Value).ToList();

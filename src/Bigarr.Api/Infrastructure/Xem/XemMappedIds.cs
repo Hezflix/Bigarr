@@ -30,6 +30,24 @@ public sealed class XemMappedIds(TimeProvider time)
 
     public void NamesFetched() => _namesFetchedAt = time.GetUtcNow();
 
+    /// <summary>The mapped ids when they were read less than <paramref name="lifetime"/> ago, without a request; null otherwise, also while they are being read.</summary>
+    public async Task<HashSet<int>?> FreshAsync(TimeSpan lifetime, CancellationToken ct)
+    {
+        if (!await _gate.WaitAsync(TimeSpan.Zero, ct))
+        {
+            return null;
+        }
+
+        try
+        {
+            return time.GetUtcNow() - _fetchedAt < lifetime ? _ids : null;
+        }
+        finally
+        {
+            _gate.Release();
+        }
+    }
+
     /// <summary>
     /// The mapped ids, read again once older than <paramref name="lifetime"/>. Null when the list was never read and
     /// cannot be now: callers then ask for the series' mapping directly. With <paramref name="throwOnFailure"/> (the

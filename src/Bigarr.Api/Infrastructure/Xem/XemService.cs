@@ -43,26 +43,62 @@ public sealed class XemService(BigarrDbContext db, IXemClient client, XemMappedI
             return true;
         }
 
+        if (await ReadMappingsAsync(tvdbId, series.Title, series.UseSceneNumbering, mustHaveList: maxAge is not null, ct) is not { } mappings)
+        {
+            return false;
+        }
+
+        Apply(series, episodes, mappings);
+        return true;
+    }
+
+    /// <summary>
+    /// Whether numbering a new show takes a request to TheXEM: false when it is off, the show has no TVDB id, or the
+    /// list of mapped shows, read recently, does not name it (<see cref="RefreshSeriesAsync"/> then answers at once).
+    /// </summary>
+    public async Task<bool> MustAskAsync(Domain.Tv.Series series, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(series);
+        return Enabled && series.TvdbId is { } tvdbId && (await mappedIds.FreshAsync(MapMaxAge, ct) is not { } mapped || mapped.Contains(tvdbId));
+    }
+
+    /// <summary>
+    /// <see cref="RefreshSeriesAsync"/> for a new show already saved (see <see cref="SceneNumberingWait"/>): the same
+    /// requests, then the same rows. The show is read once TheXEM has answered, so what changed meanwhile is kept.
+    /// </summary>
+    public async Task NumberSavedSeriesAsync(int seriesId, CancellationToken ct)
+    {
+        var show = await db.Series.AsNoTracking().Where(s => s.Id == seriesId).Select(s => new { s.Title, s.TvdbId, s.UseSceneNumbering }).FirstOrDefaultAsync(ct);
+        if (Enabled && show?.TvdbId is { } tvdbId && await ReadMappingsAsync(tvdbId, show.Title, show.UseSceneNumbering, mustHaveList: false, ct) is { } mappings
+            && await db.Series.FirstOrDefaultAsync(s => s.Id == seriesId, ct) is { } series)
+        {
+            Apply(series, await db.Episodes.Where(e => e.SeriesId == seriesId).ToListAsync(ct), mappings);
+            await db.SaveChangesAsync(ct);
+        }
+    }
+
+    /// <summary>The show's mapping, empty when TheXEM has none; null when it could not be read.</summary>
+    private async Task<IReadOnlyList<XemMapping>?> ReadMappingsAsync(int tvdbId, string title, bool numbered, bool mustHaveList, CancellationToken ct)
+    {
         try
         {
             var mapped = await mappedIds.GetAsync(client, logger, MapMaxAge, ct);
-            if (mapped is null && maxAge is not null)
+            if (mapped is null && mustHaveList)
             {
-                return false;
+                return null;
             }
 
-            IReadOnlyList<XemMapping> mappings = mapped is not null && !mapped.Contains(tvdbId) && !series.UseSceneNumbering
+            IReadOnlyList<XemMapping> mappings = mapped is not null && !mapped.Contains(tvdbId) && !numbered
                 ? []
                 : await client.GetMappingsAsync(tvdbId, ct);
-            Apply(series, episodes, mappings);
-            logger.LogDebug("XEM mapping for {Title}: {Count} row(s)", series.Title, mappings.Count);
-            return true;
+            logger.LogDebug("XEM mapping for {Title}: {Count} row(s)", title, mappings.Count);
+            return mappings;
         }
         catch (Exception ex) when (IsUnreachable(ex, ct))
         {
             // One show at a time, possibly for a whole library: the slow pass is what reports, once.
-            logger.LogDebug("TheXEM unavailable for {Title} (tvdb {TvdbId}), scene numbers kept as they were: {Message}", series.Title, tvdbId, ex.Message);
-            return false;
+            logger.LogDebug("TheXEM unavailable for {Title} (tvdb {TvdbId}), scene numbers kept as they were: {Message}", title, tvdbId, ex.Message);
+            return null;
         }
     }
 

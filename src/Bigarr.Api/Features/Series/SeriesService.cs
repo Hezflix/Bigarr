@@ -18,7 +18,7 @@ using Microsoft.EntityFrameworkCore;
 /// Application rules of the Series slice: lookup, add, versions, monitoring, refresh, delete. The disk is touched only
 /// by a delete asked with <c>deleteFiles</c> (through the recycle bin); the scan and the import live elsewhere.
 /// </summary>
-public sealed partial class SeriesService(BigarrDbContext db, ISeriesMetadataProvider metadata, XemService xem, Bigarr.Api.Infrastructure.Files.RecycleBin recycleBin, Search.SeriesSearchQueue searches, Infrastructure.Events.OutboxWriter outbox, SeriesRefreshAlerts alerts, TimeProvider time, ILogger<SeriesService> logger, SeriesFilms.SeriesFilmService? films = null)
+public sealed partial class SeriesService(BigarrDbContext db, ISeriesMetadataProvider metadata, XemService xem, Bigarr.Api.Infrastructure.Files.RecycleBin recycleBin, Search.SeriesSearchQueue searches, Infrastructure.Events.OutboxWriter outbox, SeriesRefreshAlerts alerts, TimeProvider time, ILogger<SeriesService> logger, SeriesFilms.SeriesFilmService? films = null, SceneNumberingWait? numbering = null)
 {
     public DateTime Now => time.GetUtcNow().UtcDateTime;
 
@@ -192,7 +192,18 @@ public sealed partial class SeriesService(BigarrDbContext db, ISeriesMetadataPro
         series.Versions.Add(version);
         AttachVersion(series, version, request.Monitor);
         series.AddedAt = Now;
-        await xem.RefreshSeriesAsync(series, series.Episodes.ToList(), ct);
+
+        // TheXEM may take its whole time limit to say nothing: a show it has to be asked about is saved and shown first.
+        // What reads the numbering (searches, RSS, scans, imports) waits for the answer or the failure.
+        var numberLater = numbering is not null && await xem.MustAskAsync(series, ct);
+        if (numberLater)
+        {
+            series.SceneNumberingRefreshedAt = SceneNumberingWait.Asked;
+        }
+        else
+        {
+            await xem.RefreshSeriesAsync(series, series.Episodes.ToList(), ct);
+        }
 
         db.Series.Add(series);
         try
@@ -204,8 +215,15 @@ public sealed partial class SeriesService(BigarrDbContext db, ISeriesMetadataPro
             return Failure.Conflict("Series already in the library", $"{series.Title} was added concurrently.");
         }
 
+        if (numberLater)
+        {
+            // Most answers and refusals come at once: the add then ends with them, its next writes not competing with theirs.
+            await Task.WhenAny(numbering!.Start(series.Id, [version.Id]), Task.Delay(SceneNumberingWait.Grace, CancellationToken.None));
+        }
+
+        // The show is saved: its event follows, even if the caller has gone.
         outbox.Publish(new Bigarr.Domain.Events.SeriesAdded(Bigarr.Domain.Events.SeriesRef.From(series), Bigarr.Domain.Events.SeriesVersionRef.From(version)) { OccurredAt = Now });
-        await db.SaveChangesAsync(ct);
+        await db.SaveChangesAsync(CancellationToken.None);
         logger.LogInformation("Added series {Title} ({Source}): {Episodes} episodes, monitor {Monitor}", series.Title, found.Source, series.Episodes.Count, request.Monitor);
         await DetectFilmsAsync(series, ct);
         return Result<Series>.Ok(series);
@@ -577,6 +595,11 @@ public sealed partial class SeriesService(BigarrDbContext db, ISeriesMetadataPro
 
     public async Task<Result<Series>> RefreshAsync(int seriesId, CancellationToken ct)
     {
+        if (numbering is not null)
+        {
+            await numbering.WhenKnownAsync([seriesId], ct);
+        }
+
         // One writer per show, shared with the order switch, the rename and "add version": a refresh loads the whole
         // show, asks the providers, then saves what it loaded. Two at once insert the same new episodes twice; one
         // overlapping an order switch saves the order numbers it read before the switch.
