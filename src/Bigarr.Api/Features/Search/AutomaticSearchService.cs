@@ -40,6 +40,8 @@ public sealed class AutomaticSearchService(
             return results;
         }
 
+        // The films are read once for the whole batch, minutes before the last one is searched.
+        var readAt = time.GetUtcNow().UtcDateTime;
         var movies = await contexts.MoviesWithVersions().Where(m => m.Versions.Any(v => ids.Contains(v.Id))).ToListAsync(ct);
         var indexers = await db.Indexers.AsNoTracking().Where(i => i.EnableAutomaticSearch).OrderBy(i => i.Priority).ToListAsync(ct);
         var evaluator = trigger == SearchTrigger.User ? ReleaseEvaluator.Interactive() : ReleaseEvaluator.Automatic();
@@ -110,7 +112,7 @@ public sealed class AutomaticSearchService(
                     a => a.Release.IndexerPriority,
                     a => a.Release.Seeders ?? 0).ToList();
 
-                var result = await GrabBestAsync(movie, version, ranked, rejections, releases.Count, errors, triggerName, ct);
+                var result = await GrabBestAsync(movie, version, ranked, rejections, releases.Count, errors, triggerName, readAt, ct);
                 results.Add(result);
                 // A shadow pick leaves the version wanted: it backs off like an empty search rather than search every hour.
                 await RecordSearchAsync(version.Id, result.Outcome == AutomaticSearchOutcome.Grabbed, ct);
@@ -133,6 +135,7 @@ public sealed class AutomaticSearchService(
         int releases,
         List<IndexerErrorResponse> errors,
         string trigger,
+        DateTime readAt,
         CancellationToken ct)
     {
         if (ranked.Count == 0)
@@ -146,7 +149,7 @@ public sealed class AutomaticSearchService(
         string? lastError = null;
         foreach (var (release, _, _) in ranked.Take(MaxGrabAttempts))
         {
-            var grab = await grabs.GrabAsync(GrabRequest.From(release, version.Id), trigger, ct);
+            var grab = await grabs.GrabAsync(GrabRequest.From(release, version.Id), trigger, ct, readAt);
             if (grab.IsSuccess && grab.Value!.Shadow)
             {
                 return new AutomaticSearchResult(movie.Id, movie.Title, version.Id, version.Name, AutomaticSearchOutcome.Picked, release.Title, null, "Shadow mode: recorded as Bigarr's pick, nothing was sent to a download client.", releases, ranked.Count, errors);

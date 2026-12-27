@@ -19,6 +19,9 @@ public sealed class QBittorrentClient(IHttpClientFactory httpClientFactory, Torr
     /// <summary>qBittorrent's "no ETA" marker.</summary>
     public const long UnknownEta = 8_640_000;
 
+    /// <summary>How long an add already sent may still take once its caller gave up: well within the host's 30 seconds to stop.</summary>
+    public static readonly TimeSpan AddGrace = TimeSpan.FromSeconds(10);
+
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
 
     private readonly ConcurrentDictionary<string, string> _sessions = new();
@@ -114,7 +117,12 @@ public sealed class QBittorrentClient(IHttpClientFactory httpClientFactory, Torr
             form.Add(new StringContent(((long)seedTime.TotalMinutes).ToString(System.Globalization.CultureInfo.InvariantCulture)), "seedingTimeLimit");
         }
 
-        var answer = await PostAsync(client, "/api/v2/torrents/add", form, cancellationToken);
+        // Once sent, qBittorrent adds the torrent whether or not the answer is awaited: a caller that goes away (the app
+        // stopping) still waits for it a moment, or the download would have no grab.
+        cancellationToken.ThrowIfCancellationRequested();
+        using var adding = new CancellationTokenSource(Timeout.InfiniteTimeSpan, time);
+        await using var grace = cancellationToken.Register(() => adding.CancelAfter(AddGrace));
+        var answer = await PostAsync(client, "/api/v2/torrents/add", form, adding.Token);
         if (answer.Contains("Fails", StringComparison.OrdinalIgnoreCase))
         {
             throw new DownloadClientException(DownloadClientFailureKind.Request, "qBittorrent refused the torrent: already present or invalid.");

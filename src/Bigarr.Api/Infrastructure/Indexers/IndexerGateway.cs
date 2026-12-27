@@ -85,7 +85,8 @@ public sealed class IndexerGateway(IEnumerable<IIndexerClient> clients, TimeProv
         }
         catch (IndexerException ex) when (indexer.Id > 0)
         {
-            State(indexer.Id).Failed(ex, time.GetUtcNow());
+            var now = time.GetUtcNow();
+            State(indexer.Id).Failed(ex, now, now);
             throw;
         }
     }
@@ -101,31 +102,34 @@ public sealed class IndexerGateway(IEnumerable<IIndexerClient> clients, TimeProv
 
         var client = ClientFor(indexer);
         var state = State(indexer.Id);
-        var now = time.GetUtcNow();
-
-        if (state.DisabledUntil is { } until && until > now)
-        {
-            var paused = new IndexerException(IndexerFailureKind.Disabled, $"{indexer.Name} is paused until {until:HH:mm} UTC after {state.Failures} failure(s): {state.LastError}");
-            IndexerRequestTrace.RecordSkipped(indexer, paused);
-            throw paused;
-        }
-
+        ThrowIfPaused(indexer, state);
         if (paced)
         {
             await WaitAsync(indexer, state, TimeSpan.FromSeconds(Math.Max(0, indexer.RateLimitSeconds)), cancellationToken);
         }
 
+        var startedAt = time.GetUtcNow();
         try
         {
             var result = await action(client, cancellationToken);
             state.Succeeded(time.GetUtcNow());
             return result;
         }
-        catch (IndexerException ex)
+        catch (IndexerException ex) when (ex.Kind != IndexerFailureKind.Disabled)
         {
-            var disabledUntil = state.Failed(ex, time.GetUtcNow());
+            var disabledUntil = state.Failed(ex, time.GetUtcNow(), startedAt);
             logger.LogWarning("Indexer {Indexer} failed ({Kind}): {Message}. Paused until {Until:u}.", indexer.Name, ex.Kind, ex.Message, disabledUntil);
             throw;
+        }
+    }
+
+    private void ThrowIfPaused(Indexer indexer, RuntimeState state)
+    {
+        if (state.DisabledUntil is { } until && until > time.GetUtcNow())
+        {
+            var paused = new IndexerException(IndexerFailureKind.Disabled, $"{indexer.Name} is paused until {until:HH:mm} UTC after {state.Failures} failure(s): {state.LastError}");
+            IndexerRequestTrace.RecordSkipped(indexer, paused);
+            throw paused;
         }
     }
 
@@ -135,6 +139,7 @@ public sealed class IndexerGateway(IEnumerable<IIndexerClient> clients, TimeProv
         var started = time.GetTimestamp();
         await state.WaitForSlotAsync(interval, time, cancellationToken);
         IndexerRequestTrace.Waited(indexer.Id, time.GetElapsedTime(started));
+        ThrowIfPaused(indexer, state); // another caller's request may have failed during the wait
     }
 
     private IIndexerClient ClientFor(Indexer indexer) =>
@@ -191,10 +196,19 @@ public sealed class IndexerGateway(IEnumerable<IIndexerClient> clients, TimeProv
             }
         }
 
-        public DateTimeOffset Failed(IndexerException exception, DateTimeOffset now)
+        /// <param name="startedAt">
+        /// When the failed call began: one already on its way when the indexer was paused met the same outage (RSS and a
+        /// search waiting for one hung indexer), and does not lengthen the pause.
+        /// </param>
+        public DateTimeOffset Failed(IndexerException exception, DateTimeOffset now, DateTimeOffset startedAt)
         {
             lock (_lock)
             {
+                if (startedAt < LastFailureAt && DisabledUntil is { } until && until > now)
+                {
+                    return until;
+                }
+
                 Failures++;
                 LastError = exception.Message;
                 LastFailureAt = now;

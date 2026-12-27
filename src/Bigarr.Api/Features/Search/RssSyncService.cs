@@ -221,6 +221,7 @@ public sealed class RssSyncService(
                 return (f.Indexer, f.Release, Parsed: parsed, Movie: movie, Reason: reason);
             }).ToList();
             var matchedIds = matches.Where(m => m.Movie is not null).Select(m => m.Movie!.Id).Distinct().ToList();
+            var readAt = time.GetUtcNow().UtcDateTime;
             var movies = await contexts.MoviesWithVersions().Where(m => matchedIds.Contains(m.Id)).ToListAsync(ct);
             var targets = await contexts.BuildForGrabAsync(movies, now, ct);
             var calculator = await scorer.CalculatorAsync(ct);
@@ -255,7 +256,7 @@ public sealed class RssSyncService(
             var outcomes = new Dictionary<string, (int? GrabId, int? PickId, string? Error)>(StringComparer.Ordinal);
             foreach (var (versionId, (entry, release)) in winners)
             {
-                var grab = await grabs.GrabAsync(GrabRequest.From(release, versionId), GrabTrigger, ct);
+                var grab = await grabs.GrabAsync(GrabRequest.From(release, versionId), GrabTrigger, ct, readAt);
                 if (grab.IsSuccess && grab.Value!.ShadowPickId is { } pickId)
                 {
                     picked++;

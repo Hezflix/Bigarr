@@ -227,6 +227,62 @@ public sealed class QBittorrentClientTests
     }
 
     [Fact]
+    public async Task An_add_already_sent_is_waited_for_when_the_caller_goes_away()
+    {
+        // qBittorrent adds the torrent anyway: the caller must learn its id to record the grab.
+        using var caller = new CancellationTokenSource();
+        var client = NewClient(new SlowAddHandler(caller, TimeSpan.FromMilliseconds(300)), TimeProvider.System);
+
+        Assert.Equal(Hash, await client.AddAsync(Client(username: null), Magnet, caller.Token));
+        Assert.True(caller.IsCancellationRequested);
+    }
+
+    [Fact]
+    public async Task A_client_that_never_answers_an_add_does_not_hold_a_caller_that_goes_away()
+    {
+        using var caller = new CancellationTokenSource();
+        var client = NewClient(new SlowAddHandler(caller, Timeout.InfiniteTimeSpan), new HastyTime());
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => client.AddAsync(Client(username: null), Magnet, caller.Token).WaitAsync(TimeSpan.FromSeconds(20)));
+    }
+
+    private static DownloadRequest Magnet => new("Film.2020.1080p.WEB-DL-GRP", null, $"magnet:?xt=urn:btih:{Hash}", null, 1000);
+
+    /// <summary>The caller gives up while the add is on its way; qBittorrent answers after <paramref name="answer"/>.</summary>
+    private sealed class SlowAddHandler(CancellationTokenSource caller, TimeSpan answer) : HttpMessageHandler
+    {
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            var path = request.RequestUri!.AbsolutePath;
+            if (path.EndsWith("/torrents/add", StringComparison.Ordinal))
+            {
+                await caller.CancelAsync();
+                await Task.Delay(answer, cancellationToken);
+                return Text("Ok.");
+            }
+
+            return Json(path.EndsWith("/categories", StringComparison.Ordinal) ? """{"bigarr-movies":{"name":"bigarr-movies","savePath":""}}""" : $$"""[{"hash":"{{Hash}}","name":"x","state":"downloading"}]""");
+        }
+    }
+
+    /// <summary>A clock whose timers go a hundred times faster, for the grace given to an add.</summary>
+    private sealed class HastyTime : TimeProvider
+    {
+        public override ITimer CreateTimer(TimerCallback callback, object? state, TimeSpan dueTime, TimeSpan period) => new HastyTimer(System.CreateTimer(callback, state, Hasten(dueTime), period));
+
+        private static TimeSpan Hasten(TimeSpan due) => due == Timeout.InfiniteTimeSpan ? due : due / 100;
+
+        private sealed class HastyTimer(ITimer timer) : ITimer
+        {
+            public bool Change(TimeSpan dueTime, TimeSpan period) => timer.Change(Hasten(dueTime), period);
+
+            public void Dispose() => timer.Dispose();
+
+            public ValueTask DisposeAsync() => timer.DisposeAsync();
+        }
+    }
+
+    [Fact]
     public async Task Torrents_of_the_category_are_mapped_to_queue_items()
     {
         var handler = new StubHttpHandler(request =>
@@ -301,10 +357,12 @@ public sealed class QBittorrentClientTests
     [InlineData("whatever", DownloadItemStatus.Unknown)]
     public void Every_qbittorrent_state_has_a_status(string state, DownloadItemStatus expected) => Assert.Equal(expected, QBittorrentClient.StatusOf(state));
 
-    private static QBittorrentClient NewClient(StubHttpHandler handler)
+    private static QBittorrentClient NewClient(HttpMessageHandler handler) => NewClient(handler, TimeProvider.System);
+
+    private static QBittorrentClient NewClient(HttpMessageHandler handler, TimeProvider time)
     {
         var factory = new StubHttpClientFactory(handler);
-        return new QBittorrentClient(factory, new TorrentFileFetcher(factory), TimeProvider.System, NullLogger<QBittorrentClient>.Instance);
+        return new QBittorrentClient(factory, new TorrentFileFetcher(factory), time, NullLogger<QBittorrentClient>.Instance);
     }
 
     private static HttpResponseMessage Text(string body) => new(HttpStatusCode.OK) { Content = new StringContent(body, Encoding.UTF8, "text/plain") };

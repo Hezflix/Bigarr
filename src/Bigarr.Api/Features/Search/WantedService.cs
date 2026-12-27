@@ -265,6 +265,9 @@ public sealed class CutoffUnmetSearchJob(WantedService wanted, AutomaticSearchSe
 
     public TimeSpan InitialDelay => TimeSpan.FromMinutes(Math.Max(0, options.Value.CutoffUnmetInitialDelayMinutes));
 
+    /// <summary>Minutes of paced indexer requests, one title after the other: beside RSS, the follows and health, not before them.</summary>
+    public bool LongRunning => true;
+
     public async Task<string?> RunAsync(CancellationToken ct)
     {
         var films = await FilmsAsync(ct);

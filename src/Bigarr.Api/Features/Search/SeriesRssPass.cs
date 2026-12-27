@@ -87,6 +87,7 @@ public sealed class SeriesRssPass(
         // Several shows answer a name and no id picks one: each candidate is loaded too, so the release can wait for the
         // user on the held list under every show that would take it.
         var seriesIds = located.SelectMany(l => l.Match.Series is { } s ? [s] : l.Match.Ambiguous).Select(s => s.Id).Distinct().ToList();
+        var readAt = time.GetUtcNow().UtcDateTime;
         var targets = await targetsFactory.LoadAsync(seriesIds, now, ct);
         var calculator = await scorer.CalculatorAsync(ct);
 
@@ -165,7 +166,7 @@ public sealed class SeriesRssPass(
                 j => j.Judgement?.Attributed is { } rankedAttribution ? ProfileRanking.RankOf(rankedAttribution.Target.Profile, j.Entry.QualityId) : -1,
                 j => j.Judgement?.Attributed?.CustomFormatScore ?? 0,
                 j => j.Judgement!.Attributed!.Target.Episodes!.Slots.Select(s => s.Target.Id));
-            var grab = await grabs.GrabAsync(GrabRequest.ForEpisodes(release, versionId, judgement.Episodes.Select(e => e.Id), judgement.Numbering) with { SeasonGroup = choice }, RssSyncService.GrabTrigger, ct);
+            var grab = await grabs.GrabAsync(GrabRequest.ForEpisodes(release, versionId, judgement.Episodes.Select(e => e.Id), judgement.Numbering) with { SeasonGroup = choice }, RssSyncService.GrabTrigger, ct, readAt);
             if (grab.IsSuccess && grab.Value!.ShadowPickId is { } pickId)
             {
                 picked++;

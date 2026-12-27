@@ -25,6 +25,7 @@ public sealed class GrabService(
     BigarrDbContext db,
     DownloadClientResolver resolver,
     QueueState queue,
+    GrabGate gate,
     OutboxWriter outbox,
     CustomFormatScorer scorer,
     ShadowPickRecorder picks,
@@ -39,7 +40,11 @@ public sealed class GrabService(
     public Task<Result<GrabResponse>> GrabAsync(GrabRequest request, CancellationToken ct) => GrabAsync(request, InteractiveTrigger, ct);
 
     /// <param name="trigger">Who decided: <c>interactive</c>, <c>rss</c>, <c>search:user</c>… Kept on the journal and the event.</param>
-    public async Task<Result<GrabResponse>> GrabAsync(GrabRequest request, string trigger, CancellationToken ct)
+    /// <param name="decidedAt">
+    /// When the caller read what the version has (files, downloads, picks): a grab or a pick made for the same film or
+    /// episodes since then refuses this one, which was chosen without knowing it. Null for the user's own choice.
+    /// </param>
+    public async Task<Result<GrabResponse>> GrabAsync(GrabRequest request, string trigger, CancellationToken ct, DateTime? decidedAt = null)
     {
         var invalid = Validate(request);
         if (invalid is not null)
@@ -47,11 +52,14 @@ public sealed class GrabService(
             return invalid;
         }
 
-        if (request.IsSeries)
-        {
-            return await GrabEpisodesAsync(request, trigger, ct);
-        }
+        using var turn = await gate.EnterAsync(request.IsSeries, request.VersionId, ct);
+        return request.IsSeries
+            ? await GrabEpisodesAsync(request, trigger, decidedAt, ct)
+            : await GrabFilmAsync(request, trigger, decidedAt, ct);
+    }
 
+    private async Task<Result<GrabResponse>> GrabFilmAsync(GrabRequest request, string trigger, DateTime? decidedAt, CancellationToken ct)
+    {
         // Folder, tags, file and format scores feed the event's snapshot.
         var version = await db.MovieVersions
             .Include(v => v.Movie)
@@ -68,6 +76,12 @@ public sealed class GrabService(
         if (await db.GrabTargets.AnyAsync(t => t.TargetId == version.Id && t.Active, ct))
         {
             return Failure.Conflict("Already downloading", $"Version {version.Name} of {version.Movie.Title} already has an active download. Remove it from the queue first.");
+        }
+
+        if (decidedAt is { } read && (await GrabbedSinceAsync([version.Id], read, ct)
+            || (shadow.Value.FilmsInShadow && await db.ShadowPicks.AnyAsync(p => p.VersionId == version.Id && p.PickedAt > read, ct))))
+        {
+            return Failure.Conflict("Already taken", $"A release was taken for version {version.Name} of {version.Movie.Title} while this one was being chosen.");
         }
 
         if (shadow.Value.FilmsInShadow)
@@ -187,7 +201,7 @@ public sealed class GrabService(
     /// A series release: one grab, one <see cref="GrabTarget"/> per (version, episode) pair it covers, sent with the
     /// client's series category. In shadow mode a series pick is recorded instead and nothing is downloaded.
     /// </summary>
-    private async Task<Result<GrabResponse>> GrabEpisodesAsync(GrabRequest request, string trigger, CancellationToken ct)
+    private async Task<Result<GrabResponse>> GrabEpisodesAsync(GrabRequest request, string trigger, DateTime? decidedAt, CancellationToken ct)
     {
         var version = await db.SeriesVersions
             .Include(v => v.Series)
@@ -224,6 +238,12 @@ public sealed class GrabService(
         if (await db.GrabTargets.AnyAsync(t => targetIds.Contains(t.TargetId) && t.Active, ct))
         {
             return Failure.Conflict("Already downloading", $"An episode of this release already has an active download for {version.Series.Title} [{version.Name}].");
+        }
+
+        if (decidedAt is { } read && (await GrabbedSinceAsync(targetIds, read, ct)
+            || (shadow.Value.SeriesInShadow && await db.SeriesShadowPicks.AnyAsync(p => p.VersionId == version.Id && p.PickedAt > read && p.Episodes.Any(e => e.TargetId != null && targetIds.Contains(e.TargetId.Value)), ct))))
+        {
+            return Failure.Conflict("Already taken", $"A release was taken for an episode of this one while it was being chosen, for {version.Series.Title} [{version.Name}].");
         }
 
         foreach (var target in targets)
@@ -581,6 +601,10 @@ public sealed class GrabService(
             return null;
         }
     }
+
+    /// <summary>Whether a grab was made for one of the targets after <paramref name="since"/>, still downloading or already over.</summary>
+    private Task<bool> GrabbedSinceAsync(List<int> targetIds, DateTime since, CancellationToken ct) =>
+        db.GrabTargets.AnyAsync(t => targetIds.Contains(t.TargetId) && t.Grab.GrabbedAt > since, ct);
 
     private async Task TryRemoveAsync(DownloadClient client, string downloadId, CancellationToken ct)
     {

@@ -215,6 +215,7 @@ public sealed class SchedulerRunner(TaskRunner runner, SchedulerSignal signal, I
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
+        var lanes = new List<Task>();
         try
         {
             await runner.InitializeAsync(stoppingToken);
@@ -227,7 +228,6 @@ public sealed class SchedulerRunner(TaskRunner runner, SchedulerSignal signal, I
                 }
             }
 
-            var lanes = new List<Task>();
             while (!stoppingToken.IsCancellationRequested)
             {
                 var now = time.GetUtcNow().UtcDateTime;
@@ -237,7 +237,7 @@ public sealed class SchedulerRunner(TaskRunner runner, SchedulerSignal signal, I
                     if (runner.IsLongRunning(name))
                     {
                         // Its own lane: the loop goes on with the short jobs; the job's lock keeps it to one run at a time.
-                        lanes.Add(Task.Run(() => RunOneAsync(name, stoppingToken), stoppingToken));
+                        lanes.Add(Task.Run(() => RunOneAsync(name, stoppingToken), CancellationToken.None));
                         continue;
                     }
 
@@ -253,6 +253,11 @@ public sealed class SchedulerRunner(TaskRunner runner, SchedulerSignal signal, I
         catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
         {
             // shutting down
+        }
+        finally
+        {
+            // The app waits for the jobs in their lanes as for the others: a grab already sent to a client gets its row.
+            await Task.WhenAll(lanes);
         }
     }
 
