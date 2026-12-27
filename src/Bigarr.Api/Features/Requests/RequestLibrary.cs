@@ -50,7 +50,7 @@ public sealed class RequestLibrary(
         var monitored = options?.Monitored ?? true;
         var search = monitored && (options?.SearchOnAdd ?? true);
         var availability = options?.MinimumAvailability ?? MinimumAvailability.Released;
-        var movie = await db.Movies.AsNoTracking().Include(m => m.Versions).ThenInclude(v => v.File).FirstOrDefaultAsync(m => m.TmdbId == request.TmdbId, ct);
+        var movie = await db.Movies.AsNoTracking().Include(m => m.Versions.OrderBy(v => v.Id)).ThenInclude(v => v.File).AsSplitQuery().FirstOrDefaultAsync(m => m.TmdbId == request.TmdbId, ct);
         if (movie is null)
         {
             var name = options?.VersionName ?? (request.FourK ? fourK! : await targets.StandardVersionNameAsync(RequestMediaType.Movie, profile, ct));

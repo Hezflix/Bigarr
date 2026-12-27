@@ -1,6 +1,7 @@
 using Bigarr.Api.Infrastructure.Persistence;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace Bigarr.Api.Tests.Persistence;
@@ -27,6 +28,8 @@ public sealed class SqliteTestDatabase : IDisposable
     }
 
     public BigarrDbContext CreateContext() => new(_options);
+
+    public BigarrDbContext CreateContext(IInterceptor interceptor) => new(new DbContextOptionsBuilder<BigarrDbContext>(_options).AddInterceptors(interceptor).Options);
 
     /// <summary>The install's Plex client identifier, generated in and read from this database like the app does.</summary>
     public Bigarr.Api.Infrastructure.MediaServers.PlexClientIdentity PlexClientIdentity() =>

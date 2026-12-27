@@ -642,7 +642,7 @@ public sealed partial class SeriesService(BigarrDbContext db, ISeriesMetadataPro
         }
 
         // Tracked loads: the context links episodes, targets and season flags to the series graph.
-        await db.Episodes.Where(e => e.SeriesId == seriesId).Include(e => e.Targets).LoadAsync(ct);
+        await db.Episodes.Where(e => e.SeriesId == seriesId).Include(e => e.Targets).AsSplitQuery().LoadAsync(ct);
         var hadEpisodes = series.Episodes.Count > 0;
 
         var before = series.Episodes.Count;
@@ -1139,7 +1139,7 @@ public sealed partial class SeriesService(BigarrDbContext db, ISeriesMetadataPro
 
         db.History.AddRange(gone.Select(l => l.Line));
         var fileIds = gone.Select(l => l.EpisodeFileId).Distinct().ToList();
-        var files = await db.EpisodeFiles.Include(f => f.Episodes).Where(f => fileIds.Contains(f.Id)).ToListAsync(CancellationToken.None);
+        var files = await db.EpisodeFiles.Include(f => f.Episodes).Where(f => fileIds.Contains(f.Id)).AsSplitQuery().ToListAsync(CancellationToken.None);
         foreach (var target in files.SelectMany(f => f.Episodes).ToList())
         {
             target.EpisodeFileId = null;

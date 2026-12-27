@@ -262,6 +262,7 @@ public sealed class SeriesQueries(BigarrDbContext db, TimeProvider time)
                 Targets = e.Targets.OrderBy(t => t.VersionId).Select(t => new EpisodeVersionState(t.VersionId, t.Id, t.Monitored, t.EpisodeFileId != null, t.EpisodeFileId)).ToList(),
                 Film = e.MovieLink == null ? null : new EpisodeFilmOwner(e.MovieLink.MovieId, e.MovieLink.Movie.Title, e.MovieLink.Movie.Year),
             })
+            .AsSplitQuery()
             .ToListAsync(ct);
 
         return rows.Select(r => new EpisodeResponse(

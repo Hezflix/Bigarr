@@ -246,6 +246,7 @@ public sealed class SeriesFilmService(
         ArgumentNullException.ThrowIfNull(request);
 
         var episode = await db.Episodes.Include(e => e.MovieLink).Include(e => e.Targets).ThenInclude(t => t.Version)
+            .AsSplitQuery()
             .FirstOrDefaultAsync(e => e.Id == request.EpisodeId && e.SeriesId == seriesId, ct);
         if (episode is null)
         {
