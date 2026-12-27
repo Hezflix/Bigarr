@@ -9,10 +9,12 @@ import { Badge } from '@/components/ui/badge'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { DropdownMenuItem, DropdownMenuSeparator } from '@/components/ui/dropdown-menu'
 import { SortableHead as SharedSortableHead } from '@/components/SortableHead'
-import { Table, TableBody, TableCell, TableRow } from '@/components/ui/table'
+import { Table, TableCell, TableRow } from '@/components/ui/table'
 import type { GrabOverride } from '@/features/search/grabOverride'
 import { grabObjections, languagesComparator, qualityComparator } from '@/features/search/grabRules'
 import { FitCell } from '@/features/search/ReasonsDisplay'
+import { ReleaseRows } from '@/features/search/ReleaseRows'
+import { seriesWidths } from '@/features/search/releaseRowsModel'
 import { ShowQueriesToggle, SearchQueriesPanel, useShowQueries } from '@/features/search/SearchQueriesPanel'
 import {
   commonComparators,
@@ -220,10 +222,9 @@ export function SeriesSearchDialog({ series, scope, onClose }: { series: Series;
                     </>
                   }
                 />
-                <TableBody>
-                  {releases.map((release) => (
+                <ReleaseRows items={releases} widths={seriesWidths} flash={flash} columns={11}>
+                  {(release) => (
                     <ReleaseRow
-                      key={releaseKey(release)}
                       flash={flash}
                       release={release}
                       fits={fitsOf(release)}
@@ -235,8 +236,8 @@ export function SeriesSearchDialog({ series, scope, onClose }: { series: Series;
                       onGrab={(versionId) => requestGrab(release, versionId)}
                       onOverride={(versionId) => requestGrab(release, versionId, true)}
                     />
-                  ))}
-                </TableBody>
+                  )}
+                </ReleaseRows>
               </Table>
             </div>
           ))}

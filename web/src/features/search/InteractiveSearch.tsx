@@ -8,13 +8,15 @@ import { queue, search, type Movie, type Release, type Version } from '@/api/cli
 import { ErrorAlert } from '@/components/ErrorAlert'
 import { Button } from '@/components/ui/button'
 import { DropdownMenuItem, DropdownMenuSeparator } from '@/components/ui/dropdown-menu'
-import { Table, TableBody, TableCell, TableRow } from '@/components/ui/table'
+import { Table, TableCell, TableRow } from '@/components/ui/table'
 import { OneShotGrabDialog } from '@/features/search/OneShotGrabDialog'
 import { GrabOverrideDialog } from '@/features/search/GrabOverrideDialog'
 import type { GrabOverride } from '@/features/search/grabOverride'
 import { grabObjections } from '@/features/search/grabRules'
 import { FitCell } from '@/features/search/ReasonsDisplay'
 import { InteractiveSearchIcon } from '@/features/search/SearchButtons'
+import { ReleaseRows } from '@/features/search/ReleaseRows'
+import { filmWidths } from '@/features/search/releaseRowsModel'
 import { ShowQueriesToggle, SearchQueriesPanel, useShowQueries } from '@/features/search/SearchQueriesPanel'
 import {
   commonComparators,
@@ -193,12 +195,11 @@ export function InteractiveSearch({ movie, runRequest = 0 }: { movie: Movie; /**
             <TableFrame className="max-h-[32rem] overflow-y-auto">
               <Table data-testid="search-results">
                 <ReleaseTableHeader testIdPrefix="sort" sort={sort} onSort={onSort} />
-                <TableBody>
-                  {releases.map((release) => {
+                <ReleaseRows items={releases} widths={filmWidths} flash={flash} columns={7}>
+                  {(release) => {
                     const target = versionById.get(release.suggestedVersionId ?? -1) ?? defaultVersion
                     return (
                       <ReleaseRow
-                        key={releaseKey(release)}
                         flash={flash}
                         release={release}
                         fits={fitsOf(release)}
@@ -210,8 +211,8 @@ export function InteractiveSearch({ movie, runRequest = 0 }: { movie: Movie; /**
                         onOverride={() => setOverriding({ release, versionId: target?.id })}
                       />
                     )
-                  })}
-                </TableBody>
+                  }}
+                </ReleaseRows>
               </Table>
             </TableFrame>
           )}
