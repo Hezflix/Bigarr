@@ -32,9 +32,18 @@ public sealed class SqliteLockWait : DbConnectionInterceptor
 
     private static void Apply(DbConnection connection)
     {
-        if (connection is SqliteConnection { Handle: { } handle })
+        if (connection is not SqliteConnection { Handle: { } handle })
+        {
+            return;
+        }
+
+        try
         {
             _ = SetBusyHandler(handle.DangerousGetHandle(), Handler, 0);
+        }
+        catch (Exception ex) when (ex is DllNotFoundException or EntryPointNotFoundException)
+        {
+            // A SQLite library without it: the driver's own wait is slower, but the database opens.
         }
     }
 
