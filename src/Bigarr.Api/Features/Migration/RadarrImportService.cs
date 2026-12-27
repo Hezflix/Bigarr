@@ -461,6 +461,7 @@ public sealed class RadarrImportService(BigarrDbContext db, RadarrClient radarr,
         var movie = await db.Movies
             .Include(m => m.Versions).ThenInclude(v => v.Tags)
             .Include(m => m.Versions).ThenInclude(v => v.File)
+            .AsSplitQuery()
             .FirstOrDefaultAsync(m => m.TmdbId == item.TmdbId, ct);
 
         MovieVersion version;
